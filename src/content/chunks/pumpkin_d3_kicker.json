@@ -1,4 +1,5 @@
 { "id": "pumpkin_d3_kicker", "world": "pumpkin", "difficulty": 3, "beats": 16, "items": [
+  {"beat": 2, "type": "low", "dim": "B", "lanes": [1]},
   {"beat": 3, "type": "ramp", "dim": "both", "lanes": [0, 2]},
   {"beat": 3.5, "type": "gap", "dim": "both", "lanes": [0, 1, 2], "length": 2},
   {"beat": 4.5, "type": "ring", "dim": "both", "lanes": [1], "high": true},

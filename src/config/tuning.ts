@@ -72,6 +72,9 @@ export const TUNING = {
     lookHeight: 0.2, // m
     followX: 0.55, // Anteil der Spieler-X, dem die Kamera folgt
     followRate: 8, // 1/s
+    floorRate: 5, // 1/s: Kamera folgt der Bodenhöhe (Waggondach)
+    floorExtra: 0.25, // Anteil zusätzlicher Höhe pro Meter Boden (Überblick auf dem Dach)
+    floorBack: 0.3, // m weiter zurück pro Meter Boden
     /** Hochformat: Sichtfeld so weit öffnen, dass diese Breite (m) am Board sichtbar bleibt. */
     minVisibleWidth: 6.6,
   },

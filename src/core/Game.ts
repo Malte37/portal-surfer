@@ -617,6 +617,7 @@ export class Game {
     b.rotation.y += dt * 0.8;
     this.model.root.position.set(0, 0.5 + Math.sin(this.t * 2) * 0.12, 0);
     this.shadow.position.set(0, 0.02, 0);
+    this.model.rhythm(this.t * 1.6, 0.2, 0);
     this.model.update(dt);
     this.model.updateNozzles();
     this.jets.update(dt, 0, this.model.nozzleWorld, false);
@@ -748,7 +749,7 @@ export class Game {
     this.updateCue();
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
-    this.rig.update(dt, p.x, p.y, this.speed);
+    this.rig.update(dt, p.x, p.y, this.speed, p.groundY);
     this.hud.setStats(this.score, this.distance, this.collapse.value);
     if (!this.recordShown && this.save.data.bestScore > 0 && this.score > this.save.data.bestScore) {
       this.recordShown = true;
@@ -1068,6 +1069,7 @@ export class Game {
     const grab = p.airborne && p.bigAir && p.spinT >= 1 && p.flipT >= 1 && p.y > 1.2 ? 1 : 0;
     this.grabPose += (grab - this.grabPose) * k;
     this.model.pose(this.airPose, this.grabPose, -p.tilt / 25);
+    this.model.rhythm(this.clock.beat, Math.min(1, Math.max(0, (this.speed - TUNING.speed.start) / (TUNING.speed.max - TUNING.speed.start))), this.slide);
     this.model.update(dt, 0.8 + (this.speed / TUNING.speed.max) * 0.8);
     this.model.updateNozzles();
     this.jets.update(dt, this.speed, this.model.nozzleWorld, true);

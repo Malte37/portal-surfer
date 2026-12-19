@@ -206,8 +206,93 @@ function cupcakeHouse(p: Place, r: () => number): void {
 // ================= Deko-Block neben der Strecke =================
 
 /** Baut einen Deko-Block (Länge L, Mitte z = 0) mit beiden Dimensionen in einer Geometrie. */
+/**
+ * Torbogen über die ganze Fahrbahn (beide Dimensionen): A Grabstein-Tor mit Kürbis-Schlussstein und
+ * Laternen ↔ B Zuckerstangen-Tor mit Lolli und Gummi-Girlande. style 1: schlanker Eisen-/Lakritzbogen mit Bannern.
+ */
+function roadArch(b: SkinBuilder, z: number, style: number, r: () => number): void {
+  const R = 4.6;
+  const Y0 = style === 0 ? 4.6 : 5.4;
+  const N = style === 0 ? 11 : 13;
+  const segLen = ((Math.PI * R) / N) * 1.08;
+  const pa = at(b, 0, 0, z, 0, 1, 0, OL);
+  const pb = at(b, 0, 0, z, 0, 1, 1, OL);
+  const S1 = 0x7a68a3;
+  const S2 = 0x5c4d85;
+  const th = style === 0 ? 0.75 : 0.32;
+  // Pfeiler
+  for (const sx of [-1, 1]) {
+    const x = sx * R;
+    if (style === 0) {
+      pa.add(box(1, Y0, 1), S1, tf(x, Y0 / 2, 0));
+      pa.add(box(1.25, 0.4, 1.25), S2, tf(x, 0.2, 0));
+      pa.add(box(1.2, 0.3, 1.2), S2, tf(x, Y0, 0));
+      pa.add(box(0.12, Y0 * 0.7, 0.05), A.crystal, tf(x, Y0 * 0.5, 0.52), 1, 0, 0);
+      pa.add(box(0.05, Y0 * 0.7, 0.12), A.crystal, tf(x - sx * 0.52, Y0 * 0.5, 0), 1, 0, 0);
+    } else {
+      pa.add(cyl(0.16, 0.2, Y0, 6), 0x4a3a66, tf(x, Y0 / 2, 0));
+      pa.add(sph(0.22, 6, 4), A.window, tf(x, Y0 + 0.1, 0), 1);
+    }
+    // Zuckerstange: rot-weiß gestreift
+    const n = style === 0 ? 8 : 6;
+    const rad = style === 0 ? 0.42 : 0.2;
+    for (let i = 0; i < n; i++) {
+      const h = Y0 / n;
+      pb.add(cyl(rad, rad, h * 1.02, 8), i % 2 ? 0xffffff : B.cherry, tf(x, h * (i + 0.5), 0), i % 2 ? 0 : 0.15);
+    }
+  }
+  // Bogen aus Segmenten (biegt sich in Kurven mit)
+  for (let i = 0; i < N; i++) {
+    const a = ((i + 0.5) / N) * Math.PI;
+    const x = Math.cos(a) * R;
+    const y = Y0 + Math.sin(a) * R;
+    const rz = a + Math.PI / 2;
+    if (style === 0) {
+      pa.add(box(segLen, th, 0.9), i % 2 ? S1 : S2, tf(x, y, 0, 0, 0, rz));
+      // Leuchtende Innenkante (Runen-Licht)
+      const ix = Math.cos(a) * (R - th / 2 - 0.03);
+      const iy = Y0 + Math.sin(a) * (R - th / 2 - 0.03);
+      pa.add(box(segLen * 0.96, 0.08, 0.5), A.crystal, tf(ix, iy, 0, 0, 0, rz), 1, 0, 0);
+    } else {
+      pa.add(box(segLen, th, 0.3), 0x4a3a66, tf(x, y, 0, 0, 0, rz));
+      if (i % 3 === 1) pa.add(sph(0.14, 5, 4), A.window, tf(x, y - 0.22, 0), 1, 0, 0);
+    }
+    pb.add(box(segLen, th * 0.9, style === 0 ? 0.85 : 0.3), i % 2 ? 0xffffff : style === 0 ? B.cherry : B.chocolate, tf(x, y, 0, 0, 0, rz), i % 2 ? 0 : 0.1);
+    // Zuckerguss-Tropfen ↔ Spinnweben-Fäden
+    if (style === 0 && i % 2 === 1) pb.add(sph(0.18, 5, 3), 0xffffff, tf(x * 0.9, y - 0.45 * Math.sin(a) - 0.2, 0.3, 0, 0, 0, 1, 1.6, 1));
+  }
+  const top = Y0 + R;
+  if (style === 0) {
+    // Kürbis als Schlussstein ↔ großer Lolli
+    pumpkin(at(b, 0, top - 0.2, z + 0.1, 0, 1.25, 0), A.face, true);
+    pb.add(cyl(1.05, 1.05, 0.22, 16), B.gum[0], tf(0, top + 0.5, 0.1, Math.PI / 2, 0, 0), 0.5);
+    pb.add(torus(0.7, 0.12, 5, 16), 0xffffff, tf(0, top + 0.5, 0.25), 0.3);
+    pb.add(torus(0.35, 0.1, 5, 12), B.gum[2], tf(0, top + 0.5, 0.25), 0.4);
+    // Hängende Laternen ↔ Gummibonbons
+    for (const sx of [-1, 1]) {
+      const x = sx * 2.3;
+      const y = Y0 + Math.sin(Math.acos(x / R)) * R - 0.3;
+      pa.add(cyl(0.02, 0.02, 1.1, 4), A.wood, tf(x, y - 0.55, 0));
+      pa.add(box(0.36, 0.5, 0.36), A.wood, tf(x, y - 1.3, 0));
+      pa.add(box(0.28, 0.4, 0.4), A.window, tf(x, y - 1.3, 0), 1, 0.3);
+      pb.add(cyl(0.02, 0.02, 1.1, 4), 0xffffff, tf(x, y - 0.55, 0));
+      pb.add(sph(0.32, 7, 5), B.gum[(sx + 4) % 5], tf(x, y - 1.25, 0), 0.5, 0.3);
+    }
+  } else {
+    // Banner mit leuchtendem Auge ↔ Gummi-Girlande
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 1.6;
+      const y = Y0 + Math.sin(Math.acos(x / R)) * R - 0.2;
+      pa.add(box(0.9, 1.4, 0.04), i % 2 ? 0x3b1f52 : 0x2a143d, tf(x, y - 0.75, 0, 0, 0, (r() - 0.5) * 0.1), 0, 0.5);
+      pa.add(sph(0.15, 6, 4), i % 2 ? A.crystal : A.window, tf(x, y - 0.7, 0.04, 0, 0, 0, 1, 1, 0.3), 1);
+      pb.add(sph(0.22, 6, 4), B.gum[i % 5], tf(x, y - 0.35, 0), 0.4, 0.4);
+      pb.add(sph(0.16, 6, 4), B.gum[(i + 2) % 5], tf(x + 0.8, y - 0.55, 0), 0.4, 0.4);
+    }
+  }
+}
+
 export function buildSceneryBlock(seed: number, L: number): THREE.BufferGeometry {
-  DETAIL = 0.85; // Kulisse ist meist weit weg
+  DETAIL = 0.75; // Kulisse ist meist weit weg
   const b = new SkinBuilder();
   const r = rng(seed * 7919 + 13);
   for (const side of [-1, 1]) {
@@ -292,6 +377,8 @@ export function buildSceneryBlock(seed: number, L: number): THREE.BufferGeometry
       }
     }
   }
+  // Torbogen über die Strecke (jeder zweite Block, zwei Bauarten)
+  if (seed % 2 === 0) roadArch(b, -L * 0.2, seed === 2 ? 0 : 1, r);
   // Riss-Kristalle (Licht der anderen Dimension)
   for (let i = 0; i < 2; i++) {
     const side = r() < 0.5 ? -1 : 1;

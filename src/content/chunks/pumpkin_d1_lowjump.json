@@ -1,6 +1,9 @@
 { "id": "pumpkin_d1_lowjump", "world": "pumpkin", "difficulty": 1, "beats": 16, "items": [
+  {"beat": 2, "type": "wall", "dim": "both", "lanes": [0, 1]},
   {"beat": 4, "type": "low", "dim": "both", "lanes": [0, 1, 2]},
   {"beat": 4, "type": "power", "dim": "both", "lanes": [1], "high": true},
+  {"beat": 6, "type": "low", "dim": "both", "lanes": [0]},
   {"beat": 9, "type": "gap", "dim": "both", "lanes": [0, 1, 2], "length": 1},
+  {"beat": 12, "type": "wall", "dim": "both", "lanes": [0, 1]},
   {"beat": 14, "type": "wall", "dim": "both", "lanes": [1]}
 ] }

@@ -1,10 +1,11 @@
 { "id": "pumpkin_d3_railescape", "world": "pumpkin", "difficulty": 3, "beats": 16, "items": [
   {"beat": 2.5, "type": "rail", "dim": "both", "lanes": [1], "length": 8},
+  {"beat": 2.5, "type": "low", "dim": "A", "lanes": [0]},
   {"beat": 4, "type": "gap", "dim": "both", "lanes": [0, 2], "length": 3},
   {"beat": 4.5, "type": "low", "dim": "both", "lanes": [1]},
-  {"beat": 6.5, "type": "low", "dim": "both", "lanes": [1]},
   {"beat": 5, "type": "ring", "dim": "both", "lanes": [1], "onRail": true},
   {"beat": 6, "type": "ring", "dim": "both", "lanes": [1], "onRail": true},
+  {"beat": 6.5, "type": "low", "dim": "both", "lanes": [1]},
   {"beat": 7, "type": "ring", "dim": "both", "lanes": [1], "onRail": true},
   {"beat": 9, "type": "gap", "dim": "both", "lanes": [0, 1, 2], "length": 1.5},
   {"beat": 13, "type": "riftwall", "dim": "A"}

@@ -16,6 +16,8 @@ export class CameraRig {
   constructor(private readonly cam: THREE.PerspectiveCamera) {}
 
   private dip = 0;
+  /** Geglättete Bodenhöhe (Waggondach, Rail): Kamera steigt voll mit, nur der Sprung zählt halb. */
+  private floor = 0;
   private roll = 0;
 
   crash(): void {
@@ -40,8 +42,11 @@ export class CameraRig {
     return Math.max(C.fovMin, v);
   }
 
-  update(dt: number, playerX: number, playerY: number, speed: number): void {
+  update(dt: number, playerX: number, playerY: number, speed: number, floorY = 0): void {
     const k = 1 - Math.exp(-C.followRate * dt);
+    this.floor += (floorY - this.floor) * (1 - Math.exp(-C.floorRate * dt));
+    const jumpY = Math.max(0, playerY - this.floor);
+    const lift = this.floor * (1 + C.floorExtra);
     this.x += (playerX * C.followX - this.x) * k;
 
     const sp = Math.min(1, Math.max(0, (speed - TUNING.speed.start) / (TUNING.speed.max - TUNING.speed.start)));
@@ -64,12 +69,12 @@ export class CameraRig {
 
     this.dip -= this.dip * Math.min(1, dt * 12);
     const dipY = -this.dip * 0.12;
-    this.cam.position.set(this.x + sx, C.height + playerY * 0.5 + sy + dipY, C.distance);
+    this.cam.position.set(this.x + sx, C.height + lift + jumpY * 0.5 + sy + dipY, C.distance + this.floor * C.floorBack);
     // In Kurven/Hügel hineinschauen und mitneigen
     const B = TUNING.bend;
     const bend = bendUniforms.uBend.value;
     const la2 = B.camLookDist * B.camLookDist;
-    this.target.set(this.x * 0.8 + bend.x * la2 * B.camLook, C.lookHeight + playerY * 0.4 + bend.y * la2 * B.camLook, -C.lookAhead);
+    this.target.set(this.x * 0.8 + bend.x * la2 * B.camLook, C.lookHeight + this.floor + jumpY * 0.4 + bend.y * la2 * B.camLook, -C.lookAhead);
     this.cam.lookAt(this.target);
     const roll = (-bend.x / (B.side * B.maxScale)) * B.camRoll * RAD;
     this.roll += (roll - this.roll) * k;

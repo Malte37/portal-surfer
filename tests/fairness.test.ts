@@ -58,7 +58,7 @@ describe('Fairness-Prüfung erkennt unfaire Chunks', () => {
     expect(checkFairness(base([{ beat: 4, type: 'low', dim: 'both', lanes: [1] }], 2))).toContain('ab Schwierigkeit 2 mindestens eine riftwall');
   });
   it('zu dichte Ereignisse für die Schwierigkeit', () => {
-    const c = base([{ beat: 4, type: 'low', dim: 'both', lanes: [1] }, { beat: 6, type: 'low', dim: 'both', lanes: [0] }], 1);
+    const c = base([{ beat: 4, type: 'low', dim: 'both', lanes: [1] }, { beat: 5.5, type: 'low', dim: 'both', lanes: [0] }], 1);
     expect(checkFairness(c).some((e) => e.includes('zu dicht'))).toBe(true);
   });
   it('mover blockiert am Aufprall die Zielspur', () => {

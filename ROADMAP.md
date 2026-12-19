@@ -174,6 +174,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Löcher: Shader mit Scheintiefe (A: Felsschichten + Leere mit Sternen, B: Tortenschichten + brodelnder Karamell), ein Loch pro zusammenhängender Spurgruppe. Riss-Wand: wirbelnde Membran in der Farbe der Zieldimension mit Beat-Ringen und Blitzen.
 - 19.12.2026: Sichtbarkeit: Abschnitt 3 jeder Runde ist immer ein Waggon-Abschnitt; mehr Power-up-Kapseln in d1–d4. Versionsanzeige auf dem Titelbildschirm (Datum · Commit), damit klar ist, ob das Update geladen wurde.
 - 19.12.2026: Dreiecksbudget: Kulisse Detail 0,85, Waggons 0,7, Hindernisse 1,0 (Spitzen ≈ 140k).
+- 19.12.2026: Mehr los auf der Strecke: Mindestabstand zwischen Hindernissen gesenkt (d1 2 Beats, d2/d3 1,5, d4/d5 1) und alle Chunks mit zusätzlichen Hindernissen gefüllt (automatisch auf Fairness und Abwechslung geprüft). Chunk-JSONs sind jetzt die Quelle, nicht mehr das Generator-Skript.
+- 19.12.2026: Torbögen über der Strecke (jeder zweite Deko-Block): Grabstein-Tor mit Runenlicht ↔ Zuckerstangen-Tor, schlanker Bogen mit Bannern ↔ Lakritzbogen mit Gummi-Girlande. Kulisse-Detail 0,75.
+- 19.12.2026: Kamera steigt auf dem Waggondach (und der Rail) voll mit, etwas höher und weiter zurück, damit der Überblick bleibt wie unten.
+- 19.12.2026: Figur neu animiert: Beine federn (Hocke je Tempo/Boost/Rail/Landung), Oberkörper mit Hüfte als Drehpunkt, Kopf schaut voraus (auch quer auf der Rail), Arme mit Ellbogen. Lockere Fahrhaltung statt seitlich gestreckter Arme, Mitwippen im Takt, Hineinlehnen beim Spurwechsel, Tuck beim Boost, Balancieren auf der Rail, Arme hoch in der Luft.
 
 ## Offene Fragen
 

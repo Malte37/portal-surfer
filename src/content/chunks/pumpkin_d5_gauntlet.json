@@ -1,4 +1,5 @@
 { "id": "pumpkin_d5_gauntlet", "world": "pumpkin", "difficulty": 5, "beats": 16, "items": [
+  {"beat": 2.5, "type": "low", "dim": "both", "lanes": [2]},
   {"beat": 4, "type": "mover", "dim": "both", "lanes": [1], "to": [0], "moveBeat": 2},
   {"beat": 4, "type": "wall", "dim": "both", "lanes": [2]},
   {"beat": 5, "type": "riftwall", "dim": "B"},

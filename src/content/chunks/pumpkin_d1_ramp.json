@@ -1,12 +1,15 @@
 { "id": "pumpkin_d1_ramp", "world": "pumpkin", "difficulty": 1, "beats": 16, "items": [
+  {"beat": 3.5, "type": "wall", "dim": "both", "lanes": [2]},
   {"beat": 5, "type": "ramp", "dim": "both", "lanes": [0, 1, 2]},
   {"beat": 5.5, "type": "gap", "dim": "both", "lanes": [0, 1, 2], "length": 2},
   {"beat": 6.5, "type": "ring", "dim": "both", "lanes": [0], "high": true},
   {"beat": 6.5, "type": "power", "dim": "both", "lanes": [1], "high": true},
   {"beat": 6.5, "type": "ring", "dim": "both", "lanes": [2], "high": true},
+  {"beat": 9.5, "type": "low", "dim": "both", "lanes": [2]},
   {"beat": 10, "type": "rail", "dim": "both", "lanes": [1], "length": 5},
   {"beat": 11, "type": "ring", "dim": "both", "lanes": [1], "onRail": true},
+  {"beat": 11.5, "type": "wall", "dim": "both", "lanes": [0, 2]},
   {"beat": 12, "type": "ring", "dim": "both", "lanes": [1], "onRail": true},
   {"beat": 13, "type": "ring", "dim": "both", "lanes": [1], "onRail": true},
-  {"beat": 11.5, "type": "wall", "dim": "both", "lanes": [0, 2]}
+  {"beat": 14, "type": "wall", "dim": "both", "lanes": [0]}
 ] }

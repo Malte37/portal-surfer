@@ -36,7 +36,7 @@ export interface ChunkDef {
 
 const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal'];
 /** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
-export const MIN_GAP_BEATS: Record<number, number> = { 1: 4, 2: 3, 3: 2, 4: 1.5, 5: 1 };
+export const MIN_GAP_BEATS: Record<number, number> = { 1: 2, 2: 1.5, 3: 1.5, 4: 1, 5: 1 };
 /** Mover muss so viele Beats vor dem Aufprall die Spur wechseln. */
 export const MOVER_LEAD_BEATS = 1.5;
 /** Lücken bis zu dieser Länge (Beats) sind springbar. */
