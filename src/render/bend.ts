@@ -15,7 +15,8 @@ export const BEND_GLSL = /* glsl */ `
   uniform vec2 uBend;
   uniform float uTime;
   vec4 bendWorld(vec4 w) {
-    float d = max(0.0, -w.z);
+    // Ab maxDist starr weiter (Kulisse am Horizont folgt dem Streckenende, fliegt nicht weg)
+    float d = clamp(-w.z, 0.0, ${TUNING.bend.maxDist.toFixed(1)});
     w.x += uBend.x * d * d;
     w.y += uBend.y * d * d;
     return w;

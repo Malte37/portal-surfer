@@ -231,7 +231,7 @@ export class PickupField {
 
     // Hohe Rail: Rohr (Einheitslänge in z, skaliert), Pfosten als Instanzen (1 Draw Call), Endkappen
     const RH = TUNING.grind.railHeight;
-    const railGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 10);
+    const railGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 10, 48); // viele Ringe: biegt sich in Kurven mit
     railGeo.rotateX(Math.PI / 2);
     railGeo.translate(0, RH, 0);
     const postGeo = mergeSimple([

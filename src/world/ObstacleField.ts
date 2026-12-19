@@ -6,6 +6,7 @@ import { PALETTE } from '../config/palette';
 import { TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
 import { setSkinRim, skinGhostMaterial, skinMaterial } from '../render/skin';
+import { gapMaterial, riftMembraneMaterial } from '../render/hazards';
 import { bendMaterial, bendTree } from '../render/bend';
 import { buildObstacleSkins } from './worlds/pumpkinArt';
 import { mergeSimple, spikes, zigzag } from '../render/geometry';
@@ -81,6 +82,9 @@ export class ObstacleField {
   /** Verschiedene Aussehen pro Typ (gleiche Hitbox). */
   private readonly variants: { low: THREE.BufferGeometry[]; wall: THREE.BufferGeometry[] };
   private variantSeed = 0;
+  /** Loch mit Tiefe (Shader) und Riss-Membran je Dimension. */
+  private readonly gapMats: Record<DimTag, THREE.ShaderMaterial>;
+  private readonly membraneMats: Record<Dim, THREE.ShaderMaterial>;
 
   constructor(world: WorldConfig) {
     this.ghostMats = { A: skinGhostMaterial(world.A.ghost, 'any'), B: skinGhostMaterial(world.B.ghost, 'any') };
@@ -102,15 +106,9 @@ export class ObstacleField {
 
     const glowMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
     this.blinkMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
-    // Riss-Wand: durchscheinende Energie-Membran – man sieht, was dahinter kommt
-    const membraneMat = new THREE.MeshBasicMaterial({
-      color: PALETTE.danger,
-      transparent: true,
-      opacity: 0.38,
-      depthWrite: false,
-      fog: false,
-      side: THREE.DoubleSide,
-    });
+    // Riss-Wand: wabernde Energie-Membran, in der Mitte schimmert die andere Dimension
+    this.membraneMats = { A: riftMembraneMaterial(world.B.ghost), B: riftMembraneMaterial(world.A.ghost) };
+    this.gapMats = { both: gapMaterial('wave'), A: gapMaterial('A'), B: gapMaterial('B') };
 
     // --- Geometrien ---
     const lz = O.lowDepth / 2 + 0.2;
@@ -122,7 +120,7 @@ export class ObstacleField {
       ...zigzag([[0.6, 0.3, wz], [0.35, 0.9, wz], [0.7, 1.5, wz]], 0.1),
     ]);
 
-    const riftGeo = new THREE.BoxGeometry(RIFT_W, O.riftHeight, 0.12);
+    const riftGeo = new THREE.PlaneGeometry(RIFT_W, O.riftHeight);
     riftGeo.translate(0, O.riftHeight / 2, 0);
     const zf = 0.09;
     const riftRift = mergeSimple([
@@ -134,7 +132,9 @@ export class ObstacleField {
     ]);
 
     // Abgrund: dunkle Mitte, Seiten leicht violett; Einheitslänge 1, in z skaliert
-    const gapGeo = gradientPlane(LANE_W, 6, (u) => (Math.abs(u - 0.5) > 0.4 ? 0x1a0a28 : 0x000000));
+    // Loch: Einheitsfläche (x und z skaliert), Tiefe rechnet der Shader
+    const gapGeo = new THREE.PlaneGeometry(1, 1, 1, 12);
+    gapGeo.rotateX(-Math.PI / 2);
     gapGeo.translate(0, 0.02, 0);
     // „Hintere Innenwand“: Licht von unten am fernen Rand
     const gapWallGeo = gradientPlane(LANE_W, 1, (_u, v) => (v > 0.5 ? 0xffffff : 0x000000));
@@ -150,7 +150,7 @@ export class ObstacleField {
       ...zigzag([[0.15, 0.35, 0], [0.55, 0, 0], [0.15, -0.35, 0]], 0.16),
     ]);
     arrowGeo.translate(0, O.wallHeight + 0.9, 0);
-    const sideGeo = new THREE.BoxGeometry(0.1, 0.08, 1);
+    const sideGeo = new THREE.BoxGeometry(0.1, 0.08, 1, 1, 1, 12);
 
     // Tentakel-Schatten: dunkle Ellipse auf der Spur
     const shadowGeo = new THREE.CircleGeometry(1, 20);
@@ -202,13 +202,13 @@ export class ObstacleField {
         return m;
       }, 8),
       wall: new Pool(mk(skins.wall, this.skinMats.both, undefined, wallRift), 12),
-      gap: new Pool(mk(gapGeo, new THREE.MeshBasicMaterial({ vertexColors: true })), 8),
+      gap: new Pool(mk(gapGeo, this.gapMats.both), 8),
       gapEdge: new Pool(mk(edgeGeo, glowMat), 16),
       gapSide: new Pool(mk(sideGeo, glowMat), 16),
       gapWall: new Pool(mk(gapWallGeo, this.gapWallMats.both), 8),
       riftwall: new Pool(() => {
         const m = mk(skins.riftFrame, this.skinMats.both, undefined, riftRift)();
-        const membrane = new THREE.Mesh(riftGeo, membraneMat);
+        const membrane = new THREE.Mesh(riftGeo, this.membraneMats.A);
         m.add(membrane);
         m.userData.membrane = membrane;
         const crack = new THREE.Mesh(
@@ -260,6 +260,9 @@ export class ObstacleField {
       m.scale.set(1, 1, sz);
       m.userData.offset = offset;
       if (kind === 'gapWall') m.userData.solid = this.gapWallMats[dim];
+      if (kind === 'gap') m.userData.solid = this.gapMats[dim];
+      const mem = m.userData.membrane as THREE.Mesh | undefined;
+      if (mem && dim !== 'both') mem.material = this.membraneMats[dim];
       if (SKINNED.has(kind)) m.userData.solid = this.skinMats[dim];
       m.userData.skinned = SKINNED.has(kind);
       if (kind === 'low' || kind === 'wall') {
@@ -283,8 +286,13 @@ export class ObstacleField {
         const x = LANES[l];
         if (type === 'gap') {
           const half = o.length / 2;
-          add('gap', x, 0, 0, o.length);
-          add('gapWall', x, 0, -half + 0.8);
+          // Eine Grube über zusammenhängende Spuren (keine Wände dazwischen)
+          if (l === 0 || (o.lanes & (1 << (l - 1))) === 0) {
+            let n = 1;
+            while (l + n < 3 && (o.lanes & (1 << (l + n))) !== 0) n++;
+            const pit = add('gap', x + ((n - 1) * (LANES[1] - LANES[0])) / 2, 0, 0, o.length);
+            pit.scale.x = LANE_W + (n - 1) * (LANES[1] - LANES[0]);
+          }
           add('gapWarn', x, 0, half + 2.2);
           add('gapEdge', x, 0.04, -half);
           add('gapEdge', x, 0.04, half);
@@ -340,6 +348,9 @@ export class ObstacleField {
     const k = 0.8 + 0.6 * Math.pow(1 - beat, 3);
     this.riftMats.A.color.copy(this.riftBase.A).multiplyScalar(k);
     this.riftMats.B.color.copy(this.riftBase.B).multiplyScalar(k);
+    const pz = Math.pow(1 - beat, 3);
+    this.membraneMats.A.uniforms.uPulse.value = pz;
+    this.membraneMats.B.uniforms.uPulse.value = pz;
   }
 
   /** Nach einem Sprung: jedes Hindernis wechselt, wenn die Welle es erreicht. */
@@ -449,6 +460,7 @@ export class ObstacleField {
     return [
       ...Object.values(this.ghostMats), ...Object.values(this.skinGhost), ...Object.values(this.skinMats),
       ...Object.values(this.riftMats), ...Object.values(this.gapWallMats), this.blinkMat,
+      ...Object.values(this.gapMats), ...Object.values(this.membraneMats),
     ];
   }
 

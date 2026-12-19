@@ -51,7 +51,8 @@ const B = {
 /** Detailgrad: Hindernisse/Fahrzeuge (nah, wenige) runder als die Deko (viele). */
 let DETAIL = 1;
 const seg = (n: number): number => Math.max(3, Math.round(n * DETAIL));
-const box = (w: number, h: number, d: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d);
+/** Lange Quader bekommen Zwischenschritte in z, damit sie sich in Kurven mitbiegen. */
+const box = (w: number, h: number, d: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d, 1, 1, d > 4 ? Math.ceil(d / 4) : 1);
 const sph = (r: number, ws = 7, hs = 5): THREE.BufferGeometry => new THREE.SphereGeometry(r, seg(ws), seg(hs));
 const cyl = (rt: number, rb: number, h: number, s = 7): THREE.BufferGeometry => new THREE.CylinderGeometry(rt, rb, h, seg(s));
 const cone = (r: number, h: number, s = 6): THREE.BufferGeometry => new THREE.ConeGeometry(r, h, s <= 4 ? s : seg(s));
@@ -206,6 +207,7 @@ function cupcakeHouse(p: Place, r: () => number): void {
 
 /** Baut einen Deko-Block (Länge L, Mitte z = 0) mit beiden Dimensionen in einer Geometrie. */
 export function buildSceneryBlock(seed: number, L: number): THREE.BufferGeometry {
+  DETAIL = 0.85; // Kulisse ist meist weit weg
   const b = new SkinBuilder();
   const r = rng(seed * 7919 + 13);
   for (const side of [-1, 1]) {
@@ -300,6 +302,7 @@ export function buildSceneryBlock(seed: number, L: number): THREE.BufferGeometry
     crystal(at(b, x, y, z, r() * 3, 1, 0), A.crystal, s);
     crystal(at(b, x, y, z, r() * 3, 1, 1), B.crystal, s);
   }
+  DETAIL = 1;
   return b.build();
 }
 
@@ -328,7 +331,7 @@ function spikesRow(p: Place, w: number, y: number, n: number, size: number, colo
 
 export function buildObstacleSkins(o: { width: number; lowHeight: number; wallHeight: number; riftHeight: number }): ObstacleSkins {
   const W = o.width;
-  DETAIL = 1.2;
+  DETAIL = 1;
 
   // --- low: Kürbisreihe ↔ Zuckerstangen-Hürde ---
   const low = new SkinBuilder();
@@ -413,7 +416,7 @@ export function buildObstacleSkins(o: { width: number; lowHeight: number; wallHe
     spikesRow(p, RW - 0.4, RH - 0.05, 9, 0.5);
   }
 
-  DETAIL = 1.2;
+  DETAIL = 1;
   // --- tentacle: liegt quer über der Spur ↔ Gummiwurm ---
   const tent = new SkinBuilder();
   for (const dim of [0, 1] as const) {
@@ -569,7 +572,7 @@ function wedgeGeo(w: number, h: number, l: number): THREE.BufferGeometry {
 
 /** Geisterbahn-Waggon (A) ↔ Bonbon-Zug (B). */
 export function buildWagonSkins(o: { height: number; carLength: number; rampLength: number }): WagonSkins {
-  DETAIL = 1;
+  DETAIL = 0.7;
   const H = o.height;
   const L = o.carLength;
   const lime = PALETTE.boost;

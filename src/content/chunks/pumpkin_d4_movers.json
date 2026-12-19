@@ -1,5 +1,6 @@
 { "id": "pumpkin_d4_movers", "world": "pumpkin", "difficulty": 4, "beats": 16, "items": [
   {"beat": 3, "type": "wall", "dim": "both", "lanes": [2]},
+  {"beat": 4, "type": "power", "dim": "both", "lanes": [1]},
   {"beat": 5, "type": "mover", "dim": "both", "lanes": [0], "to": [1], "moveBeat": 2.5},
   {"beat": 6.5, "type": "riftwall", "dim": "B"},
   {"beat": 6.5, "type": "low", "dim": "both", "lanes": [0]},

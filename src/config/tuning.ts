@@ -117,6 +117,7 @@ export const TUNING = {
     hill: 0.0032, // bergauf: ~30 m auf 100 m
     dip: 0.0005, // bergab nur wenig (Hindernisse bleiben sichtbar)
     horizonDrop: 0.00012, // leichte Erdkrümmung
+    maxDist: 115, // m: weiter weg wird nicht stärker gebogen
     perRound: 0.12,
     maxScale: 1.4,
     ease: 0.9, // wie weich die Biegung zum Ziel gleitet (1/s)

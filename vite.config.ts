@@ -2,8 +2,14 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Build-Kennung für den Startbildschirm: so sieht man am Handy, ob die neue Version da ist
+const stamp = new Date().toISOString().slice(5, 16).replace('T', ' ');
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+const sha = (env.GITHUB_SHA ?? 'dev').slice(0, 7);
+
 export default defineConfig({
   base: './',
+  define: { __BUILD__: JSON.stringify(`${stamp} · ${sha}`) },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
   plugins: [
     VitePWA({

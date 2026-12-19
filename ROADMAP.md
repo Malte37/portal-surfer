@@ -170,6 +170,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Hindernis-Varianten: 4× niedrig, 3× Wand, gleiche Hitbox, nebeneinander nie dieselbe.
 - 19.12.2026: Power-ups Zweites Ich / Mondsprung / Phasenriss (statt Standard-Magnet o. Ä.), Kapseln als Chunk-Typ `power`, Art wird beim Spawnen zufällig gewählt (nicht die aktive). Kein Ducken (Nutzer-Entscheidung).
 - 19.12.2026: Grafik: Lichtkegel der Randlaternen auf der Straße, Bodennebel-Schicht, Lichtstrahlen vom Mond/der Sonne, Comic-Glanzpunkte, rundere Hindernisse. Detailgrad so gewählt, dass auch drei Waggons im Bild unter 150k Dreiecken bleiben.
+- 19.12.2026: Kurven: lange Teile (Rails, Fahrbahn, Ränder, Waggons) sind unterteilt, damit sie sich mitbiegen; Biegung endet bei 115 m, damit die Skyline nicht wegfliegt.
+- 19.12.2026: Löcher: Shader mit Scheintiefe (A: Felsschichten + Leere mit Sternen, B: Tortenschichten + brodelnder Karamell), ein Loch pro zusammenhängender Spurgruppe. Riss-Wand: wirbelnde Membran in der Farbe der Zieldimension mit Beat-Ringen und Blitzen.
+- 19.12.2026: Sichtbarkeit: Abschnitt 3 jeder Runde ist immer ein Waggon-Abschnitt; mehr Power-up-Kapseln in d1–d4. Versionsanzeige auf dem Titelbildschirm (Datum · Commit), damit klar ist, ob das Update geladen wurde.
+- 19.12.2026: Dreiecksbudget: Kulisse Detail 0,85, Waggons 0,7, Hindernisse 1,0 (Spitzen ≈ 140k).
 
 ## Offene Fragen
 

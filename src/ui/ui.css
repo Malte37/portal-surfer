@@ -202,3 +202,5 @@ html, body {
 .power-name { font-size: 13px; font-weight: 900; font-style: italic; letter-spacing: 0.08em; color: var(--pw, #fff); text-shadow: 0 0 10px var(--pw, #fff), 2px 2px 0 #2a0f4a; }
 .power-bar { width: 96px; height: 6px; border-radius: 4px; background: rgba(20, 8, 40, 0.6); overflow: hidden; }
 .power-fill { height: 100%; width: 0; background: var(--pw, #fff); box-shadow: 0 0 8px var(--pw, #fff); }
+
+.title-version { margin-top: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.45); }

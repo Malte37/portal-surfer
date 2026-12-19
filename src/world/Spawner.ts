@@ -15,6 +15,8 @@ export interface ScheduledChunk {
 export type SpawnItemFn = (item: ChunkItem, beatsAhead: number, speed: number) => void;
 
 export { difficultyRange } from './RunPlan';
+/** In diesem Abschnitt jeder Runde kommt bevorzugt ein Waggon. */
+export const WAGON_SLOT = 2;
 
 export class Spawner {
   readonly scheduled: ScheduledChunk[] = [];
@@ -65,6 +67,11 @@ export class Spawner {
     if (prevHard) {
       const easier = pool.filter((c) => c.difficulty < hard);
       if (easier.length) pool = easier;
+    }
+    // Früh in jeder Runde einen Waggon-Abschnitt zeigen (zweite Ebene soll man erleben)
+    if (slot === WAGON_SLOT) {
+      const wag = pool.filter((c) => c.items.some((it) => it.type === 'wagon'));
+      if (wag.length) pool = wag;
     }
     const fresh = pool.filter((c) => !this.recent.includes(c.id));
     if (fresh.length) pool = fresh;

@@ -1,0 +1,142 @@
+// Gefahren mit Tiefe, ohne extra Geometrie:
+// - Loch: flache Fläche, der Shader rechnet den Blick in eine echte Grube (Interior Mapping):
+//   Kürbis-Nacht = Felsschichten mit Glühadern, unten wirbelt die Leere; Bonbon-Welt = Tortenschichten, unten blubbert Karamell.
+// - Riss-Wand-Membran: wabernde Energie, in der Mitte schimmert die andere Dimension durch, Rand in Gefahrenfarbe.
+import * as THREE from 'three';
+import { PALETTE } from '../config/palette';
+import { waveUniforms } from './materials';
+import { bendUniforms, BEND_GLSL } from './bend';
+
+const GAP_DEPTH = 5.0;
+
+/** mode: 'wave' = folgt der Dimensionswelle, 'A'/'B' = feste Optik. */
+export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...waveUniforms,
+      ...bendUniforms,
+      uMode: { value: mode === 'wave' ? -1 : mode === 'A' ? 0 : 1 },
+      uDanger: { value: new THREE.Color(PALETTE.danger) },
+    },
+    vertexShader: /* glsl */ `
+      ${BEND_GLSL}
+      varying vec3 vLocal; varying vec3 vCam; varying vec2 vSize; varying vec3 vWorld;
+      void main() {
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vec3 origin = modelMatrix[3].xyz;
+        vLocal = w.xyz - origin;
+        vCam = cameraPosition - origin;
+        vSize = vec2(length(modelMatrix[0].xyz), length(modelMatrix[2].xyz));
+        vWorld = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * bendWorld(w);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo;
+      uniform float uMode; uniform float uTime; uniform vec3 uDanger;
+      varying vec3 vLocal; varying vec3 vCam; varying vec2 vSize; varying vec3 vWorld;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      void main() {
+        float dimT = uMode < -0.5 ? (distance(vWorld, uWaveOrigin) < uWaveRadius ? uTo : uFrom) : uMode;
+        vec3 o = vec3(vLocal.x, 0.0, vLocal.z);
+        vec3 d = normalize(o - vCam);
+        float hx = vSize.x * 0.5; float hz = vSize.y * 0.5;
+        // Strahl in die Grube: nächste Wand oder Boden
+        float tb = -${GAP_DEPTH.toFixed(1)} / min(d.y, -1e-3);
+        float tx = d.x > 0.0 ? (hx - o.x) / max(d.x, 1e-4) : (-hx - o.x) / min(d.x, -1e-4);
+        float tz = d.z > 0.0 ? (hz - o.z) / max(d.z, 1e-4) : (-hz - o.z) / min(d.z, -1e-4);
+        float t = min(tb, min(tx, tz));
+        vec3 h = o + d * t;
+        float depth = clamp(-h.y / ${GAP_DEPTH.toFixed(1)}, 0.0, 1.0);
+        bool bottom = tb <= min(tx, tz);
+        // Koordinate entlang der Wand (für Muster)
+        float along = (tx < tz) ? h.z : h.x;
+        vec3 colA; vec3 colB;
+        if (bottom) {
+          // A: wirbelnde Leere mit Sternen, B: blubberndes Karamell
+          vec2 q = h.xz * 0.6;
+          float ang = atan(q.y, q.x) + uTime * 0.6 + length(q) * 1.5;
+          float sw = 0.5 + 0.5 * sin(ang * 3.0 + noise(q * 2.0 + uTime * 0.3) * 4.0);
+          float star = step(0.97, hash(floor(h.xz * 6.0))) * (0.5 + 0.5 * sin(uTime * 4.0 + hash(floor(h.xz * 6.0)) * 30.0));
+          colA = mix(vec3(0.05, 0.0, 0.12), vec3(0.45, 0.1, 0.8), sw * 0.7) + vec3(0.5, 0.9, 1.0) * star;
+          float bub = smoothstep(0.75, 0.95, noise(h.xz * 2.5 + vec2(0.0, uTime * 0.8)));
+          colB = mix(vec3(0.75, 0.32, 0.08), vec3(1.0, 0.62, 0.25), sw) + vec3(1.0, 0.85, 0.6) * bub * 0.6;
+        } else {
+          // Wände: A Felsschichten mit pink-roten Glühadern, B Tortenschichten
+          float y = -h.y + noise(vec2(along * 1.3, 0.0)) * 0.25;
+          float band = fract(y * 1.4);
+          float layer = floor(y * 1.4);
+          vec3 rock = mix(vec3(0.16, 0.11, 0.24), vec3(0.28, 0.2, 0.38), hash(vec2(layer, 3.0)));
+          rock *= 0.75 + 0.35 * noise(vec2(along * 3.0, y * 6.0));
+          float vein = smoothstep(0.035, 0.0, abs(noise(vec2(along * 0.8, y * 0.9)) - 0.5)) * (0.6 + 0.4 * sin(uTime * 3.0 + y * 2.0));
+          colA = rock + uDanger * vein * 0.9;
+          float cl = mod(layer, 3.0);
+          vec3 cake = cl < 0.5 ? vec3(0.95, 0.72, 0.38) : cl < 1.5 ? vec3(1.0, 0.97, 0.92) : vec3(0.92, 0.25, 0.45);
+          cake *= 0.85 + 0.15 * smoothstep(0.0, 0.15, band) * smoothstep(1.0, 0.85, band);
+          colB = cake + vec3(0.25, 0.1, 0.0) * step(0.9, hash(floor(vec2(along, y) * 9.0)));
+        }
+        vec3 col = mix(colA, colB, dimT);
+        // Tiefe: Wände werden nach unten dunkler, Boden glüht etwas
+        if (!bottom) col *= mix(1.0, 0.18, pow(depth, 0.8));
+        else col *= 0.9;
+        // Glühender Rand oben (Gefahr)
+        float rim = smoothstep(0.12, 0.0, depth) * (bottom ? 0.0 : 1.0);
+        col += uDanger * rim * 0.8;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+}
+
+/** Membran der Riss-Wand: other = Farbe der anderen Dimension (dorthin muss man springen). */
+export function riftMembraneMaterial(other: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...bendUniforms,
+      uOther: { value: new THREE.Color(other) },
+      uDanger: { value: new THREE.Color(PALETTE.danger) },
+      uPulse: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      ${BEND_GLSL}
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * viewMatrix * bendWorld(modelMatrix * vec4(position, 1.0));
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uOther; uniform vec3 uDanger; uniform float uPulse; uniform float uTime;
+      varying vec2 vUv;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      void main() {
+        vec2 p = (vUv - 0.5) * vec2(7.6, 4.2);
+        float r = length(p * vec2(0.55, 1.0));
+        // Wirbel in der Mitte: Blick in die andere Dimension
+        float ang = atan(p.y, p.x);
+        float swirl = noise(vec2(ang * 2.0 + uTime * 0.8 - r * 2.0, r * 3.0 - uTime * 1.2));
+        float core = smoothstep(2.4, 0.2, r);
+        // Ringe pulsieren im Beat nach außen
+        float ring = smoothstep(0.08, 0.0, abs(fract(r * 0.5 - uTime * 0.4) - 0.5) - 0.38) * (0.4 + uPulse * 0.6);
+        // Elektrische Risslinien
+        float n = noise(p * 2.2 + vec2(0.0, uTime * 2.0));
+        float bolt = smoothstep(0.03, 0.0, abs(n - 0.5)) * (0.5 + 0.5 * step(0.5, fract(uTime * 3.0 + hash(floor(p)))));
+        // Rand: Gefahrenfarbe, flimmernd
+        vec2 e = abs(vUv - 0.5) * 2.0;
+        float edge = smoothstep(0.75, 1.0, max(e.x, e.y));
+        float scan = 0.85 + 0.15 * sin(vUv.y * 120.0 - uTime * 8.0);
+        vec3 col = mix(uDanger, uOther, core * (0.6 + 0.4 * swirl)) * scan;
+        col += uOther * ring * core + vec3(1.0) * bolt * 0.7 + uDanger * edge * 1.2;
+        float a = clamp(0.32 + core * 0.35 * swirl + edge * 0.5 + bolt * 0.5 + ring * 0.3, 0.0, 0.92);
+        gl_FragColor = vec4(col, a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}

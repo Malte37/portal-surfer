@@ -22,6 +22,13 @@ describe('Spawner', () => {
     expect(difficultyRange(18 + 7)).toEqual(difficultyRange(27 + 7));
   });
 
+  it('früh in jeder Runde kommt ein Waggon-Abschnitt', () => {
+    for (let seed = 1; seed < 6; seed++) {
+      const sp = new Spawner(lib, () => {}, () => 20, seeded(seed));
+      for (const idx of [2, 11, 20]) expect(sp.pick(idx).items.some((it) => it.type === 'wagon')).toBe(true);
+    }
+  });
+
   it('Portal-Abschnitt an jedem Rundenende', () => {
     const sp = new Spawner(lib, () => {}, () => 20, seeded(2));
     expect(sp.pick(8).id).toBe('any_portal');

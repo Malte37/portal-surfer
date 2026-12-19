@@ -139,6 +139,8 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 
 **Strecke:** Optisch kurvig – Abschnitte mit Links-/Rechtskurven und Bergauf-Passagen, Kamera neigt sich mit. Die Spurlogik bleibt gerade.
 
+**Gefahren-Optik:** Löcher sind echte Abgründe mit Tiefe (A: Fels und Sternenleere, B: Torte und Karamell) und leuchtendem Warnrand. Riss-Wände sind eine wirbelnde Membran in der Farbe der Zieldimension, pulsierend im Beat.
+
 Kombinationen, die Spaß machen: Riss-Wand A → Riss-Wand B direkt dahinter (Doppelwechsel) · Lücke in A über alle Spuren, Rail in B (Luftwechsel) · Boost-Ringe abwechselnd in A und B im Beat · Splitter nur in der gefährlicheren Kombination.
 
 ## 9. Welten (Version 1)

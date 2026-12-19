@@ -1,5 +1,6 @@
 { "id": "pumpkin_d2_splitwalls", "world": "pumpkin", "difficulty": 2, "beats": 16, "items": [
   {"beat": 2.5, "type": "wall", "dim": "both", "lanes": [0, 2]},
+  {"beat": 4, "type": "power", "dim": "both", "lanes": [1]},
   {"beat": 5.5, "type": "wall", "dim": "both", "lanes": [1]},
   {"beat": 8.5, "type": "riftwall", "dim": "B"},
   {"beat": 11.5, "type": "wall", "dim": "both", "lanes": [0, 1]},

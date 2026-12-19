@@ -24,6 +24,7 @@ export class Screens {
       <div class="title-bottom">
         <div class="title-best"></div>
         <p class="tap-hint">Tippen zum Starten</p>
+        <div class="title-version">Version ${__BUILD__}</div>
       </div>`;
     this.bestEl = this.title.querySelector('.title-best')!;
 

@@ -69,7 +69,7 @@ function wetRoad(mat: THREE.MeshStandardMaterial, A: DimColors, B: DimColors): T
 
 function buildSegmentGeometry(): { road: THREE.BufferGeometry; lines: THREE.BufferGeometry; edges: THREE.BufferGeometry } {
   const L = TUNING.world.segmentLength;
-  const road = new THREE.PlaneGeometry(ROAD_W, L);
+  const road = new THREE.PlaneGeometry(ROAD_W, L, 1, 10); // Zwischenschritte für die Biegung
   road.rotateX(-Math.PI / 2);
 
   // Gestrichelte Spurtrenner (zwischen den Spuren), zusammengeführt
@@ -88,7 +88,7 @@ function buildSegmentGeometry(): { road: THREE.BufferGeometry; lines: THREE.Buff
   // Leuchtende Randstreifen
   const e: THREE.BufferGeometry[] = [];
   for (const x of [-ROAD_W / 2, ROAD_W / 2]) {
-    const g = new THREE.BoxGeometry(0.18, 0.12, L);
+    const g = new THREE.BoxGeometry(0.18, 0.12, L, 1, 1, 10);
     g.translate(x, 0.06, 0);
     e.push(g);
     // Pfosten alle 10 m – geben Tempogefühl
