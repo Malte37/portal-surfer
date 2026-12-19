@@ -1,4 +1,4 @@
-// Bonus-Elemente: Rampen (großer Sprung), Grind-Rails, Boost-Ringe. Keine Gefahr.
+// Bonus-Elemente: Rampen (großer Sprung), Grind-Rails, Boost-Ringe. Rails sind massiv: draufspringen, sonst Crash.
 // Farben laut Design: Boost/Pickups = Lime, Rails = Gelb. In der anderen Dimension nur als blasser Umriss.
 import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
@@ -40,6 +40,8 @@ export interface PickupResult {
   /** Pfosten der Rail passiert (Klacken im Takt). */
   clack: boolean;
   rings: number;
+  /** Am Boden gegen eine Rail gefahren (Crash). */
+  railHit: boolean;
   /** x des zuletzt eingesammelten Rings (für Partikel). */
   ringX: number;
   ringY: number;
@@ -71,6 +73,7 @@ export function interact(list: readonly Pickup[], p: PickupProbe, d: Dim, out: P
   out.launch = false;
   out.grinding = false;
   out.clack = false;
+  out.railHit = false;
   out.rings = 0;
   const H = TUNING.grind.railHeight;
   for (const k of list) {
@@ -98,7 +101,11 @@ export function interact(list: readonly Pickup[], p: PickupProbe, d: Dim, out: P
       // Hohe Rail: nur durch Aufspringen (von oben aufsetzen) oder Draufbleiben
       const riding = !p.airborne && p.y >= H - 0.05;
       const landing = p.airborne && p.vy <= 0 && p.prevY >= H - 0.05 && p.y <= H + 0.3;
-      if (!riding && !landing) continue;
+      if (!riding && !landing) {
+        // Unterhalb der Rail: gegen Pfosten/Rohr gefahren
+        if (p.y < H - 0.15) out.railHit = true;
+        continue;
+      }
       out.grinding = true;
       out.groundY = Math.max(out.groundY, H);
       const post = Math.floor(front / k.spacing);
@@ -128,7 +135,7 @@ export class PickupField {
   private readonly solid: Record<PickupType, THREE.Material[]>;
   private readonly ghost: Record<PickupType, THREE.Material[]>;
   private readonly glowMats: THREE.MeshBasicMaterial[] = [];
-  readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, clack: false, rings: 0, ringX: 0, ringY: 0 };
+  readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, ringX: 0, ringY: 0 };
   private readonly tmpMat = new THREE.Matrix4();
 
   constructor() {
@@ -202,6 +209,8 @@ export class PickupField {
     const capGeo = new THREE.SphereGeometry(0.16, 10, 8);
     capGeo.translate(0, RH, 0);
     const railGlow = glow(PALETTE.rail);
+    // Pfeile auf der Fahrbahn vor der Rail: „hier draufspringen“
+    const railArrows = mergeSimple([0, 1.3].flatMap((dz) => zigzag([[-0.65, 0.03, dz + 0.45], [0, 0.03, dz - 0.3], [0.65, 0.03, dz + 0.45]], 0.18, true)));
     const postMat = new THREE.MeshStandardMaterial({ color: 0x5a4a70, roughness: 0.45, metalness: 0.5 });
 
     // Ring
@@ -210,10 +219,10 @@ export class PickupField {
     const ringInner = new THREE.MeshBasicMaterial({ color: lime, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false });
     const discGeo = new THREE.CircleGeometry(TUNING.ring.radius - 0.05, 24);
 
-    this.solid = { ramp: [rampBody, rampGlow], rail: [railGlow, postMat, railGlow, railGlow], ring: [ringGlow, ringInner] };
+    this.solid = { ramp: [rampBody, rampGlow], rail: [railGlow, postMat, railGlow, railGlow, railGlow], ring: [ringGlow, ringInner] };
     this.ghost = {
       ramp: [ghostOf(lime), ghostOf(lime)],
-      rail: [ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail)],
+      rail: [ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail)],
       ring: [ghostOf(lime), ghostOf(lime)],
     };
 
@@ -229,7 +238,7 @@ export class PickupField {
       rail: new Pool(() => {
         const posts = new THREE.InstancedMesh(postGeo, postMat, MAX_POSTS);
         posts.frustumCulled = false;
-        return group([new THREE.Mesh(railGeo, railGlow), posts, new THREE.Mesh(capGeo, railGlow), new THREE.Mesh(capGeo, railGlow)]);
+        return group([new THREE.Mesh(railGeo, railGlow), posts, new THREE.Mesh(capGeo, railGlow), new THREE.Mesh(capGeo, railGlow), new THREE.Mesh(railArrows, railGlow)]);
       }, 3),
       ring: new Pool(() => group([new THREE.Mesh(ringGeo, ringGlow), new THREE.Mesh(discGeo, ringInner)]), 6),
     };
@@ -259,10 +268,11 @@ export class PickupField {
     m.scale.set(1, 1, 1);
     m.position.set(LANES[lane], 0, z);
     if (type === 'rail') {
-      const [rail, postsObj, c1, c2] = m.children;
+      const [rail, postsObj, c1, c2, arrows] = m.children;
       rail.scale.z = length;
       c1.position.z = length / 2;
       c2.position.z = -length / 2;
+      arrows.position.z = length / 2 + 1.8;
       // Pfosten ab der Vorderkante im Abstand eines halben Beats
       const posts = postsObj as THREE.InstancedMesh;
       let n = 0;
@@ -282,6 +292,13 @@ export class PickupField {
     const mats = inDim(k.dim, d) ? this.solid[k.type] : this.ghost[k.type];
     const ch = k.mesh.children;
     for (let i = 0; i < ch.length; i++) (ch[i] as THREE.Mesh).material = mats[i];
+  }
+
+  /** Alle Wechsel-Materialien (zum Vorkompilieren beim Start). */
+  materials(): THREE.Material[] {
+    const out: THREE.Material[] = [];
+    for (const t of ['ramp', 'rail', 'ring'] as const) out.push(...this.solid[t], ...this.ghost[t]);
+    return out;
   }
 
   /** Dimension gewechselt: Bonus-Elemente der anderen Dimension werden blass. */

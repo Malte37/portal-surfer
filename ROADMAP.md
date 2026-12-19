@@ -160,6 +160,12 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Tentakel = neuer Hindernistyp `tentacle` (eine Spur, wie `low`: springen oder ausweichen). Schatten ab 75 m, Fall ab 42 m, Aufschlag bei 26 m mit Kamera-Ruck und dumpfem Schlag.
 - 19.12.2026: Debug-Schalter `fx=0` (ohne Bloom/Blur) und `bend=0` (ohne Kurven).
 
+- 19.12.2026: Abwechslungs-Regel (`checkVariety`): Keine Spur darf nur mit Dimensionssprüngen durchfahrbar sein – d1 pro Chunk, ab d2 pro Chunk-Hälfte muss man ausweichen/springen. Alle Chunks neu gebaut (+5 neue: d1_lowjump, d1_tentacle, d2_railgap, d3_railhop, d4_railweave).
+- 19.12.2026: Rails sind massiv: am Boden dagegen = Crash (gelbe Pfeile davor), man muss draufspringen. Auch in der Fairness-Suche.
+- 19.12.2026: Kurven/Hügel in klaren Abschnitten (links, rechts, bergauf, kombiniert, gerade) statt Dauer-Wabern; deutlich stärker, bergab nur wenig (Sicht). Kamera neigt sich mit und schaut in die Kurve.
+- 19.12.2026: Grafik-Feinschliff ohne Zusatzkosten: Randlicht in Dimensionsfarbe + Boden-Abdunklung auf Skins, Pflaster mit nassen Steinen, schwebende Glut (A) / Glitzer (B) als ein Draw Call, Farbkorrektur + feines Korn im Endbild.
+- 19.12.2026: Gegen Anfangs-Ruckeln: alle Shader beim Start vorkompilieren; Auto-Qualität hat 3 s Schonfrist (Start-Ruckler senken die Auflösung nicht mehr dauerhaft).
+
 ## Offene Fragen
 
 - [ ] Name und Aussehen der Figur (Arbeitsidee: multiversaler Kurier mit Brille und Hoodie)

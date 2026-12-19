@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
-import { skinGhostMaterial, skinMaterial } from '../render/skin';
+import { setSkinRim, skinGhostMaterial, skinMaterial } from '../render/skin';
 import { bendMaterial, bendTree } from '../render/bend';
 import { buildObstacleSkins } from './worlds/pumpkinArt';
 import { mergeSimple, spikes, zigzag } from '../render/geometry';
@@ -82,6 +82,7 @@ export class ObstacleField {
   constructor(world: WorldConfig) {
     this.ghostMats = { A: skinGhostMaterial(world.A.ghost, 'any'), B: skinGhostMaterial(world.B.ghost, 'any') };
     this.skinGhost = { A: skinGhostMaterial(world.A.ghost, 'A'), B: skinGhostMaterial(world.B.ghost, 'B') };
+    setSkinRim(world.A.edge, world.B.ghost);
     this.skinMats = { both: skinMaterial('wave', { fog: false }), A: skinMaterial('A', { fog: false }), B: skinMaterial('B', { fog: false }) };
     const skins = buildObstacleSkins(O);
     this.riftBase = { A: new THREE.Color(world.B.ghost), B: new THREE.Color(world.A.ghost) };
@@ -433,6 +434,14 @@ export class ObstacleField {
   }
 
   /** Alle Materialien biegen (Kurven/Hügel). */
+  /** Alle Wechsel-Materialien (zum Vorkompilieren beim Start). */
+  materials(): THREE.Material[] {
+    return [
+      ...Object.values(this.ghostMats), ...Object.values(this.skinGhost), ...Object.values(this.skinMats),
+      ...Object.values(this.riftMats), ...Object.values(this.gapWallMats), this.blinkMat,
+    ];
+  }
+
   bend(): void {
     bendTree(this.root);
     for (const m of [...Object.values(this.gapWallMats), ...Object.values(this.riftMats), this.blinkMat, ...Object.values(this.skinMats)]) bendMaterial(m);

@@ -28,7 +28,7 @@ Du rast auf einem Jet-Board durch absurde Paralleluniversen. Jede Welt existiert
 | **Tippen** (irgendwo) | **Dimensionssprung** |
 | Wischen links/rechts in der Luft | Spurwechsel **und** Trick (Drehung) |
 
-Grinden passiert automatisch, wenn man auf einer Rail landet oder in ihre Spur wechselt.
+Grinden passiert automatisch, wenn man auf einer Rail landet oder in der Luft in ihre Spur wechselt. **Rails sind massiv:** wer am Boden dagegen fährt, crasht – man muss draufspringen.
 
 Warum Spuren statt freiem Lenken: Auf dem Handy mit einem Daumen präziser, fairer, und Chunks lassen sich exakt designen und automatisch prüfen. Das Board gleitet trotzdem weich mit Schräglage zwischen den Spuren („carven“), damit es sich nach Surfen anfühlt.
 
@@ -39,7 +39,7 @@ Warum Spuren statt freiem Lenken: Auf dem Handy mit einem Daumen präziser, fair
 - **Sprung:** 0,7 s Luftzeit, 2,4 m hoch (knackig), mit Salto-Animation; überspringt niedrige Hindernisse und kurze Lücken (≤ 1 Beat). Landung mit Federn und Funken.
 - **Tricks:** jede Drehung in der Luft (Schraube = Wischen links/rechts, Kickflip = Wischen hoch) = +Style, +15 % Boost. Mehrere Tricks in einem Sprung: jeder weitere +50 % Style. Tricks müssen cool aussehen und an passenden Stellen kommen (Rampen/Kicker, lange Sprünge). Wer bei der Landung noch dreht, crasht nicht, verliert aber den Trick-Bonus („WACKLIG“).
 - **Rampen (Kicker):** Lime-farbener Keil in einer Spur. Wer drüberfährt, hebt automatisch zum großen Sprung ab (1,3 s, 4,6 m) – Zeit für Trick-Ketten, überfliegt lange Lücken und sogar Wände.
-- **Grinden:** Rails sind **hoch** (1,1 m) und führen oft über Lücken und Hindernisse – ein Fluchtweg. Aufspringen: Sprung und von oben auf der Rail landen (vom Boden aus fährt man darunter durch). Board steht quer (Boardslide), Funken, Klacken an jedem Pfosten im Achteltakt, Tempo +5 %. Punkte wachsen mit der Dauer, füllen Boost. Wischen links/rechts springt seitlich ab.
+- **Grinden:** Rails sind **hoch** (1,1 m) und führen oft über Lücken und Hindernisse – ein Fluchtweg. Aufspringen: Sprung und von oben auf der Rail landen (am Boden dagegen = Crash, gelbe Pfeile warnen). Board steht quer (Boardslide), Funken, Klacken an jedem Pfosten im Achteltakt, Tempo +5 %. Punkte wachsen mit der Dauer, füllen Boost. Wischen links/rechts springt seitlich ab.
 - **Near Miss:** kurz vorher (≤ 0,45 s) aus der Spur einer Wand ausgewichen und knapp daneben vorbei = +10 % Boost.
 - **Einblendungen nur für Wichtiges:** Runde, Boost, Perfect ab Kombo ×4, neuer Rekord. Alles andere (Tricks, Grind, Near Miss, Ringe) zeigt nur eine kleine „+Punkte“-Zahl unter dem Score.
 - **Boost:** Leiste füllt sich durch Perfect Shifts (+20 %), Tricks (+15 %), Near Misses (+10 %). Ringe +10 %. Voll → Wischen runter (am Boden): 3 s, Tempo ×1,35, Hindernisse werden durchbrochen, über Lücken schwebt man, Kollaps-Abstand +15. Die Musik „droppt“ während des Boosts.
@@ -122,9 +122,13 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 | `gap` | Loch in der Fahrbahn, 1–3 Spuren, 1–3 Beats lang | springen (≤ 1 Beat), Spur oder Dimension |
 | `mover` | Hindernis, das die Spur wechselt (angekündigt) | Timing |
 | `tentacle` | Welt-Twist Kürbis-Nacht: Tentakel ↔ Gummiwurm schlägt quer auf eine Spur, sein Schatten wandert vorher über die Fahrbahn | springen, Spur oder Dimension |
-| `rail` | hohe Grind-Rail (kein Hindernis) | draufspringen – sicher über Lücken und niedrige Hindernisse |
+| `rail` | hohe Grind-Rail (massiv: am Boden = Crash) | draufspringen – sicher über Lücken und niedrige Hindernisse |
 | `shard` | Splitter (Sammelobjekt) | einsammeln |
 | `boostring` | Boost-Ring | +10 % Boost |
+
+**Abwechslung (Pflicht, automatisch geprüft):** Keine Spur darf sich nur mit Dimensionssprüngen durchfahren lassen – in jeder Chunk-Hälfte (Stufe 1: im ganzen Chunk) muss man auch ausweichen oder springen.
+
+**Strecke:** Optisch kurvig – Abschnitte mit Links-/Rechtskurven und Bergauf-Passagen, Kamera neigt sich mit. Die Spurlogik bleibt gerade.
 
 Kombinationen, die Spaß machen: Riss-Wand A → Riss-Wand B direkt dahinter (Doppelwechsel) · Lücke in A über alle Spuren, Rail in B (Luftwechsel) · Boost-Ringe abwechselnd in A und B im Beat · Splitter nur in der gefährlicheren Kombination.
 

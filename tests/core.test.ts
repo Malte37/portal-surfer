@@ -35,6 +35,12 @@ describe('AutoQuality', () => {
     expect(q.pixelRatio).toBeLessThan(2);
     expect(q.pixelRatio).toBeGreaterThanOrEqual(TUNING.render.minPixelRatio);
   });
+  it('Anfangs-Ruckler zählen nicht (Schonfrist)', () => {
+    const q = new AutoQuality(2);
+    for (let i = 0; i < 40; i++) q.update(1 / 20); // 2 s Ruckeln beim Laden
+    for (let i = 0; i < 300; i++) q.update(1 / 60);
+    expect(q.pixelRatio).toBe(2);
+  });
   it('bleibt bei 60 fps', () => {
     const q = new AutoQuality(2);
     for (let i = 0; i < 600; i++) q.update(1 / 60);

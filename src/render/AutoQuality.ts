@@ -7,14 +7,27 @@ export class AutoQuality {
   bloom = true;
   private avgFps = 60;
   private lowTime = 0;
+  /** Schonfrist (s): Anfangs-Ruckler (Shader, Laden) nicht als Dauerlast werten. */
+  private grace = 3;
 
   constructor(devicePixelRatio: number) {
     this.pixelRatio = Math.min(devicePixelRatio, TUNING.render.maxPixelRatio);
   }
 
+  /** Neue Schonfrist (z. B. beim Run-Start). */
+  settle(sec = 2): void {
+    this.grace = Math.max(this.grace, sec);
+    this.avgFps = 60;
+    this.lowTime = 0;
+  }
+
   /** Gibt true zurück, wenn sich die Pixel-Ratio geändert hat. */
   update(realDt: number): boolean {
     if (realDt <= 0) return false;
+    if (this.grace > 0) {
+      this.grace -= Math.min(realDt, 0.1);
+      return false;
+    }
     const fps = 1 / realDt;
     // Gleitender Mittelwert (~0,5 s)
     const k = Math.min(1, realDt * 2);

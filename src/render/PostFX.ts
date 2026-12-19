@@ -71,7 +71,7 @@ export class PostFX {
     );
     this.comp = pass(
       `uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tWide;
-      uniform float uStrength; uniform float uRadial; uniform float uChroma; varying vec2 vUv;
+      uniform float uStrength; uniform float uRadial; uniform float uChroma; uniform float uSat; uniform float uContrast; uniform vec3 uShadowTint; uniform float uGrain; uniform float uTime; varying vec2 vUv;
       void main() {
         vec2 dir = vUv - vec2(0.5, 0.55);
         vec3 c;
@@ -90,6 +90,13 @@ export class PostFX {
         }
         c += (texture2D(tBloom, vUv).rgb + texture2D(tWide, vUv).rgb * 0.8) * uStrength;
         c *= 1.0 - smoothstep(0.45, 0.95, length(dir * vec2(0.8, 1.0))) * 0.35;
+        // Farbkorrektur: kräftiger, mehr Kontrast, Schatten leicht violett, feines Korn
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = max(vec3(0.0), mix(vec3(l), c, uSat));
+        c = pow(c, vec3(uContrast));
+        c += uShadowTint * (1.0 - smoothstep(0.0, 0.12, l));
+        float n = fract(sin(dot(vUv * 913.7 + uTime, vec2(12.9898, 78.233))) * 43758.5453);
+        c *= 1.0 + (n - 0.5) * uGrain;
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -98,6 +105,11 @@ export class PostFX {
         tBloom: { value: this.bloomA.texture },
         tWide: { value: this.wideA.texture },
         uStrength: { value: TUNING.render.bloomStrength },
+        uSat: { value: TUNING.render.saturation },
+        uContrast: { value: TUNING.render.contrast },
+        uShadowTint: { value: new THREE.Vector3(...TUNING.render.shadowTint) },
+        uGrain: { value: TUNING.render.grain },
+        uTime: { value: 0 },
         uRadial: { value: 0 },
         uChroma: { value: 0 },
       },
@@ -127,6 +139,7 @@ export class PostFX {
   }
 
   update(dt: number): void {
+    this.comp.uniforms.uTime.value = (this.comp.uniforms.uTime.value + dt) % 10;
     this.chroma = Math.max(0, this.chroma - (dt * TUNING.render.chroma) / TUNING.render.chromaTime);
   }
 

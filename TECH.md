@@ -108,6 +108,8 @@ Für jeden Chunk, simuliert bei **maximalem Tempo** und in Halb-Beat-Schritten:
 4. Ab Schwierigkeit 2: mindestens eine `riftwall`.
 5. Beat 0–1: keine Hindernisse (Chunk-Übergang).
 6. Kein Zwang, der 2× innerhalb von 0,35 s einen Dimensionswechsel verlangt.
+7. Rails sind massiv: am Boden in eine Rail fahren = blockiert (nur von oben aufsetzen).
+8. Abwechslung (`checkVariety`): Für jede Spur wird geprüft, ob sie **ohne Spurwechsel und Sprung** (nur Dimensionssprünge, Rampen schleudern) durchfahrbar ist – das ist verboten (Stufe 1: ganzer Chunk, ab 2: jede Hälfte). Intro und Portal ausgenommen.
 
 Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 

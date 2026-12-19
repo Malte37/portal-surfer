@@ -1,6 +1,7 @@
 // Kamera folgt dem Board, Sichtfeld wächst mit Tempo, Zittern ab 35 m/s.
 import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
+import { bendUniforms } from './bend';
 
 const C = TUNING.camera;
 const RAD = Math.PI / 180;
@@ -15,6 +16,7 @@ export class CameraRig {
   constructor(private readonly cam: THREE.PerspectiveCamera) {}
 
   private dip = 0;
+  private roll = 0;
 
   crash(): void {
     this.crashShake = 1;
@@ -63,7 +65,14 @@ export class CameraRig {
     this.dip -= this.dip * Math.min(1, dt * 12);
     const dipY = -this.dip * 0.12;
     this.cam.position.set(this.x + sx, C.height + playerY * 0.5 + sy + dipY, C.distance);
-    this.target.set(this.x * 0.8, C.lookHeight + playerY * 0.4, -C.lookAhead);
+    // In Kurven/Hügel hineinschauen und mitneigen
+    const B = TUNING.bend;
+    const bend = bendUniforms.uBend.value;
+    const la2 = B.camLookDist * B.camLookDist;
+    this.target.set(this.x * 0.8 + bend.x * la2 * B.camLook, C.lookHeight + playerY * 0.4 + bend.y * la2 * B.camLook, -C.lookAhead);
     this.cam.lookAt(this.target);
+    const roll = (-bend.x / (B.side * B.maxScale)) * B.camRoll * RAD;
+    this.roll += (roll - this.roll) * k;
+    this.cam.rotateZ(this.roll);
   }
 }

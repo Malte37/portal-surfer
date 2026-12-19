@@ -1,5 +1,5 @@
 { "id": "pumpkin_d1_firstrift", "world": "pumpkin", "difficulty": 1, "beats": 16, "items": [
-  { "beat": 4, "type": "riftwall", "dim": "A" },
-  { "beat": 8, "type": "gap", "dim": "both", "lanes": [0, 2], "length": 1 },
-  { "beat": 13, "type": "riftwall", "dim": "B" }
+  {"beat": 3, "type": "low", "dim": "both", "lanes": [0, 1, 2]},
+  {"beat": 8, "type": "riftwall", "dim": "A"},
+  {"beat": 12, "type": "wall", "dim": "both", "lanes": [0, 2]}
 ] }

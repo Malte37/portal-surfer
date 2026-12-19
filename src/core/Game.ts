@@ -6,6 +6,7 @@ import { Renderer } from '../render/Renderer';
 import { CameraRig } from '../render/CameraRig';
 import { SpeedLines } from '../render/SpeedLines';
 import { JetParticles } from '../render/Particles';
+import { Ambient } from '../render/Ambient';
 import { DimensionWave } from '../render/materials';
 import { BendDriver, bendMaterial, bendTree, bendUniforms } from '../render/bend';
 import { Backdrop } from '../render/Backdrop';
@@ -91,6 +92,8 @@ export class Game {
   private readonly scenery = new Scenery();
   private readonly backdrop = new Backdrop();
   private readonly bend = new BendDriver();
+  private ambient!: Ambient;
+  private ambientZ = 0;
   private nightFrom = 1;
   private nightTo = 1;
   private night = 1;
@@ -171,6 +174,8 @@ export class Game {
     scene.add(this.sparks.mesh);
     scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh);
     scene.add(this.backdrop.sky, this.backdrop.skyline, this.scenery.root);
+    this.ambient = new Ambient(this.world.A.edge, this.world.B.edge);
+    scene.add(this.ambient.points);
     // Kurven/Hügel: alle Welt-Materialien biegen (Figur, Partikel, Speedlines nicht – sie sind nah)
     bendTree(this.track.root);
     bendTree(this.gate);
@@ -179,6 +184,7 @@ export class Game {
     this.pickups.bend();
     this.bend.reset();
     this.applyDimInstant('A');
+    this.prewarm();
 
     // Audio: Tone.js im Hintergrund vorladen, bei jeder Berührung (Capture) freischalten/fortsetzen
     setTimeout(() => this.audio.preload(), 300);
@@ -208,6 +214,41 @@ export class Game {
         this.loop.start();
       }
     });
+  }
+
+  /** Alle Shader vorab kompilieren (sonst ruckelt es, wenn ein Hindernis zum ersten Mal auftaucht). */
+  private prewarm(): void {
+    const r = this.gfx.renderer;
+    const scene = this.gfx.scene;
+    const cam = this.gfx.camera;
+    const hidden: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o);
+        o.visible = true;
+      }
+    });
+    r.compile(scene, cam);
+    // Wechsel-Materialien (Geist/Massiv/Riss) an passenden Meshes kompilieren
+    let skinProbe: THREE.Mesh | null = null;
+    let plainProbe: THREE.Mesh | null = null;
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      if (m.geometry.attributes.aDim) skinProbe ??= m;
+      else plainProbe ??= m;
+    });
+    for (const mat of [...this.obstacles.materials(), ...this.pickups.materials()]) {
+      const probe = (mat instanceof THREE.MeshToonMaterial || mat instanceof THREE.ShaderMaterial ? skinProbe : plainProbe) as THREE.Mesh | null;
+      if (!probe) continue;
+      const prev = probe.material;
+      probe.material = mat;
+      r.compile(probe, cam, scene);
+      probe.material = prev;
+    }
+    for (const o of hidden) o.visible = false;
+    // Nachbearbeitung einmal durchlaufen lassen
+    this.gfx.render(0);
   }
 
   start(): void {
@@ -266,6 +307,7 @@ export class Game {
   }
 
   private startRun(): void {
+    this.gfx.quality.settle();
     this.player.reset();
     this.dim.reset(DEBUG.dim);
     this.applyDimInstant(DEBUG.dim);
@@ -506,6 +548,7 @@ export class Game {
     this.bend.update(dt, this.state === 'title' ? 0 : this.round, this.state === 'title' ? 8 : this.speed);
     this.gfx.fx.radial = this.model.boost;
     this.gfx.fx.update(dt);
+    this.ambient.update(this.ambientZ, this.gfx.quality.pixelRatio);
 
     this.gfx.render(realDt);
     if (this.debug) {
@@ -565,6 +608,7 @@ export class Game {
     this.dying -= realDt;
     const dz = this.speed * dt;
     this.track.advance(dz);
+    this.ambientZ += dz;
     this.scenery.advance(dz);
     this.obstacles.advance(dz, dt);
     this.pickups.advance(dz);
@@ -596,6 +640,7 @@ export class Game {
     this.distance += dz;
 
     this.track.advance(dz);
+    this.ambientZ += dz;
     this.scenery.advance(dz);
     this.obstacles.advance(dz, dt);
     this.obstacles.updateSwitches(this.t, this.dim.active);
@@ -738,6 +783,8 @@ export class Game {
     pr.vy = p.vy;
     const r = interact(this.pickups.active, pr, this.dim.active, this.pickups.result);
     p.groundY = r.groundY;
+    // Rail ist massiv: am Boden dagegen = Crash (im Boost schwebt man durch)
+    if (r.railHit && p.invulnerable <= 0 && !this.dim.rescuing) this.crash();
     if (r.launch && p.canAct) {
       p.launch();
       this.tricks.length = 0;

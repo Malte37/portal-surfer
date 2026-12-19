@@ -72,23 +72,57 @@ export function bendTree(root: THREE.Object3D): void {
   });
 }
 
-/** Langsam wandernde Kurven/Hügel; Stärke wächst mit der Runde. */
+/** Streckenabschnitte: gerade, Linkskurve, Rechtskurve, Bergauf, kleine Senke. */
+type Episode = 'straight' | 'left' | 'right' | 'up' | 'dip' | 'leftUp' | 'rightUp';
+const EPISODES: Episode[] = ['left', 'right', 'up', 'straight', 'leftUp', 'rightUp', 'dip', 'left', 'right', 'up'];
+
+/**
+ * Kurven und Hügel in klaren Abschnitten (statt Dauer-Wabern): jeder Abschnitt hat ein Ziel
+ * (seitlich/Höhe), die Biegung gleitet weich hin. Nach unten nur wenig, damit Hindernisse sichtbar bleiben.
+ */
 export class BendDriver {
-  private t = 0;
+  private x = 0;
+  private y = 0;
+  private tx = 0;
+  private ty = 0;
+  private left = 0;
+  private idx = 0;
+  /** −1..1: aktuelle Kurvenstärke (für Kamera-Neigung). */
+  curve = 0;
+  /** −1..1: aktuelle Steigung. */
+  hill = 0;
 
   update(dt: number, round: number, speed: number): void {
     const B = TUNING.bend;
-    // Zeit läuft mit dem Tempo – schneller = Kurven kommen öfter
-    this.t += dt * (0.6 + speed / 40);
+    // Abschnitte laufen nach Strecke ab (schneller = Kurven kommen öfter)
+    this.left -= dt * Math.max(8, speed);
+    if (this.left <= 0) this.next(round);
+    const k = 1 - Math.exp(-B.ease * dt);
+    this.x += (this.tx - this.x) * k;
+    this.y += (this.ty - this.y) * k;
+    this.curve = this.x;
+    this.hill = this.y;
     const s = Math.min(B.maxScale, 1 + round * B.perRound);
-    const x = Math.sin(this.t * 0.21) * 0.7 + Math.sin(this.t * 0.083 + 1.3) * 0.3;
-    const y = Math.sin(this.t * 0.17 + 0.6) * 0.6 + Math.sin(this.t * 0.061) * 0.4;
     if (!DEBUG.bend) bendUniforms.uBend.value.set(0, 0);
-    else bendUniforms.uBend.value.set(x * B.side * s, y * B.hill * s - B.horizonDrop);
+    else bendUniforms.uBend.value.set(this.x * B.side * s, (this.y > 0 ? this.y * B.hill : this.y * B.dip) * s - B.horizonDrop);
+  }
+
+  private next(round: number): void {
+    const B = TUNING.bend;
+    const e = EPISODES[this.idx++ % EPISODES.length];
+    // leichte Zufälligkeit in Stärke und Länge
+    const amt = 0.65 + Math.random() * 0.35;
+    this.tx = e === 'left' || e === 'leftUp' ? -amt : e === 'right' || e === 'rightUp' ? amt : 0;
+    this.ty = e === 'up' ? amt : e === 'leftUp' || e === 'rightUp' ? amt * 0.7 : e === 'dip' ? -1 : 0;
+    const len = e === 'straight' ? B.straightLength : B.episodeLength;
+    this.left = len * (0.8 + Math.random() * 0.5) * (round === 0 && this.idx === 1 ? 0.5 : 1);
   }
 
   reset(): void {
-    this.t = 0;
+    this.x = this.y = this.tx = this.ty = 0;
+    this.left = TUNING.bend.straightLength * 0.6;
+    this.idx = Math.floor(Math.random() * 3);
+    this.curve = this.hill = 0;
     bendUniforms.uBend.value.set(0, -TUNING.bend.horizonDrop);
   }
 }

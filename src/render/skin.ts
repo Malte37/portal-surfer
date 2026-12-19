@@ -4,6 +4,20 @@
 import * as THREE from 'three';
 import { waveUniforms } from './materials';
 import { bendUniforms, BEND_GLSL, markBent } from './bend';
+import { TUNING } from '../config/tuning';
+
+/** Geteilt: Randlicht-Farbe je Dimension (Welt setzt sie), Stärke und Boden-Abdunklung. */
+export const skinUniforms = {
+  uRimA: { value: new THREE.Color(0xff9a3c) },
+  uRimB: { value: new THREE.Color(0x7fe8ff) },
+  uRim: { value: TUNING.render.rim },
+  uAo: { value: TUNING.render.groundAo },
+};
+
+export function setSkinRim(a: number, b: number): void {
+  skinUniforms.uRimA.value.setHex(a);
+  skinUniforms.uRimB.value.setHex(b);
+}
 
 export type SkinDim = 0 | 1 | 2;
 
@@ -135,7 +149,7 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean } = {}): THRE
   const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), fog: opts.fog ?? true });
   const modeVal = mode === 'wave' ? -1 : mode === 'A' ? 0 : 1;
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, waveUniforms, bendUniforms, { uMode: { value: modeVal } });
+    Object.assign(shader.uniforms, waveUniforms, bendUniforms, skinUniforms, { uMode: { value: modeVal } });
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -165,6 +179,7 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean } = {}): THRE
         '#include <common>',
         `#include <common>
         uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo; uniform float uMode;
+        uniform vec3 uRimA; uniform vec3 uRimB; uniform float uRim; uniform float uAo;
         varying float vGlow; varying float vDim; varying vec3 vSkinWorld;`,
       )
       .replace(
@@ -179,6 +194,24 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean } = {}): THRE
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * vGlow * 1.6 + vec3(1.0, 0.9, 1.0) * front * 0.9;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        // Boden-Abdunklung: Teile nah am Boden wirken geerdet (unechte Umgebungsverdeckung)
+        float solidPart = 1.0 - min(1.0, vGlow * 2.0);
+        diffuseColor.rgb *= mix(1.0, mix(uAo, 1.0, smoothstep(0.0, 1.1, vSkinWorld.y)), solidPart);`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `// Randlicht in der Farbe der Dimension (nicht auf Outline und Leuchtteilen)
+        {
+          float notOutline = step(0.03, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+          float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+          float rim = smoothstep(0.5, 0.85, 1.0 - ndv);
+          outgoingLight += mix(uRimA, uRimB, dimT) * rim * notOutline * solidPart * uRim;
+        }
+        #include <opaque_fragment>`,
       );
   };
   mat.customProgramCacheKey = () => 'skin' + mode + (opts.fog === false ? 'nf' : '');

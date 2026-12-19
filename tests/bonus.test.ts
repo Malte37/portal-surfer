@@ -125,7 +125,7 @@ describe('Spieler: Rampe, Kickflip, Landung', () => {
 describe('Bonus-Elemente', () => {
   const mk = (type: Pickup['type'], z: number, length: number, high = false): Pickup =>
     ({ type, lane: 1, dim: 'both', z, length, high, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, mesh: null as never }) as Pickup;
-  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, ringX: 0, ringY: 0 });
+  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, ringX: 0, ringY: 0 });
 
   it('Rampe hebt das Board an und startet an der Kante', () => {
     const r = mk('ramp', 0, 3.2);
@@ -148,6 +148,7 @@ describe('Bonus-Elemente', () => {
     // vom Boden: kein Grind, Board bleibt unten
     const g = interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out());
     expect(g.grinding).toBe(false);
+    expect(g.railHit).toBe(true); // massiv: am Boden dagegen = Crash
     expect(g.groundY).toBe(0);
     // im Steigflug durch die Rail: noch nicht
     expect(interact([r], { lane: 1, y: H + 0.1, airborne: true, prevY: H - 0.2, vy: 4 }, 'A', out()).grinding).toBe(false);

@@ -1,0 +1,15 @@
+{ "id": "pumpkin_d4_railweave", "world": "pumpkin", "difficulty": 4, "beats": 16, "items": [
+  {"beat": 2, "type": "wall", "dim": "both", "lanes": [1]},
+  {"beat": 3.5, "type": "rail", "dim": "both", "lanes": [0], "length": 4},
+  {"beat": 4.5, "type": "ring", "dim": "both", "lanes": [0], "onRail": true},
+  {"beat": 5.5, "type": "ring", "dim": "both", "lanes": [0], "onRail": true},
+  {"beat": 3.5, "type": "gap", "dim": "both", "lanes": [1, 2], "length": 3},
+  {"beat": 8, "type": "riftwall", "dim": "A"},
+  {"beat": 9.5, "type": "rail", "dim": "B", "lanes": [2], "length": 4},
+  {"beat": 10.5, "type": "ring", "dim": "B", "lanes": [2], "onRail": true},
+  {"beat": 9.5, "type": "wall", "dim": "B", "lanes": [0, 1]},
+  {"beat": 11.5, "type": "low", "dim": "A", "lanes": [0, 1, 2]},
+  {"beat": 13, "type": "riftwall", "dim": "B"},
+  {"beat": 14.5, "type": "tentacle", "dim": "both", "lanes": [1]},
+  {"beat": 14.5, "type": "wall", "dim": "both", "lanes": [0]}
+] }

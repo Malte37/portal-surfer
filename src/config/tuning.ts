@@ -96,11 +96,18 @@ export const TUNING = {
   },
   /** Kurven und Hügel (nur Optik, Curved-World-Shader). Versatz = Faktor × Abstand². */
   bend: {
-    side: 0.0016, // ~36 m seitlich am Horizont
-    hill: 0.0006, // ~13 m hoch/runter am Horizont
+    side: 0.0042, // ~40 m seitlich auf 100 m bei voller Kurve
+    hill: 0.0032, // bergauf: ~30 m auf 100 m
+    dip: 0.0005, // bergab nur wenig (Hindernisse bleiben sichtbar)
     horizonDrop: 0.00012, // leichte Erdkrümmung
-    perRound: 0.25,
-    maxScale: 1.75,
+    perRound: 0.12,
+    maxScale: 1.4,
+    ease: 0.9, // wie weich die Biegung zum Ziel gleitet (1/s)
+    episodeLength: 140, // m pro Kurven-/Hügel-Abschnitt
+    straightLength: 80, // m gerade Abschnitte
+    camRoll: 7, // Grad Kamera-Neigung bei voller Kurve
+    camLook: 0.5, // Anteil der Kurve, in den die Kamera hineinschaut
+    camLookDist: 40, // m: auf diesen Punkt der Kurve bezogen
   },
   /** Deko neben der Strecke. */
   scenery: {
@@ -128,6 +135,8 @@ export const TUNING = {
     jetParticles: 90,
     jetRate: 140, // Partikel pro Sekunde
     jetLife: 0.16, // s
+    /** Schwebende Glut/Glitzer neben der Strecke (ein Draw Call). */
+    ambient: { count: 260, width: 9, height: 7, depth: 120, size: 2.2 },
   },
   dimension: {
     cooldown: 0.25, // s
@@ -206,6 +215,15 @@ export const TUNING = {
     /** Farbsaum beim Dimensionssprung: Stärke und Dauer (s). */
     chroma: 0.012,
     chromaTime: 0.3,
+    /** Randlicht auf Hindernissen/Figur (0..1). */
+    rim: 0.55,
+    /** Helligkeit ganz unten am Boden (Abdunklung zum Boden hin). */
+    groundAo: 0.55,
+    /** Farbkorrektur im Endbild: Sättigung, Kontrast, Schatten-Tönung (linear RGB). */
+    saturation: 1.15,
+    contrast: 1.08,
+    shadowTint: [0.018, 0.004, 0.04] as const,
+    grain: 0.025,
   },
   shards: {
     boardPrices: [0, 300, 800, 1500, 3000, 6000] as const,

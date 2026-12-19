@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkFairness, blockedAt, type ChunkDef } from '../src/world/Chunk';
+import { checkFairness, checkVariety, blockedAt, type ChunkDef } from '../src/world/Chunk';
 import { ALL_CHUNKS } from '../src/world/ChunkLibrary';
 
 describe('Fairness aller Chunks', () => {
@@ -9,6 +9,11 @@ describe('Fairness aller Chunks', () => {
   for (const c of ALL_CHUNKS) {
     it(`${c.id} ist fair`, () => {
       expect(checkFairness(c)).toEqual([]);
+    });
+  }
+  for (const c of ALL_CHUNKS) {
+    it(`${c.id} ist abwechslungsreich (keine Spur ohne Ausweichen fahrbar)`, () => {
+      expect(checkVariety(c)).toEqual([]);
     });
   }
   it('Chunk-IDs sind eindeutig', () => {
@@ -60,5 +65,17 @@ describe('Fairness-Prüfung erkennt unfaire Chunks', () => {
     const c = base([{ beat: 6, type: 'mover', dim: 'both', lanes: [0], to: [1], moveBeat: 3 }]);
     expect(blockedAt(c, 1, 0, false, 6)).toBe(true);
     expect(blockedAt(c, 0, 0, false, 6)).toBe(false);
+  });
+});
+
+describe('Langeweile-Prüfung', () => {
+  it('nur Riss-Wände = Mittelspur ohne Ausweichen fahrbar → Fehler', () => {
+    const c = base([{ beat: 4, type: 'riftwall', dim: 'A' }, { beat: 10, type: 'riftwall', dim: 'B' }], 2);
+    expect(checkVariety(c).some((e) => e.includes('Spur 1'))).toBe(true);
+  });
+  it('Rail ist massiv: am Boden in ihre Spur fahren ist blockiert', () => {
+    const c = base([{ beat: 4, type: 'rail', dim: 'both', lanes: [0], length: 8 }, { beat: 4, type: 'wall', dim: 'both', lanes: [1, 2] }]);
+    // Ausweg nur: auf die Rail springen
+    expect(checkFairness(c)).toEqual([]);
   });
 });

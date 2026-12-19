@@ -1,0 +1,13 @@
+{ "id": "pumpkin_d3_railhop", "world": "pumpkin", "difficulty": 3, "beats": 16, "items": [
+  {"beat": 2, "type": "rail", "dim": "both", "lanes": [0], "length": 4},
+  {"beat": 2, "type": "rail", "dim": "both", "lanes": [2], "length": 4},
+  {"beat": 3, "type": "ring", "dim": "both", "lanes": [0], "onRail": true},
+  {"beat": 3, "type": "ring", "dim": "both", "lanes": [2], "onRail": true},
+  {"beat": 4, "type": "wall", "dim": "both", "lanes": [1]},
+  {"beat": 7, "type": "riftwall", "dim": "B"},
+  {"beat": 9, "type": "rail", "dim": "both", "lanes": [1], "length": 5},
+  {"beat": 10, "type": "ring", "dim": "both", "lanes": [1], "onRail": true},
+  {"beat": 11, "type": "ring", "dim": "both", "lanes": [1], "onRail": true},
+  {"beat": 10, "type": "gap", "dim": "both", "lanes": [0, 2], "length": 3},
+  {"beat": 15, "type": "wall", "dim": "both", "lanes": [1]}
+] }

@@ -24,6 +24,23 @@ function wetRoad(mat: THREE.MeshStandardMaterial, A: DimColors, B: DimColors): T
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uEdgeA; uniform vec3 uEdgeB; uniform vec3 uLineA; uniform vec3 uLineB; uniform float uWetTime;')
       .replace(
+        '#include <alphamap_fragment>',
+        `#include <alphamap_fragment>
+        // Pflaster: versetzte Steine mit Fugen, leicht unterschiedliche Helligkeit
+        vec2 tc = vec2(vDimWorld.x * 1.25, vDimWorld.z * 0.8);
+        tc.x += step(1.0, mod(floor(tc.y), 2.0)) * 0.5;
+        vec2 tf = abs(fract(tc) - 0.5);
+        float seam = smoothstep(0.41, 0.48, max(tf.x, tf.y));
+        float stoneH = fract(sin(dot(floor(tc), vec2(12.9898, 78.233))) * 43758.5453);
+        diffuseColor.rgb *= (0.82 + 0.3 * stoneH) * (1.0 - seam * 0.6);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        // Fugen matt, Steine nass glänzend
+        roughnessFactor = mix(roughnessFactor * (0.7 + 0.5 * stoneH), 0.95, seam);`,
+      )
+      .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         {
@@ -33,7 +50,7 @@ function wetRoad(mat: THREE.MeshStandardMaterial, A: DimColors, B: DimColors): T
           float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(vDimWorld.z * 1.256));
           vec3 ec = mix(uEdgeA, uEdgeB, dimT);
           vec3 lc = mix(uLineA, uLineB, dimT);
-          totalEmissiveRadiance += (ec * edge * 0.55 + lc * line * 0.18) * puddle;
+          totalEmissiveRadiance += (ec * edge * 0.55 + lc * line * 0.18) * puddle * (1.0 - seam * 0.7);
         }`,
       );
   };

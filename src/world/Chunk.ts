@@ -170,6 +170,8 @@ function solvableFrom(c: ChunkDef, lane: number, dim: 0 | 1): boolean {
           n.air = RAMP_STEPS;
           n.big = 1;
         }
+        // Rail ist massiv: wer am Boden dagegen fährt, crasht – man muss draufspringen
+        if (n.air === 0 && n.rail === 0 && railAt(c, n.lane, n.dim, beat)) continue;
         if (blockedAt(c, n.lane, n.dim, n.air > 0, beat, n.big === 1, n.rail === 1)) continue;
         next.set(key(n), n);
       }
@@ -178,6 +180,78 @@ function solvableFrom(c: ChunkDef, lane: number, dim: 0 | 1): boolean {
     cur = next;
   }
   return true;
+}
+
+/**
+ * Kommt man im Fenster [from, to) durch, ohne die Spur zu verlassen oder zu springen (nur Dimension wechseln)?
+ * Wenn ja, ist die Spur dort langweilig – die Langeweile-Prüfung verbietet das.
+ */
+export function laneLockedPassable(c: ChunkDef, lane: number, from: number, to: number): boolean {
+  type S = { dim: 0 | 1; air: number; big: number; since: number };
+  let cur: S[] = [
+    { dim: 0, air: 0, big: 0, since: 2 },
+    { dim: 1, air: 0, big: 0, since: 2 },
+  ];
+  for (let k = Math.round(from * STEPS_PER_BEAT); k < Math.round(to * STEPS_PER_BEAT); k++) {
+    const beat = (k + 1) / STEPS_PER_BEAT;
+    const next = new Map<string, S>();
+    for (const s of cur) {
+      const opts: S[] = [{ ...s }];
+      if (s.since >= SHIFT_GAP_STEPS) opts.push({ ...s, dim: s.dim === 0 ? 1 : 0, since: 0 });
+      for (const o of opts) {
+        let air = Math.max(0, o.air - 1);
+        let big = air > 0 ? o.big : 0;
+        if (air === 0 && rampAt(c, lane, o.dim, beat)) {
+          air = RAMP_STEPS;
+          big = 1;
+        }
+        if (air === 0 && railAt(c, lane, o.dim, beat)) continue;
+        if (blockedAt(c, lane, o.dim, air > 0, beat, big === 1)) continue;
+        const n: S = { dim: o.dim, air, big, since: Math.min(o.since + 1, 2) };
+        next.set(`${n.dim}${n.air}${n.big}${n.since}`, n);
+      }
+    }
+    if (next.size === 0) return false;
+    cur = [...next.values()];
+  }
+  return true;
+}
+
+/** Langeweile-Fehler: Spuren, auf denen man ohne Spurwechsel/Sprung durchkommt (leer = abwechslungsreich). */
+export function checkVariety(c: ChunkDef): string[] {
+  if (c.id.endsWith('_intro') || c.id.endsWith('_portal')) return [];
+  const e: string[] = [];
+  const windows: [number, number][] = c.difficulty <= 1 ? [[0, c.beats]] : [[0, c.beats / 2 + 0.5], [c.beats / 2 + 0.5, c.beats]];
+  for (let lane = 0; lane < 3; lane++) {
+    for (const [a, b] of windows) {
+      if (laneLockedPassable(c, lane, a, b)) e.push(`Spur ${lane} von Beat ${a} bis ${b} ohne Ausweichen fahrbar`);
+    }
+  }
+  return e;
+}
+
+/**
+ * Beats, an denen ein passiver Fahrer (keine Eingabe, feste Spur und Dimension) blockiert wäre.
+ * Rampen schicken ihn trotzdem in die Luft. Für die Langeweile-Prüfung: keine Spur darf „sicher“ sein.
+ */
+export function passiveHits(c: ChunkDef, lane: number, dim: 0 | 1): number[] {
+  const hits: number[] = [];
+  let air = 0;
+  let big = 0;
+  for (let k = 0; k < c.beats * STEPS_PER_BEAT; k++) {
+    const beat = (k + 1) / STEPS_PER_BEAT;
+    air = Math.max(0, air - 1);
+    if (air === 0) big = 0;
+    if (air === 0 && rampAt(c, lane, dim, beat)) {
+      air = RAMP_STEPS;
+      big = 1;
+    }
+    const rail = air === 0 && railAt(c, lane, dim, beat);
+    if (rail || blockedAt(c, lane, dim, air > 0, beat, big === 1)) {
+      if (hits.length === 0 || beat - hits[hits.length - 1] > 0.5 + 1e-9) hits.push(beat);
+    }
+  }
+  return hits;
 }
 
 /** Hindernis-Ereignisse als Zeitspannen [Start, Ende] in Beats. */
