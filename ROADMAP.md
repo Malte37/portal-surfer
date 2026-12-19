@@ -166,6 +166,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Grafik-Feinschliff ohne Zusatzkosten: Randlicht in Dimensionsfarbe + Boden-Abdunklung auf Skins, Pflaster mit nassen Steinen, schwebende Glut (A) / Glitzer (B) als ein Draw Call, Farbkorrektur + feines Korn im Endbild.
 - 19.12.2026: Gegen Anfangs-Ruckeln: alle Shader beim Start vorkompilieren; Auto-Qualität hat 3 s Schonfrist (Start-Ruckler senken die Auflösung nicht mehr dauerhaft).
 - 19.12.2026: Tag-Dimension (B) bekommt weniger Belichtung/Bloom, weiche Schulter gegen ausbrennendes Weiß; Bonbon-Straße und Nebel etwas dunkler.
+- 19.12.2026: Zweite Ebene = Waggons (Geisterbahn ↔ Bonbon-Zug) mit Rampe vorne; Front massiv. Boost hebt aufs Dach. Wagen als InstancedMesh (1 Draw Call pro Waggon), Länge wird mit 13-m-Wagen aufgefüllt. Neue Chunks: d1_wagon, d2_rooftop, d3_trainhop, d4_convoy, d5_roofrun.
+- 19.12.2026: Hindernis-Varianten: 4× niedrig, 3× Wand, gleiche Hitbox, nebeneinander nie dieselbe.
+- 19.12.2026: Power-ups Zweites Ich / Mondsprung / Phasenriss (statt Standard-Magnet o. Ä.), Kapseln als Chunk-Typ `power`, Art wird beim Spawnen zufällig gewählt (nicht die aktive). Kein Ducken (Nutzer-Entscheidung).
+- 19.12.2026: Grafik: Lichtkegel der Randlaternen auf der Straße, Bodennebel-Schicht, Lichtstrahlen vom Mond/der Sonne, Comic-Glanzpunkte, rundere Hindernisse. Detailgrad so gewählt, dass auch drei Waggons im Bild unter 150k Dreiecken bleiben.
 
 ## Offene Fragen
 

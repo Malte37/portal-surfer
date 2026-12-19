@@ -124,50 +124,50 @@ describe('Spieler: Rampe, Kickflip, Landung', () => {
 
 describe('Bonus-Elemente', () => {
   const mk = (type: Pickup['type'], z: number, length: number, high = false): Pickup =>
-    ({ type, lane: 1, dim: 'both', z, length, high, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, mesh: null as never }) as Pickup;
-  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, ringX: 0, ringY: 0 });
+    ({ type, lane: 1, dim: 'both', z, length, high, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, ramp: false, deck: false, power: 0, mesh: null as never }) as Pickup;
+  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0 });
 
   it('Rampe hebt das Board an und startet an der Kante', () => {
     const r = mk('ramp', 0, 3.2);
-    const res = interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out());
+    const res = interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out());
     expect(res.groundY).toBeGreaterThan(0.3);
     r.z = 1.7; // Kante vorbei
-    expect(interact([r], { lane: 1, y: 0.9, airborne: false, prevY: 0.9, vy: 0 }, 'A', out()).launch).toBe(true);
-    expect(interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).launch).toBe(false);
+    expect(interact([r], { lane: 1, y: 0.9, airborne: false, prevY: 0.9, vy: 0, lift: false }, 'A', out()).launch).toBe(true);
+    expect(interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out()).launch).toBe(false);
   });
   it('Rampe in anderer Spur oder Dimension wirkt nicht', () => {
     const r = mk('ramp', 0, 3.2);
     r.dim = 'B';
-    expect(interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).groundY).toBe(0);
+    expect(interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out()).groundY).toBe(0);
     r.dim = 'both';
-    expect(interact([r], { lane: 0, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).groundY).toBe(0);
+    expect(interact([r], { lane: 0, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out()).groundY).toBe(0);
   });
   it('Hohe Rail: nur von oben aufsetzen, nicht vom Boden', () => {
     const H = TUNING.grind.railHeight;
     const r = mk('rail', 0, 10);
     // vom Boden: kein Grind, Board bleibt unten
-    const g = interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out());
+    const g = interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out());
     expect(g.grinding).toBe(false);
     expect(g.railHit).toBe(true); // massiv: am Boden dagegen = Crash
     expect(g.groundY).toBe(0);
     // im Steigflug durch die Rail: noch nicht
-    expect(interact([r], { lane: 1, y: H + 0.1, airborne: true, prevY: H - 0.2, vy: 4 }, 'A', out()).grinding).toBe(false);
+    expect(interact([r], { lane: 1, y: H + 0.1, airborne: true, prevY: H - 0.2, vy: 4, lift: false }, 'A', out()).grinding).toBe(false);
     // im Fallen von oben: aufsetzen
-    const land = interact([r], { lane: 1, y: H + 0.05, airborne: true, prevY: H + 0.4, vy: -3 }, 'A', out());
+    const land = interact([r], { lane: 1, y: H + 0.05, airborne: true, prevY: H + 0.4, vy: -3, lift: false }, 'A', out());
     expect(land.grinding).toBe(true);
     expect(land.groundY).toBeCloseTo(H);
     // draufbleiben
-    expect(interact([r], { lane: 1, y: H, airborne: false, prevY: H, vy: 0 }, 'A', out()).grinding).toBe(true);
+    expect(interact([r], { lane: 1, y: H, airborne: false, prevY: H, vy: 0, lift: false }, 'A', out()).grinding).toBe(true);
     // andere Spur: nichts
-    expect(interact([r], { lane: 0, y: H, airborne: false, prevY: H, vy: 0 }, 'A', out()).grinding).toBe(false);
+    expect(interact([r], { lane: 0, y: H, airborne: false, prevY: H, vy: 0, lift: false }, 'A', out()).grinding).toBe(false);
   });
   it('Ringe: Boden-Ring am Boden, hoher Ring nur im Sprung, je einmal', () => {
     const low = mk('ring', 0, 0.3);
-    expect(interact([low], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).rings).toBe(1);
-    expect(interact([low], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).rings).toBe(0);
+    expect(interact([low], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out()).rings).toBe(1);
+    expect(interact([low], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out()).rings).toBe(0);
     const high = mk('ring', 0, 0.3, true);
-    expect(interact([high], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).rings).toBe(0);
-    expect(interact([high], { lane: 1, y: 2.5, airborne: true, prevY: 2.5, vy: 0 }, 'A', out()).rings).toBe(1);
+    expect(interact([high], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out()).rings).toBe(0);
+    expect(interact([high], { lane: 1, y: 2.5, airborne: true, prevY: 2.5, vy: 0, lift: false }, 'A', out()).rings).toBe(1);
   });
 });
 
@@ -176,5 +176,49 @@ describe('Kollision im Rampensprung', () => {
     const wall = { type: 'wall' as const, lanes: 2, dim: 'both' as const, z: 0, length: 0.6 };
     expect(collides({ lane: 1, y: 2 }, wall, 'A')).toBe(true);
     expect(collides({ lane: 1, y: 3.5 }, wall, 'A')).toBe(false);
+  });
+});
+
+describe('Waggons und Power-ups', () => {
+  const mk = (type: Pickup['type'], z: number, length: number): Pickup =>
+    ({ type, lane: 1, dim: 'both', z, length, high: false, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, ramp: false, deck: false, power: 0, mesh: null as never }) as Pickup;
+  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0 });
+
+  it('Waggon: Front massiv, Rampe führt aufs Dach, am Ende fällt man runter', () => {
+    const H = TUNING.wagon.height;
+    const w = mk('wagon', -10, 20);
+    w.ramp = true;
+    // Rampenanfang erreicht: Boden steigt
+    w.z = -10 + 0.1;
+    let r = interact([w], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out());
+    expect(r.wagonHit).toBe(false);
+    w.z = -10 + 1.5; // weiter oben auf der Rampe (bleibt drauf)
+    r = interact([w], { lane: 1, y: 0.03, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out());
+    expect(r.wagonHit).toBe(false);
+    expect(r.groundY).toBeGreaterThan(0.2);
+    // Auf dem Dach
+    w.z = 0;
+    r = interact([w], { lane: 1, y: H, airborne: false, prevY: H, vy: 0, lift: false }, 'A', out());
+    expect(r.groundY).toBeCloseTo(H);
+    expect(r.onDeck).toBe(true);
+    // Ohne Rampe von unten: Crash
+    const v = mk('wagon', -9, 20);
+    r = interact([v], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out());
+    expect(r.wagonHit).toBe(true);
+    // Im Boost wird man hochgehoben
+    const u = mk('wagon', -9, 20);
+    r = interact([u], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: true }, 'A', out());
+    expect(r.wagonHit).toBe(false);
+    expect(r.groundY).toBeCloseTo(H);
+  });
+
+  it('Power-up wird eingesammelt (auch auf dem Dach)', () => {
+    const k = mk('power', 0.1, 0.6);
+    k.power = 2;
+    expect(interact([k], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out()).power).toBe(2);
+    const d = mk('power', 0.1, 0.6);
+    d.deck = true;
+    expect(interact([d], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false }, 'A', out()).power).toBe(-1);
+    expect(interact([d], { lane: 1, y: TUNING.wagon.height, airborne: false, prevY: 2, vy: 0, lift: false }, 'A', out()).power).toBe(0);
   });
 });

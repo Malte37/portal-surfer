@@ -123,8 +123,17 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 | `mover` | Hindernis, das die Spur wechselt (angekündigt) | Timing |
 | `tentacle` | Welt-Twist Kürbis-Nacht: Tentakel ↔ Gummiwurm schlägt quer auf eine Spur, sein Schatten wandert vorher über die Fahrbahn | springen, Spur oder Dimension |
 | `rail` | hohe Grind-Rail (massiv: am Boden = Crash) | draufspringen – sicher über Lücken und niedrige Hindernisse |
+| `wagon` | **Zweite Ebene:** Geisterbahn-Waggon ↔ Bonbon-Zug, 1 Spur, 2–10 Beats lang, Dach auf 2 m. Front massiv (Crash). Mit Lime-Rampe vorne fährt man aufs Dach und surft oben weiter (Ringe, Power-ups, Nachbardächer per Spurwechsel). Am Ende fällt man runter. Im Boost/nach Crash wird man hochgehoben. | Rampe nehmen, vom Dach zum Nachbardach wechseln, oder ausweichen |
+| `power` | Power-up-Kapsel (siehe unten), gern auf Dächern oder hoch in der Luft | einsammeln |
 | `shard` | Splitter (Sammelobjekt) | einsammeln |
 | `boostring` | Boost-Ring | +10 % Boost |
+
+**Aussehen-Varianten:** Gleiche Hitbox, verschiedene Optik – niedrig: Kürbisreihe ↔ Zuckerstangen-Hürde, Sarg ↔ Schokoriegel, Knochenzaun ↔ Lakritz-Zaun, Hexenkessel mit Glühschleim ↔ Wackelpudding; Wand: Grabmal ↔ Lebkuchen, Spukschrank mit Augen im Spalt ↔ Riesen-Geschenk, Kürbis-Turm ↔ Macaron-Turm. Gefahrenkante/-zacken in Pink-Rot bleiben immer gleich.
+
+**Power-ups (aus dem Multiversum):**
+- **Zweites Ich** (Cyan, 30 s): Eine Geisterkopie von dir aus einer Parallelwelt fliegt mit. Beim nächsten Crash tauscht ihr – der Crash zählt nicht.
+- **Mondsprung** (Hellblau, 10 s): Sprünge 1,6× höher und schwebender – damit kommt man auch ohne Rampe auf Waggondächer.
+- **Phasenriss** (Violett/Orange, 7 s): Du bist zwischen den Dimensionen – Hindernisse, die es nur in einer Dimension gibt, sind durchlässig. Nur Hindernisse in beiden Dimensionen zählen.
 
 **Abwechslung (Pflicht, automatisch geprüft):** Keine Spur darf sich nur mit Dimensionssprüngen durchfahren lassen – in jeder Chunk-Hälfte (Stufe 1: im ganzen Chunk) muss man auch ausweichen oder springen.
 

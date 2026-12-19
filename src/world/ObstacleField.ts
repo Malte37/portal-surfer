@@ -78,6 +78,9 @@ export class ObstacleField {
   private readonly gapWallMats: Record<DimTag, THREE.MeshBasicMaterial>;
   /** Blinkt im Beat: Warnpfeile, Mover-Pfeil. */
   private readonly blinkMat: THREE.MeshBasicMaterial;
+  /** Verschiedene Aussehen pro Typ (gleiche Hitbox). */
+  private readonly variants: { low: THREE.BufferGeometry[]; wall: THREE.BufferGeometry[] };
+  private variantSeed = 0;
 
   constructor(world: WorldConfig) {
     this.ghostMats = { A: skinGhostMaterial(world.A.ghost, 'any'), B: skinGhostMaterial(world.B.ghost, 'any') };
@@ -85,6 +88,7 @@ export class ObstacleField {
     setSkinRim(world.A.edge, world.B.ghost);
     this.skinMats = { both: skinMaterial('wave', { fog: false }), A: skinMaterial('A', { fog: false }), B: skinMaterial('B', { fog: false }) };
     const skins = buildObstacleSkins(O);
+    this.variants = { low: skins.lowVariants, wall: skins.wallVariants };
     this.riftBase = { A: new THREE.Color(world.B.ghost), B: new THREE.Color(world.A.ghost) };
     this.riftMats = {
       A: new THREE.MeshBasicMaterial({ color: world.B.ghost, fog: false }),
@@ -258,6 +262,12 @@ export class ObstacleField {
       if (kind === 'gapWall') m.userData.solid = this.gapWallMats[dim];
       if (SKINNED.has(kind)) m.userData.solid = this.skinMats[dim];
       m.userData.skinned = SKINNED.has(kind);
+      if (kind === 'low' || kind === 'wall') {
+        // Abwechselnde Varianten, nebeneinander nie dieselbe
+        const v = this.variants[kind];
+        this.variantSeed = (this.variantSeed + 1 + Math.floor(Math.random() * (v.length - 1))) % v.length;
+        m.geometry = v[this.variantSeed];
+      }
       const rift = m.userData.rift as THREE.Mesh | undefined;
       if (rift && dim !== 'both') rift.material = this.riftMats[dim];
       o.pieces.push(m);

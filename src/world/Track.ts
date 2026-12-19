@@ -12,17 +12,22 @@ const ROAD_W = 7.8;
  * Nasse Fahrbahn (gefakt): verschwommene Spiegelstreifen der leuchtenden Ränder und Spurlinien,
  * leicht flimmernd wie Pfützen. Läuft im Shader, kostet keine zusätzlichen Draw Calls.
  */
+/** Phase der Pfosten (z des ersten Segments), damit die Lichtkegel mitlaufen. */
+const roadPhase = { value: 0 };
+
 function wetRoad(mat: THREE.MeshStandardMaterial, A: DimColors, B: DimColors): THREE.MeshStandardMaterial {
   const prev = mat.onBeforeCompile.bind(mat);
   const uEdgeA = { value: new THREE.Color(A.edge) };
   const uEdgeB = { value: new THREE.Color(B.edge) };
   const uLineA = { value: new THREE.Color(A.line) };
   const uLineB = { value: new THREE.Color(B.line) };
+  const uPoolA = { value: new THREE.Color(0xffa64a) };
+  const uPoolB = { value: new THREE.Color(0xfff0f8) };
   mat.onBeforeCompile = (shader, r) => {
     prev(shader, r);
-    Object.assign(shader.uniforms, { uEdgeA, uEdgeB, uLineA, uLineB, uWetTime: bendUniforms.uTime });
+    Object.assign(shader.uniforms, { uEdgeA, uEdgeB, uLineA, uLineB, uPoolA, uPoolB, uWetTime: bendUniforms.uTime, uRoadPhase: roadPhase, uRoadLight: { value: TUNING.render.roadLight } });
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uEdgeA; uniform vec3 uEdgeB; uniform vec3 uLineA; uniform vec3 uLineB; uniform float uWetTime;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uEdgeA; uniform vec3 uEdgeB; uniform vec3 uLineA; uniform vec3 uLineB; uniform float uWetTime; uniform vec3 uPoolA; uniform vec3 uPoolB; uniform float uRoadPhase; uniform float uRoadLight;')
       .replace(
         '#include <alphamap_fragment>',
         `#include <alphamap_fragment>
@@ -51,6 +56,10 @@ function wetRoad(mat: THREE.MeshStandardMaterial, A: DimColors, B: DimColors): T
           vec3 ec = mix(uEdgeA, uEdgeB, dimT);
           vec3 lc = mix(uLineA, uLineB, dimT);
           totalEmissiveRadiance += (ec * edge * 0.55 + lc * line * 0.18) * puddle * (1.0 - seam * 0.7);
+          // Lichtkegel der Laternenpfosten (alle 10 m an beiden Rändern)
+          float pz = mod(vDimWorld.z - uRoadPhase + 5.0, 10.0) - 5.0;
+          float pool = exp(-pz * pz / 5.0) * exp(-pow(ax - 3.0, 2.0) / 1.6);
+          totalEmissiveRadiance += mix(uPoolA, uPoolB, dimT) * pool * uRoadLight * (0.75 + 0.25 * puddle);
         }`,
       );
   };
@@ -87,6 +96,12 @@ function buildSegmentGeometry(): { road: THREE.BufferGeometry; lines: THREE.Buff
       const post = new THREE.BoxGeometry(0.14, 1.6, 0.14);
       post.translate(x * 1.08, 0.8, z);
       e.push(post);
+      // Lampenkopf, zur Straße geneigt
+      const arm = new THREE.BoxGeometry(0.5, 0.08, 0.08);
+      arm.translate(x * 1.08 - Math.sign(x) * 0.22, 1.62, z);
+      const head = new THREE.BoxGeometry(0.3, 0.14, 0.24);
+      head.translate(x * 1.08 - Math.sign(x) * 0.45, 1.56, z);
+      e.push(arm, head);
     }
   }
   return { road, lines, edges: mergeSimple(e) };
@@ -120,5 +135,6 @@ export class Track {
       seg.position.z += dz;
       if (seg.position.z > L * 1.5) seg.position.z -= total;
     }
+    roadPhase.value = this.segments[0].position.z;
   }
 }

@@ -48,10 +48,14 @@ const B = {
   chocolate: 0x7a3f1d,
 };
 
+/** Detailgrad: Hindernisse/Fahrzeuge (nah, wenige) runder als die Deko (viele). */
+let DETAIL = 1;
+const seg = (n: number): number => Math.max(3, Math.round(n * DETAIL));
 const box = (w: number, h: number, d: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d);
-const sph = (r: number, ws = 7, hs = 5): THREE.BufferGeometry => new THREE.SphereGeometry(r, ws, hs);
-const cyl = (rt: number, rb: number, h: number, s = 7): THREE.BufferGeometry => new THREE.CylinderGeometry(rt, rb, h, s);
-const cone = (r: number, h: number, s = 6): THREE.BufferGeometry => new THREE.ConeGeometry(r, h, s);
+const sph = (r: number, ws = 7, hs = 5): THREE.BufferGeometry => new THREE.SphereGeometry(r, seg(ws), seg(hs));
+const cyl = (rt: number, rb: number, h: number, s = 7): THREE.BufferGeometry => new THREE.CylinderGeometry(rt, rb, h, seg(s));
+const cone = (r: number, h: number, s = 6): THREE.BufferGeometry => new THREE.ConeGeometry(r, h, s <= 4 ? s : seg(s));
+const torus = (r: number, t: number, rs: number, ts: number, arc = Math.PI * 2): THREE.BufferGeometry => new THREE.TorusGeometry(r, t, seg(rs), seg(ts), arc);
 
 /** Gruppen-Transformation: alle lokalen Teile hängen an G. */
 class Place {
@@ -137,7 +141,7 @@ function tentacle(p: Place, r: () => number, h: number, jelly = false): void {
     const y = -4 + t * (h + 4);
     const rad = 0.85 * (1 - t) + 0.15;
     const color = jelly ? B.jelly[i % B.jelly.length] : A.tentacle;
-    p.add(sph(rad, 7, 5), color, tf(x, y, 0, 0, 0, 0, 1, 1.25, 1), jelly ? 0.25 : 0, t);
+    p.add(sph(rad, 6, 4), color, tf(x, y, 0, 0, 0, 0, 1, 1.25, 1), jelly ? 0.25 : 0, t);
     if (!jelly && i % 2 === 1 && i < n - 1) p.add(sph(rad * 0.35, 6, 4), A.sucker, tf(x - Math.sign(curl) * rad * 0.8, y, rad * 0.3), 0.5, t);
   }
 }
@@ -236,7 +240,7 @@ export function buildSceneryBlock(seed: number, L: number): THREE.BufferGeometry
     }
 
     // Tentakel ↔ Gummiwurm im Abgrund zwischen Gehweg und Inseln
-    if (r() < 0.6) {
+    if (r() < 0.45) {
       const z = (r() - 0.5) * L * 0.8;
       const h = 6 + r() * 5;
       const s = 0.9 + r() * 0.4;
@@ -304,6 +308,9 @@ export function buildSceneryBlock(seed: number, L: number): THREE.BufferGeometry
 export interface ObstacleSkins {
   low: THREE.BufferGeometry;
   wall: THREE.BufferGeometry;
+  /** Weitere Aussehen mit gleicher Hitbox (Index 0 = low/wall). */
+  lowVariants: THREE.BufferGeometry[];
+  wallVariants: THREE.BufferGeometry[];
   mover: THREE.BufferGeometry;
   riftFrame: THREE.BufferGeometry;
   tentacle: THREE.BufferGeometry;
@@ -321,6 +328,7 @@ function spikesRow(p: Place, w: number, y: number, n: number, size: number, colo
 
 export function buildObstacleSkins(o: { width: number; lowHeight: number; wallHeight: number; riftHeight: number }): ObstacleSkins {
   const W = o.width;
+  DETAIL = 1.2;
 
   // --- low: Kürbisreihe ↔ Zuckerstangen-Hürde ---
   const low = new SkinBuilder();
@@ -372,7 +380,8 @@ export function buildObstacleSkins(o: { width: number; lowHeight: number; wallHe
     spikesRow(p, 1.0, 2.35, 3, 0.4);
   }
 
-  // --- riftwall: Tor-Rahmen (Membran bleibt eigenes Mesh) ---
+  // --- riftwall: Tor-Rahmen (Membran bleibt eigenes Mesh) – oft mehrere im Bild, daher sparsam ---
+  DETAIL = 0.9;
   const rift = new SkinBuilder();
   const RW = 7.6;
   const RH = o.riftHeight;
@@ -404,6 +413,7 @@ export function buildObstacleSkins(o: { width: number; lowHeight: number; wallHe
     spikesRow(p, RW - 0.4, RH - 0.05, 9, 0.5);
   }
 
+  DETAIL = 1.2;
   // --- tentacle: liegt quer über der Spur ↔ Gummiwurm ---
   const tent = new SkinBuilder();
   for (const dim of [0, 1] as const) {
@@ -420,7 +430,267 @@ export function buildObstacleSkins(o: { width: number; lowHeight: number; wallHe
     }
   }
 
-  return { low: low.build(), wall: wall.build(), mover: mover.build(), riftFrame: rift.build(), tentacle: tent.build() };
+  const lowV = [low.build(), lowCoffin(W), lowFence(W), lowCauldron(W)];
+  const wallV = [wall.build(), wallWardrobe(), wallStack()];
+  const out = { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), tentacle: tent.build() };
+  DETAIL = 1;
+  return out;
+}
+
+// --- Varianten: niedrig (springen) ---
+
+/** Sarg quer über der Spur ↔ Schokoriegel mit halb offenem Papier. */
+function lowCoffin(W: number): THREE.BufferGeometry {
+  const b = new SkinBuilder();
+  const a = at(b, 0, 0, 0, 0, 1, 0, OL);
+  a.add(box(1.75, 0.42, 0.62), A.wood, tf(0, 0.21, 0));
+  a.add(box(1.85, 0.1, 0.7), 0x4a2e5c, tf(0, 0.46, 0));
+  a.add(box(0.12, 0.04, 0.5), A.window, tf(-0.2, 0.52, 0), 1, 0, 0);
+  a.add(box(0.5, 0.04, 0.12), A.window, tf(-0.2, 0.52, 0.06), 1, 0, 0);
+  for (const sx of [-0.8, 0.8]) a.add(box(0.1, 0.12, 0.66), 0x8a7aa8, tf(sx, 0.28, 0), 0, 0, 0);
+  a.add(sph(0.1, 6, 4), A.mushroom, tf(0.55, 0.55, 0.1, 0, 0, 0, 1, 0.6, 1), 0.9, 0, 0);
+  const c = at(b, 0, 0, 0, 0, 1, 1, OL);
+  c.add(box(1.75, 0.38, 0.6), B.chocolate, tf(0, 0.19, 0));
+  for (let i = 0; i < 5; i++) c.add(box(0.28, 0.1, 0.48), 0x8a4a22, tf(-0.56 + i * 0.28, 0.42, 0));
+  c.add(box(0.62, 0.46, 0.66), B.candy, tf(0.6, 0.23, 0), 0.15);
+  c.add(box(0.1, 0.47, 0.67), 0xffffff, tf(0.42, 0.23, 0), 0.2, 0, 0);
+  c.add(box(0.5, 0.05, 0.04), 0xfff07a, tf(0.62, 0.3, 0.34), 0.6, 0, 0);
+  dangerBar(b, W, 0.04, 0.38, 6);
+  return b.build();
+}
+
+/** Knochenzaun mit Schädel ↔ Lakritz-Zaun mit Gummibonbons. */
+function lowFence(W: number): THREE.BufferGeometry {
+  const b = new SkinBuilder();
+  const a = at(b, 0, 0, 0, 0, 1, 0, OL);
+  for (const x of [-0.8, 0, 0.8]) a.add(cyl(0.06, 0.08, 0.58, 6), 0xe8dcc8, tf(x, 0.29, 0));
+  for (const y of [0.22, 0.46]) {
+    a.add(cyl(0.05, 0.05, 1.6, 6), 0xe8dcc8, tf(0, y, 0, 0, 0, Math.PI / 2));
+    for (const sx of [-0.82, 0.82]) for (const dz of [-0.05, 0.05]) a.add(sph(0.07, 6, 4), 0xf4ecdc, tf(sx, y, dz));
+  }
+  // Schädel auf dem Mittelpfosten
+  a.add(sph(0.2, 8, 6), 0xf4ecdc, tf(0, 0.66, 0, 0, 0, 0, 1, 0.9, 1));
+  for (const sx of [-0.07, 0.07]) a.add(sph(0.05, 6, 4), D, tf(sx, 0.68, 0.17), 1, 0, 0);
+  const c = at(b, 0, 0, 0, 0, 1, 1, OL);
+  for (const y of [0.2, 0.44]) {
+    for (let i = 0; i < 6; i++) c.add(cyl(0.07, 0.07, 0.27, 6), i % 2 ? 0x1a0d14 : 0xd8203c, tf(-0.68 + i * 0.27, y, 0, 0.6 * i, 0, Math.PI / 2));
+  }
+  for (const x of [-0.82, 0, 0.82]) gumdrop(at(b, x, 0, 0, 0, 0.42, 1, OL), rng(Math.round(x * 10) + 9));
+  dangerBar(b, W, 0.04, 0.3, 6);
+  return b.build();
+}
+
+/** Umgekippter Hexenkessel mit Glühschleim ↔ Wackelpudding-Blöcke. */
+function lowCauldron(W: number): THREE.BufferGeometry {
+  const b = new SkinBuilder();
+  const a = at(b, 0, 0, 0, 0, 1, 0, OL);
+  a.add(sph(0.42, 10, 8), 0x1e1a24, tf(-0.45, 0.36, -0.05, 0, 0, 1.2, 1, 0.9, 1));
+  a.add(new THREE.TorusGeometry(0.34, 0.05, 6, 16), 0x3a3448, tf(-0.12, 0.5, -0.05, 0, Math.PI / 2, 1.2), 0, 0, 0);
+  // Schleim läuft quer über die Spur
+  for (let i = 0; i < 5; i++) a.add(sph(0.3, 8, 5), 0x7dff6a, tf(-0.1 + i * 0.26, 0.12, 0.05 + (i % 2) * 0.08, 0, 0, 0, 1.2, 0.35, 1), 0.7, 0, 0);
+  for (let i = 0; i < 4; i++) a.add(sph(0.07, 6, 4), 0xc8ffb8, tf(-0.05 + i * 0.3, 0.32 + (i % 2) * 0.12, 0.1), 1, 0, 0);
+  const c = at(b, 0, 0, 0, 0, 1, 1, OL);
+  B.jelly.slice(0, 3).forEach((col, i) => {
+    const x = -0.6 + i * 0.6;
+    c.add(box(0.52, 0.5, 0.52), col, tf(x, 0.25, 0, 0, 0.2 * (i - 1), 0), 0.35);
+    c.add(box(0.36, 0.06, 0.36), 0xffffff, tf(x, 0.52, 0, 0, 0.2 * (i - 1), 0), 0.4, 0, 0);
+  });
+  c.add(sph(0.11, 8, 6), B.cherry, tf(0, 0.64, 0), 0.4, 0, 0);
+  dangerBar(b, W, 0.04, 0.38, 6);
+  return b.build();
+}
+
+// --- Varianten: Wand (ausweichen) ---
+
+/** Spukschrank mit glühenden Augen im Türspalt ↔ Riesen-Geschenk mit Schleife. */
+function wallWardrobe(): THREE.BufferGeometry {
+  const b = new SkinBuilder();
+  const a = at(b, 0, 0, 0, 0, 1, 0, OL);
+  a.add(box(1.75, 2.75, 0.6), 0x2e1c3c, tf(0, 1.4, 0));
+  a.add(box(1.9, 0.18, 0.7), A.roof, tf(0, 2.83, 0));
+  a.add(box(0.8, 2.3, 0.06), 0x452a58, tf(-0.43, 1.35, 0.31, 0, -0.12, 0), 0, 0, 0);
+  a.add(box(0.8, 2.3, 0.06), 0x452a58, tf(0.43, 1.35, 0.31, 0, 0.12, 0), 0, 0, 0);
+  a.add(box(0.1, 2.2, 0.04), 0x05020a, tf(0, 1.35, 0.33), 0, 0, 0);
+  for (const sx of [-0.12, 0.12]) a.add(sph(0.07, 6, 4), D, tf(sx, 1.95, 0.36), 1, 0, 0);
+  for (const sx of [-0.12, 0.12]) a.add(sph(0.05, 6, 4), 0xffc23a, tf(sx, 1.2, 0.36), 1, 0, 0);
+  for (const sx of [-0.7, 0.7]) a.add(cone(0.14, 0.4, 4), D, tf(sx, 3.12, 0), 1, 0, 0);
+  a.add(sph(0.14, 8, 6), A.pumpkin, tf(0, 3.05, 0), 0.4, 0, 0);
+  const c = at(b, 0, 0, 0, 0, 1, 1, OL);
+  c.add(box(1.75, 2.5, 1.0), 0xff6fb5, tf(0, 1.25, 0), 0.1);
+  c.add(box(0.3, 2.52, 1.02), 0xffffff, tf(0, 1.25, 0), 0.2, 0, 0);
+  c.add(box(1.77, 0.3, 1.02), 0xffffff, tf(0, 1.6, 0), 0.2, 0, 0);
+  for (const sx of [-1, 1]) c.add(new THREE.TorusGeometry(0.3, 0.1, 8, 16), 0xffffff, tf(sx * 0.3, 2.75, 0, 0, 0, sx * 0.5, 1, 0.7, 1), 0.3, 0, 0);
+  c.add(sph(0.14, 8, 6), 0xfff07a, tf(0, 2.72, 0), 0.5, 0, 0);
+  for (const y of [0.6, 2.1]) for (const sx of [-0.5, 0.5]) c.add(sph(0.1, 6, 4), D, tf(sx, y, 0.52), 1, 0, 0);
+  return b.build();
+}
+
+/** Kürbis-Turm (drei Köpfe übereinander) ↔ Macaron-Turm. */
+function wallStack(): THREE.BufferGeometry {
+  const b = new SkinBuilder();
+  pumpkin(at(b, 0, 0, 0, 0, 1.15, 0, OL), D, true);
+  pumpkin(at(b, 0, 0.95, 0, 0.3, 0.98, 0, OL), A.face);
+  pumpkin(at(b, 0, 1.78, 0, -0.25, 0.82, 0, OL), D, true);
+  const c = at(b, 0, 0, 0, 0, 1, 1, OL);
+  const cols = [0xff9ad5, 0x8ff0c0, 0xfff07a, 0xb59cff];
+  cols.forEach((col, i) => {
+    const y = 0.3 + i * 0.68;
+    const r = 0.85 - i * 0.06;
+    c.add(cyl(r, r, 0.26, 16), col, tf(0, y, 0), 0.12);
+    c.add(cyl(r * 0.92, r * 0.92, 0.14, 16), 0xfff8f0, tf(0, y + 0.2, 0), 0.2, 0, 0);
+    c.add(cyl(r, r, 0.26, 16), col, tf(0, y + 0.4, 0), 0.12);
+  });
+  c.add(sph(0.18, 8, 6), B.cherry, tf(0, 2.95, 0), 0.4, 0, 0);
+  for (const y of [0.55, 1.9]) c.add(sph(0.1, 6, 4), D, tf(0, y, 0.84), 1, 0, 0);
+  return b.build();
+}
+
+// ================= Waggons (zweite Ebene) =================
+
+export interface WagonSkins {
+  /** Ein Wagen, Länge L (z von −L/2 bis +L/2), Dach auf Höhe H. */
+  car: THREE.BufferGeometry;
+  /** Auffahrrampe: Länge RL, hinten (−z) auf Dachhöhe, vorne (+z) am Boden. */
+  ramp: THREE.BufferGeometry;
+}
+
+/** Keil (für Rampen) als eigene Geometrie mit Normalen. */
+function wedgeGeo(w: number, h: number, l: number): THREE.BufferGeometry {
+  const hw = w / 2;
+  const v = [[-hw, 0, l / 2], [hw, 0, l / 2], [hw, 0, -l / 2], [-hw, 0, -l / 2], [-hw, h, -l / 2], [hw, h, -l / 2]];
+  const tri = [[0, 1, 5], [0, 5, 4], [3, 4, 5], [3, 5, 2], [0, 4, 3], [1, 2, 5], [0, 3, 2], [0, 2, 1]];
+  const pos: number[] = [];
+  for (const t of tri) for (const i of t) pos.push(...v[i]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Geisterbahn-Waggon (A) ↔ Bonbon-Zug (B). */
+export function buildWagonSkins(o: { height: number; carLength: number; rampLength: number }): WagonSkins {
+  DETAIL = 1;
+  const H = o.height;
+  const L = o.carLength;
+  const lime = PALETTE.boost;
+  const car = new SkinBuilder();
+  {
+    const p = at(car, 0, 0, 0, 0, 1, 0, OL);
+    p.add(box(1.7, 0.22, L - 0.4), 0x18121f, tf(0, 0.45, 0));
+    for (const sz of [-L / 2 + 1.3, L / 2 - 1.3]) {
+      for (const sx of [-0.78, 0.78]) {
+        p.add(cyl(0.34, 0.34, 0.18, 9), 0x2a2433, tf(sx, 0.34, sz, 0, 0, Math.PI / 2), 0, 0, 0);
+        p.add(cyl(0.12, 0.12, 0.2, 5), A.pumpkin, tf(sx * 1.02, 0.34, sz, 0, 0, Math.PI / 2), 0.9, 0, 0);
+      }
+    }
+    p.add(box(1.8, H - 0.62, L - 0.6), 0x3a2450, tf(0, 0.56 + (H - 0.62) / 2, 0));
+    // Dach: helle Planken mit glühenden Kanten (von oben gut lesbar)
+    p.add(box(1.92, 0.1, L - 0.4), 0x6a4890, tf(0, H - 0.05, 0));
+    for (let z = -L / 2 + 0.8; z < L / 2 - 0.4; z += 0.9) p.add(box(1.8, 0.02, 0.05), 0x3a2450, tf(0, H + 0.005, z), 0, 0, 0);
+    for (const sx of [-0.9, 0.9]) p.add(box(0.06, 0.04, L - 0.5), A.pumpkin, tf(sx, H + 0.01, 0), 0.9, 0, 0);
+    // Fenster mit Geistergesichtern
+    for (const sx of [-1, 1]) {
+      for (const z of [-2.4, 0, 2.4]) {
+        p.add(box(0.05, 0.6, 1.3), A.window, tf(sx * 0.91, 1.3, z * (L / 8)), 1, 0, 0);
+        for (const ez of [-0.18, 0.18]) p.add(box(0.06, 0.14, 0.1), 0x1a0a20, tf(sx * 0.93, 1.38, z * (L / 8) + ez), 0, 0, 0);
+        p.add(box(0.06, 0.1, 0.3), 0x1a0a20, tf(sx * 0.93, 1.14, z * (L / 8)), 0, 0, 0);
+      }
+      p.add(box(0.04, 0.08, L - 0.7), A.pumpkin, tf(sx * 0.92, 0.8, 0), 0.8, 0, 0);
+    }
+    // Stirnseiten: Gefahrenkante und Kürbis-Emblem
+    for (const sz of [-1, 1]) {
+      p.add(box(1.6, 0.12, 0.06), D, tf(0, 0.78, sz * (L / 2 - 0.28)), 1, 0, 0);
+      p.add(cyl(0.3, 0.3, 0.06, 12), A.pumpkin, tf(0, 1.4, sz * (L / 2 - 0.28), Math.PI / 2, 0, 0), 0.7, 0, 0);
+    }
+    // Laternen an den Dachecken
+    for (const sx of [-0.82, 0.82]) for (const sz of [-L / 2 + 0.5, L / 2 - 0.5]) p.add(box(0.14, 0.22, 0.14), A.window, tf(sx, H + 0.1, sz), 1, 0, 0);
+  }
+  {
+    const p = at(car, 0, 0, 0, 0, 1, 1, OL);
+    p.add(box(1.7, 0.22, L - 0.4), 0xffffff, tf(0, 0.45, 0));
+    for (const sz of [-L / 2 + 1.3, L / 2 - 1.3]) {
+      for (const sx of [-0.78, 0.78]) {
+        p.add(cyl(0.34, 0.34, 0.16, 10), B.candy, tf(sx, 0.34, sz, 0, 0, Math.PI / 2), 0.2, 0, 0);
+        p.add(cyl(0.22, 0.22, 0.18, 8), 0xffffff, tf(sx, 0.34, sz, 0, 0, Math.PI / 2), 0.2, 0, 0);
+        p.add(cyl(0.1, 0.1, 0.2, 5), B.candy, tf(sx, 0.34, sz, 0, 0, Math.PI / 2), 0.4, 0, 0);
+      }
+    }
+    p.add(box(1.8, H - 0.72, L - 0.6), B.wafer, tf(0, 0.56 + (H - 0.72) / 2, 0));
+    // Zuckerguss-Dach mit Tropfen und Streuseln
+    p.add(box(1.94, 0.18, L - 0.4), 0xffcfe6, tf(0, H - 0.09, 0));
+    const r = rng(77);
+    for (const sx of [-1, 1]) {
+      for (let z = -L / 2 + 0.6; z < L / 2 - 0.4; z += 2.2) p.add(sph(0.1, 5, 3), 0xffcfe6, tf(sx * 0.95, H - 0.22, z, 0, 0, 0, 1, 1.8, 1), 0, 0, 0);
+      for (const z of [-2.4, 0, 2.4]) p.add(cyl(0.3, 0.3, 0.05, 8), B.window, tf(sx * 0.91, 1.2, z * (L / 8), 0, 0, Math.PI / 2), 1, 0, 0);
+      p.add(box(0.04, 0.12, L - 0.7), B.candy, tf(sx * 0.92, 0.75, 0), 0.4, 0, 0);
+    }
+    for (let i = 0; i < 16; i++) p.add(box(0.16, 0.04, 0.05), B.gum[i % 5], tf((r() - 0.5) * 1.6, H + 0.01, (r() - 0.5) * (L - 0.8), 0, r() * 3, 0), 0.5, 0, 0);
+    for (const sz of [-1, 1]) {
+      p.add(box(1.6, 0.12, 0.06), D, tf(0, 0.78, sz * (L / 2 - 0.28)), 1, 0, 0);
+      p.add(sph(0.26, 10, 8), B.cherry, tf(0, 1.35, sz * (L / 2 - 0.28)), 0.5, 0, 0);
+    }
+  }
+  const ramp = new SkinBuilder();
+  const RL = o.rampLength;
+  const slope = Math.atan2(H, RL);
+  const len = Math.hypot(H, RL);
+  {
+    const p = at(ramp, 0, 0, 0, 0, 1, 0, OL);
+    p.add(wedgeGeo(1.8, H, RL), 0x2a1a33, tf(0, 0, 0));
+    for (let i = 0; i < 7; i++) {
+      const f = (i + 0.5) / 7;
+      p.add(box(1.84, 0.05, 0.5), i % 2 ? 0x4a3060 : 0x3a2450, tf(0, H * (1 - f) + 0.03, -RL / 2 + f * RL, slope, 0, 0), 0, 0, 0);
+    }
+  }
+  {
+    const p = at(ramp, 0, 0, 0, 0, 1, 1, OL);
+    p.add(wedgeGeo(1.8, H, RL), B.chocolate, tf(0, 0, 0));
+    for (let i = 0; i < 7; i++) {
+      const f = (i + 0.5) / 7;
+      p.add(box(1.84, 0.06, 0.8), 0x8a4a22, tf(0, H * (1 - f) + 0.03, -RL / 2 + f * RL, slope, 0, 0), 0, 0, 0);
+    }
+  }
+  // Lime-Kanten und Pfeile: „hier rauf“ (beide Dimensionen)
+  for (const sx of [-0.92, 0.92]) ramp.add(box(0.09, 0.09, len), { color: lime, glow: 1 }, tf(sx, H / 2 + 0.06, 0, slope, 0, 0));
+  for (const f of [0.2, 0.5, 0.8]) {
+    const z = RL / 2 - f * RL;
+    const y = H * f + 0.08;
+    for (const sx of [-1, 1]) ramp.add(box(0.6, 0.06, 0.14), { color: lime, glow: 1 }, tf(sx * 0.25, y, z + 0.15, slope, sx * 0.6, 0));
+  }
+  const out = { car: car.build(), ramp: ramp.build() };
+  DETAIL = 1;
+  return out;
+}
+
+// ================= Power-up-Kapseln =================
+
+/** 0 = Zweites Ich (Doppelringe), 1 = Mondsprung (Mond mit Orbit), 2 = Phasenriss (gespaltener Kristall). */
+export function buildPowerSkins(): THREE.BufferGeometry[] {
+  DETAIL = 1.6;
+  const lime = PALETTE.boost;
+  const base = (b: SkinBuilder): void => {
+    b.add(torus(0.62, 0.05, 6, 24), { color: lime, glow: 1 }, tf(0, -0.55, 0, Math.PI / 2, 0, 0));
+    b.add(cyl(0.5, 0.62, 0.04, 20), { color: lime, glow: 0.35 }, tf(0, -0.58, 0));
+  };
+  const echo = new SkinBuilder();
+  echo.add(torus(0.36, 0.07, 8, 20), { color: 0x5ff0ff, glow: 1 }, tf(-0.12, 0, 0, 0, 0.5, 0));
+  echo.add(torus(0.36, 0.07, 8, 20), { color: 0xff5fd2, glow: 1 }, tf(0.12, 0, 0, 0, -0.5, 0));
+  echo.add(sph(0.14, 8, 6), { color: 0xffffff, glow: 1 }, tf(0, 0, 0));
+  base(echo);
+  const moon = new SkinBuilder();
+  moon.add(sph(0.32, 12, 9), { color: 0xcfe4ff, glow: 0.7, outline: 0.03 }, tf(0, 0, 0));
+  for (const [x, y] of [[0.12, 0.1], [-0.1, -0.08], [0.02, -0.2]]) moon.add(sph(0.07, 6, 4), { color: 0x8aa8e0, glow: 0.5 }, tf(x, y, 0.28));
+  moon.add(torus(0.5, 0.035, 6, 28), { color: 0x7fb8ff, glow: 1 }, tf(0, 0, 0, 1.2, 0.3, 0));
+  for (const y of [-0.38, -0.25]) moon.add(cone(0.12, 0.12, 3), { color: 0xffffff, glow: 1 }, tf(0, y, 0.2));
+  base(moon);
+  const phase = new SkinBuilder();
+  phase.add(new THREE.OctahedronGeometry(0.3, 0), { color: 0xc9a2ff, glow: 0.9, outline: 0.03 }, tf(-0.09, 0.05, 0, 0, 0, 0.15, 1, 1.6, 0.6));
+  phase.add(new THREE.OctahedronGeometry(0.3, 0), { color: 0xff9a2e, glow: 0.9, outline: 0.03 }, tf(0.09, -0.05, 0, 0, 0, 0.15, 1, 1.6, 0.6));
+  phase.add(box(0.03, 0.9, 0.03), { color: 0xffffff, glow: 1 }, tf(0, 0, 0.05, 0, 0, 0.15));
+  base(phase);
+  const out = [echo.build(), moon.build(), phase.build()];
+  DETAIL = 1;
+  return out;
 }
 
 // ================= Kulisse am Horizont =================

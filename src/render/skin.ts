@@ -12,6 +12,8 @@ export const skinUniforms = {
   uRimB: { value: new THREE.Color(0x7fe8ff) },
   uRim: { value: TUNING.render.rim },
   uAo: { value: TUNING.render.groundAo },
+  uSpecA: { value: TUNING.render.specA },
+  uSpecB: { value: TUNING.render.specB },
 };
 
 export function setSkinRim(a: number, b: number): void {
@@ -179,7 +181,7 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean } = {}): THRE
         '#include <common>',
         `#include <common>
         uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo; uniform float uMode;
-        uniform vec3 uRimA; uniform vec3 uRimB; uniform float uRim; uniform float uAo;
+        uniform vec3 uRimA; uniform vec3 uRimB; uniform float uRim; uniform float uAo; uniform float uSpecA; uniform float uSpecB;
         varying float vGlow; varying float vDim; varying vec3 vSkinWorld;`,
       )
       .replace(
@@ -210,6 +212,10 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean } = {}): THRE
           float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
           float rim = smoothstep(0.5, 0.85, 1.0 - ndv);
           outgoingLight += mix(uRimA, uRimB, dimT) * rim * notOutline * solidPart * uRim;
+          // Comic-Glanzpunkt (harte Kante) von einem festen Licht oben links
+          vec3 hv = normalize(normalize(vec3(-0.35, 0.8, 0.5)) + normalize(vViewPosition));
+          float spec = smoothstep(0.9, 0.94, dot(normal, hv));
+          outgoingLight += vec3(1.0) * spec * mix(uSpecA, uSpecB, dimT) * notOutline * solidPart;
         }
         #include <opaque_fragment>`,
       );
@@ -223,7 +229,7 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean } = {}): THRE
 /** dim 'any': für Geometrien ohne Dimensions-Attribut (zeigt alles). */
 export function skinGhostMaterial(color: number, dim: 'A' | 'B' | 'any'): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 0.08 }, uDimSel: { value: dim === 'A' ? 0 : dim === 'B' ? 1 : -1 }, ...bendUniforms },
+    uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 0.08 }, uRimK: { value: 0.8 }, uDimSel: { value: dim === 'A' ? 0 : dim === 'B' ? 1 : -1 }, ...bendUniforms },
     vertexShader: `
       ${BEND_GLSL}
       attribute float aDim;
@@ -237,12 +243,12 @@ export function skinGhostMaterial(color: number, dim: 'A' | 'B' | 'any'): THREE.
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
-      uniform vec3 uColor; uniform float uOpacity; uniform float uDimSel;
+      uniform vec3 uColor; uniform float uOpacity; uniform float uRimK; uniform float uDimSel;
       varying vec3 vN; varying vec3 vV; varying float vKeep;
       void main() {
         if (uDimSel > -0.5 && vKeep < 1.5 && abs(vKeep - uDimSel) > 0.5) discard;
         float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.5);
-        gl_FragColor = vec4(uColor, uOpacity + rim * 0.8);
+        gl_FragColor = vec4(uColor, uOpacity + rim * uRimK);
       }`,
     transparent: true,
     depthWrite: false,

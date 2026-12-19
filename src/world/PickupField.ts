@@ -6,9 +6,13 @@ import { TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
 import { bendMaterial } from '../render/bend';
 import { mergeSimple, zigzag } from '../render/geometry';
+import { skinMaterial } from '../render/skin';
+import { buildPowerSkins, buildWagonSkins } from './worlds/pumpkinArt';
 import type { Dim, DimTag } from './Collision';
 
-export type PickupType = 'ramp' | 'rail' | 'ring';
+export type PickupType = 'ramp' | 'rail' | 'ring' | 'wagon' | 'power';
+/** 0 = Zweites Ich, 1 = Mondsprung, 2 = Phasenriss. */
+export type PowerKind = 0 | 1 | 2;
 
 export interface Pickup {
   type: PickupType;
@@ -24,6 +28,10 @@ export interface Pickup {
   riding: boolean;
   /** Ring über einer Rail. */
   onRail: boolean;
+  /** Waggon mit Auffahrrampe / Ring oder Power-up auf dem Waggondach. */
+  ramp: boolean;
+  deck: boolean;
+  power: PowerKind;
   /** Rail: Pfostenabstand (m, = halber Beat → Klacken im Achteltakt), zuletzt passierter Pfosten. */
   spacing: number;
   lastPost: number;
@@ -42,6 +50,12 @@ export interface PickupResult {
   rings: number;
   /** Am Boden gegen eine Rail gefahren (Crash). */
   railHit: boolean;
+  /** Gegen einen Waggon gefahren (Crash). */
+  wagonHit: boolean;
+  /** Steht oben auf einem Waggon. */
+  onDeck: boolean;
+  /** Eingesammeltes Power-up (−1 = keins). */
+  power: number;
   /** x des zuletzt eingesammelten Rings (für Partikel). */
   ringX: number;
   ringY: number;
@@ -54,17 +68,21 @@ export interface PickupProbe {
   /** Höhe im vorigen Frame und Vertikaltempo – fürs Aufsetzen auf der Rail. */
   prevY: number;
   vy: number;
+  /** Boost/Unverwundbar: wird auf Waggons hochgehoben statt zu crashen. */
+  lift: boolean;
 }
 
 const LANES = TUNING.lanes.x;
 const R = TUNING.ramp;
+const WG = TUNING.wagon;
 const W = TUNING.obstacles.width;
 
 const inDim = (tag: DimTag, d: Dim): boolean => tag === 'both' || tag === d;
 const MAX_POSTS = 64;
+const MAX_CARS = 6;
 
 function ringY(k: Pickup): number {
-  return TUNING.ring.height + (k.high ? 2.2 : k.onRail ? TUNING.grind.railHeight : 0);
+  return TUNING.ring.height + (k.high ? 2.2 : k.onRail ? TUNING.grind.railHeight : 0) + (k.deck ? WG.height : 0);
 }
 
 /** Reine Logik: Wirkung der Bonus-Elemente auf den Spieler. */
@@ -74,6 +92,9 @@ export function interact(list: readonly Pickup[], p: PickupProbe, d: Dim, out: P
   out.grinding = false;
   out.clack = false;
   out.railHit = false;
+  out.wagonHit = false;
+  out.onDeck = false;
+  out.power = -1;
   out.rings = 0;
   const H = TUNING.grind.railHeight;
   for (const k of list) {
@@ -113,10 +134,29 @@ export function interact(list: readonly Pickup[], p: PickupProbe, d: Dim, out: P
         if (riding && k.lastPost >= 0) out.clack = true;
         k.lastPost = post;
       }
+    } else if (k.type === 'wagon') {
+      if (front < 0 || back >= 0) {
+        k.riding = false;
+        continue;
+      }
+      // Rampe vorne: Höhe steigt linear, danach flaches Dach
+      const RL = k.ramp ? WG.rampLength : 0;
+      const surf = front < RL ? WG.height * (front / RL) : WG.height;
+      // Auffahren am Rampenanfang (großzügig, auch bei Ruckel-Frames); seitlich mitten auf die Rampe = Crash
+      const entering = k.ramp && front < 2.5 && !p.airborne;
+      if (k.riding || entering || p.y >= surf - 0.3 || p.lift) {
+        k.riding = true;
+        out.groundY = Math.max(out.groundY, surf);
+        if (surf >= WG.height - 1e-3) out.onDeck = true;
+      } else out.wagonHit = true;
     } else if (!k.used && front >= 0 && back < 0.6) {
       // Ring: Boden-Ring nur am Boden/niedrig, hoher Ring nur im Sprung, Rail-Ring auf Rail-Höhe
-      const ok = k.high ? p.y > 1.2 : k.onRail ? p.y > 0.6 && p.y < 2.8 : p.y < 1.6;
-      if (ok) {
+      const dy = p.y - (k.deck ? WG.height : 0);
+      const ok = k.type === 'power' ? dy > -0.4 && dy < 2.2 : k.high ? dy > 1.2 : k.onRail ? dy > 0.6 && dy < 2.8 : dy > -0.4 && dy < 1.6;
+      if (ok && k.type === 'power') {
+        k.used = true;
+        out.power = k.power;
+      } else if (ok) {
         k.used = true;
         out.rings++;
         out.ringX = LANES[k.lane];
@@ -130,12 +170,12 @@ export function interact(list: readonly Pickup[], p: PickupProbe, d: Dim, out: P
 export class PickupField {
   readonly root = new THREE.Group();
   readonly active: Pickup[] = [];
-  private readonly free: Record<PickupType, Pickup[]> = { ramp: [], rail: [], ring: [] };
+  private readonly free: Record<PickupType, Pickup[]> = { ramp: [], rail: [], ring: [], wagon: [], power: [] };
   private readonly pools: Record<PickupType, Pool<THREE.Group>>;
   private readonly solid: Record<PickupType, THREE.Material[]>;
   private readonly ghost: Record<PickupType, THREE.Material[]>;
   private readonly glowMats: THREE.MeshBasicMaterial[] = [];
-  readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, ringX: 0, ringY: 0 };
+  readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0 };
   private readonly tmpMat = new THREE.Matrix4();
 
   constructor() {
@@ -219,11 +259,24 @@ export class PickupField {
     const ringInner = new THREE.MeshBasicMaterial({ color: lime, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false });
     const discGeo = new THREE.CircleGeometry(TUNING.ring.radius - 0.05, 24);
 
-    this.solid = { ramp: [rampBody, rampGlow], rail: [railGlow, postMat, railGlow, railGlow, railGlow], ring: [ringGlow, ringInner] };
+    // Waggon (gibt es in beiden Dimensionen) und Power-up-Kapseln: Comic-Skins
+    const skin = skinMaterial('wave', { fog: false });
+    const wagonSkins = buildWagonSkins(WG);
+    const powerSkins = buildPowerSkins();
+
+    this.solid = {
+      ramp: [rampBody, rampGlow],
+      rail: [railGlow, postMat, railGlow, railGlow, railGlow],
+      ring: [ringGlow, ringInner],
+      wagon: [skin, skin],
+      power: [skin, skin, skin],
+    };
     this.ghost = {
       ramp: [ghostOf(lime), ghostOf(lime)],
       rail: [ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail)],
       ring: [ghostOf(lime), ghostOf(lime)],
+      wagon: [skin, skin],
+      power: [skin, skin, skin],
     };
 
     const group = (meshes: THREE.Mesh[]): THREE.Group => {
@@ -241,6 +294,14 @@ export class PickupField {
         return group([new THREE.Mesh(railGeo, railGlow), posts, new THREE.Mesh(capGeo, railGlow), new THREE.Mesh(capGeo, railGlow), new THREE.Mesh(railArrows, railGlow)]);
       }, 3),
       ring: new Pool(() => group([new THREE.Mesh(ringGeo, ringGlow), new THREE.Mesh(discGeo, ringInner)]), 6),
+      wagon: new Pool(() => {
+        const cars = new THREE.InstancedMesh(wagonSkins.car, skin, MAX_CARS);
+        cars.frustumCulled = false;
+        const ramp = new THREE.Mesh(wagonSkins.ramp, skin);
+        ramp.frustumCulled = false;
+        return group([ramp, cars]);
+      }, 4),
+      power: new Pool(() => group(powerSkins.map((g) => new THREE.Mesh(g, skin))), 2),
     };
   }
 
@@ -249,11 +310,16 @@ export class PickupField {
     for (const list of [...Object.values(this.solid), ...Object.values(this.ghost)]) list.forEach(bendMaterial);
   }
 
-  spawn(type: PickupType, lane: number, dim: DimTag, length: number, z: number, high: boolean, active: Dim, onRail = false, spacing = 1): void {
+  /** flags: 1 = Waggon mit Rampe, 2 = auf dem Waggondach. power: Art des Power-ups. */
+  spawn(type: PickupType, lane: number, dim: DimTag, length: number, z: number, high: boolean, active: Dim, onRail = false, spacing = 1, flags = 0, power: PowerKind = 0): void {
     const k: Pickup = this.free[type].pop() ?? {
       type, lane: 0, dim: 'both', z: 0, length: 0, high: false, used: false, riding: false, onRail: false, spacing: 1, lastPost: -1,
+      ramp: false, deck: false, power: 0,
       mesh: this.pools[type].acquire(),
     };
+    k.ramp = (flags & 1) !== 0;
+    k.deck = (flags & 2) !== 0;
+    k.power = power;
     k.onRail = onRail;
     k.spacing = Math.max(length / (MAX_POSTS - 1), spacing);
     k.lastPost = -1;
@@ -283,6 +349,26 @@ export class PickupField {
       posts.instanceMatrix.needsUpdate = true;
     } else if (type === 'ring') {
       m.position.y = ringY(k);
+    } else if (type === 'power') {
+      m.position.y = ringY(k) + 0.1;
+      for (let i = 0; i < m.children.length; i++) m.children[i].visible = i === power;
+    } else if (type === 'wagon') {
+      const [rampObj, carsObj] = m.children;
+      const RL = k.ramp ? WG.rampLength : 0;
+      rampObj.visible = k.ramp;
+      rampObj.position.z = length / 2 - RL / 2;
+      // Wagen hintereinander, passend gestreckt
+      const body = length - RL;
+      const n = Math.max(1, Math.min(MAX_CARS, Math.round(body / WG.carLength)));
+      const sz = body / (n * WG.carLength);
+      const cars = carsObj as THREE.InstancedMesh;
+      for (let i = 0; i < n; i++) {
+        const zc = length / 2 - RL - (i + 0.5) * WG.carLength * sz;
+        this.tmpMat.makeScale(1, 1, sz).setPosition(0, 0, zc);
+        cars.setMatrixAt(i, this.tmpMat);
+      }
+      cars.count = n;
+      cars.instanceMatrix.needsUpdate = true;
     }
     this.applyDim(k, active);
     this.active.push(k);
@@ -297,7 +383,7 @@ export class PickupField {
   /** Alle Wechsel-Materialien (zum Vorkompilieren beim Start). */
   materials(): THREE.Material[] {
     const out: THREE.Material[] = [];
-    for (const t of ['ramp', 'rail', 'ring'] as const) out.push(...this.solid[t], ...this.ghost[t]);
+    for (const t of ['ramp', 'rail', 'ring', 'wagon', 'power'] as const) out.push(...this.solid[t], ...this.ghost[t]);
     return out;
   }
 
@@ -311,6 +397,13 @@ export class PickupField {
     const k = 0.75 + 0.25 * Math.cos(beatPhase * Math.PI * 2);
     for (const m of this.glowMats) m.color.setHex(m === this.glowMats[1] ? PALETTE.rail : PALETTE.boost).multiplyScalar(0.6 + 0.4 * k);
     for (const p of this.active) {
+      if (p.type === 'power') {
+        // Kapsel dreht sich und schwebt; eingesammelt: weg
+        p.mesh.rotation.y += dt * 2.2;
+        p.mesh.position.y = ringY(p) + 0.1 + Math.sin(p.mesh.rotation.y * 1.3) * 0.12;
+        if (p.used) p.mesh.visible = false;
+        continue;
+      }
       if (p.type !== 'ring') continue;
       p.mesh.rotation.z += dt * 1.5;
       if (p.used) {

@@ -195,3 +195,10 @@ html, body {
   animation: hintPulse 0.6s ease-in-out infinite alternate;
 }
 .btn-menu { font: inherit; font-size: 16px; color: #fff; background: none; border: 0; opacity: 0.7; padding: 10px 20px; }
+
+/* Power-up-Anzeige oben rechts unter dem Score */
+.hud-power { position: absolute; top: calc(env(safe-area-inset-top) + 104px); right: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; opacity: 0; transform: translateX(20px); transition: opacity 0.2s, transform 0.2s; pointer-events: none; }
+.hud-power.on { opacity: 1; transform: none; }
+.power-name { font-size: 13px; font-weight: 900; font-style: italic; letter-spacing: 0.08em; color: var(--pw, #fff); text-shadow: 0 0 10px var(--pw, #fff), 2px 2px 0 #2a0f4a; }
+.power-bar { width: 96px; height: 6px; border-radius: 4px; background: rgba(20, 8, 40, 0.6); overflow: hidden; }
+.power-fill { height: 100%; width: 0; background: var(--pw, #fff); box-shadow: 0 0 8px var(--pw, #fff); }

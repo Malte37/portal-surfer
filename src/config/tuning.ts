@@ -94,6 +94,23 @@ export const TUNING = {
     tentacleFallAt: 42,
     tentacleLandAt: 26,
   },
+  /** Waggons: zweite Ebene. Front massiv, Rampe vorne führt aufs Dach. */
+  wagon: {
+    height: 2.0, // m Dachhöhe
+    rampLength: 7, // m
+    carLength: 13, // m pro Wagen (wird passend gestreckt)
+  },
+  /** Power-ups: Dauer (s) je Art [Zweites Ich, Mondsprung, Phasenriss]. */
+  power: {
+    duration: [30, 10, 7] as const,
+    /** Mondsprung: Sprunghöhe und Luftzeit-Faktor. */
+    moonHeight: 1.6,
+    moonAir: 1.4,
+    /** Zweites Ich: Unverwundbarkeit nach dem Tausch (s). */
+    echoSave: 1.6,
+    /** Farben: Zweites Ich, Mondsprung, Phasenriss (+ Zweitfarbe Phasenriss). */
+    colors: [0x5ff0ff, 0x7fb8ff, 0xc9a2ff, 0xff9a2e] as const,
+  },
   /** Kurven und Hügel (nur Optik, Curved-World-Shader). Versatz = Faktor × Abstand². */
   bend: {
     side: 0.0042, // ~40 m seitlich auf 100 m bei voller Kurve
@@ -219,6 +236,15 @@ export const TUNING = {
     rim: 0.55,
     /** Helligkeit ganz unten am Boden (Abdunklung zum Boden hin). */
     groundAo: 0.55,
+    /** Comic-Glanzpunkt: A (Nacht) dezent, B (Bonbon) glänzend. */
+    specA: 0.22,
+    specB: 0.4,
+    /** Lichtkegel der Randpfosten auf der Straße. */
+    roadLight: 0.55,
+    /** Bodennebel (Abgrund und Straßenränder). */
+    fogLayer: 0.8,
+    /** Lichtstrahlen vom Mond/der Sonne. */
+    rays: 0.22,
     /** Farbkorrektur im Endbild: Sättigung, Kontrast, Schatten-Tönung (linear RGB). */
     saturation: 1.15,
     contrast: 1.08,

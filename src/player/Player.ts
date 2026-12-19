@@ -101,9 +101,16 @@ export class Player {
     return true;
   }
 
+  /** Mondsprung-Power-up: Faktoren für Höhe und Luftzeit (1 = normal). */
+  jumpHeightScale = 1;
+  jumpAirScale = 1;
+
   jump(): boolean {
     if (!this.canAct || this.airborne) return false;
-    this.takeOff(JUMP_V, GRAVITY, false);
+    // Höhe h und Luftzeit t skalieren: v = 4h/t, g = 8h/t²
+    const h = this.jumpHeightScale;
+    const t = this.jumpAirScale;
+    this.takeOff((JUMP_V * h) / t, (GRAVITY * h) / (t * t), false);
     return true;
   }
 

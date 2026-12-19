@@ -7,6 +7,10 @@ import { CameraRig } from '../render/CameraRig';
 import { SpeedLines } from '../render/SpeedLines';
 import { JetParticles } from '../render/Particles';
 import { Ambient } from '../render/Ambient';
+import { GroundFog } from '../render/GroundFog';
+import { Powers, POWER_NAMES } from '../player/Powers';
+import { skinGhostMaterial } from '../render/skin';
+import type { PowerKind } from '../world/PickupField';
 import { DimensionWave } from '../render/materials';
 import { BendDriver, bendMaterial, bendTree, bendUniforms } from '../render/bend';
 import { Backdrop } from '../render/Backdrop';
@@ -58,7 +62,14 @@ export class Game {
   private readonly obstacles: ObstacleField;
   private readonly pickups = new PickupField();
   private readonly boost = new Boost();
-  private readonly pickProbe: PickupProbe = { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 };
+  private readonly pickProbe: PickupProbe = { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false };
+  private readonly powers = new Powers();
+  /** Leuchthülle ums Board (Farbe je Power-up) und das Zweite Ich (Geisterkopie der Figur). */
+  private readonly aura: THREE.Mesh;
+  private readonly auraMat: THREE.ShaderMaterial;
+  private readonly echo: THREE.Object3D;
+  private readonly echoPairs: [THREE.Object3D, THREE.Object3D][] = [];
+  private echoFade = 0;
   private readonly sparks = new JetParticles();
   private prevY = 0;
   private grindTime = 0;
@@ -93,6 +104,7 @@ export class Game {
   private readonly backdrop = new Backdrop();
   private readonly bend = new BendDriver();
   private ambient!: Ambient;
+  private readonly groundFog = new GroundFog();
   private ambientZ = 0;
   private nightFrom = 1;
   private nightTo = 1;
@@ -175,7 +187,25 @@ export class Game {
     scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh);
     scene.add(this.backdrop.sky, this.backdrop.skyline, this.scenery.root);
     this.ambient = new Ambient(this.world.A.edge, this.world.B.edge);
-    scene.add(this.ambient.points);
+    scene.add(this.ambient.points, this.groundFog.mesh);
+    // Power-up-Optik
+    this.auraMat = skinGhostMaterial(0xffffff, 'any');
+    this.aura = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), this.auraMat);
+    this.aura.visible = false;
+    this.echo = this.model.root.clone(true);
+    const echoMat = skinGhostMaterial(TUNING.power.colors[0], 'any');
+    echoMat.uniforms.uOpacity.value = 0.04;
+    echoMat.uniforms.uRimK.value = 0.5;
+    this.echo.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = echoMat;
+    });
+    const src: THREE.Object3D[] = [];
+    const dst: THREE.Object3D[] = [];
+    this.model.root.traverse((o) => src.push(o));
+    this.echo.traverse((o) => dst.push(o));
+    for (let i = 1; i < src.length && i < dst.length; i++) this.echoPairs.push([src[i], dst[i]]);
+    this.echo.visible = false;
+    scene.add(this.aura, this.echo);
     // Kurven/Hügel: alle Welt-Materialien biegen (Figur, Partikel, Speedlines nicht – sie sind nah)
     bendTree(this.track.root);
     bendTree(this.gate);
@@ -308,6 +338,8 @@ export class Game {
 
   private startRun(): void {
     this.gfx.quality.settle();
+    this.powers.reset();
+    if (DEBUG.power !== null) this.powers.grant(DEBUG.power);
     this.player.reset();
     this.dim.reset(DEBUG.dim);
     this.applyDimInstant(DEBUG.dim);
@@ -502,6 +534,16 @@ export class Game {
       this.gate.visible = true;
       return;
     }
+    if (item.type === 'wagon') {
+      const len = (item.length ?? 2) * m;
+      for (const l of item.lanes!) this.pickups.spawn('wagon', l, 'both', len, -beatsAhead * m - len / 2, false, this.dim.active, false, 1, item.ramp ? 1 : 0);
+      return;
+    }
+    if (item.type === 'power') {
+      const kind = DEBUG.power ?? this.powers.pick();
+      this.pickups.spawn('power', item.lanes![0], 'both', 0.6, -beatsAhead * m, item.high === true, this.dim.active, false, 1, item.deck ? 2 : 0, kind);
+      return;
+    }
     if (item.type === 'ramp' || item.type === 'rail' || item.type === 'ring') {
       const lane = item.lanes![0];
       const lanes = item.type === 'ramp' ? item.lanes! : [lane];
@@ -515,7 +557,7 @@ export class Game {
           // Pfosten im Abstand eines halben Beats → Klacken im Achteltakt der Musik
           this.pickups.spawn('rail', l, item.dim, len, -beatsAhead * m - len / 2, false, this.dim.active, false, m / 2);
         } else {
-          this.pickups.spawn('ring', l, item.dim, 0.3, -beatsAhead * m, item.high === true, this.dim.active, item.onRail === true);
+          this.pickups.spawn('ring', l, item.dim, 0.3, -beatsAhead * m, item.high === true, this.dim.active, item.onRail === true, 1, item.deck ? 2 : 0);
         }
       }
       return;
@@ -550,6 +592,7 @@ export class Game {
     this.gfx.fx.night = this.night;
     this.gfx.fx.update(dt);
     this.ambient.update(this.ambientZ, this.gfx.quality.pixelRatio);
+    this.groundFog.update(this.ambientZ, this.fog.color);
 
     this.gfx.render(realDt);
     if (this.debug) {
@@ -589,7 +632,18 @@ export class Game {
   }
 
   private crash(): void {
-    if (DEBUG.god || this.boost.active || !this.player.crash()) return;
+    if (DEBUG.god || this.boost.active) return;
+    // Zweites Ich: tauscht mit dir und fängt den Crash ab
+    if (this.player.invulnerable <= 0 && this.powers.consumeEcho()) {
+      this.player.invulnerable = TUNING.power.echoSave;
+      this.echoFade = 1;
+      this.jets.burst(this.player.x, 1, 0, 30, this.speed);
+      this.hud.flashShift(hex(TUNING.power.colors[0]), true);
+      this.rig.kick();
+      this.audio.sfx?.echoSave();
+      return;
+    }
+    if (!this.player.crash()) return;
     this.tricks.length = 0;
     this.crashes++;
     this.rig.crash();
@@ -635,6 +689,9 @@ export class Game {
     // Beat-Uhr läuft in Echtzeit (wie die Musik), nur Debug-Zeitlupe bremst sie
     this.clock.update(realDt * this.loop.baseScale);
     if (this.boost.update(dt)) this.endBoost();
+    this.powers.update(dt);
+    this.player.jumpHeightScale = this.powers.moon ? TUNING.power.moonHeight : 1;
+    this.player.jumpAirScale = this.powers.moon ? TUNING.power.moonAir : 1;
     const grindBonus = this.grinding ? 1 + TUNING.grind.speedBonus : 1;
     this.speed = this.baseSpeed() * p.speedFactor * this.boost.speedFactor * grindBonus;
     const dz = this.speed * dt;
@@ -670,6 +727,8 @@ export class Game {
         this.checkNearMiss(o);
       }
       if (o.hit || !collides(this.probe, o, this.dim.active)) continue;
+      // Phasenriss: Hindernisse nur einer Dimension sind durchlässig
+      if (this.powers.phase && o.dim !== 'both') continue;
       o.hit = true;
       if (this.boost.active) {
         // Boost: durchbrechen statt crashen (über Lücken schwebt man)
@@ -773,6 +832,51 @@ export class Game {
     this.audio.sfx?.nearMiss(lane < from ? -1 : 1);
   }
 
+  private grantPower(k: PowerKind): void {
+    this.powers.grant(k);
+    this.hud.popup(POWER_NAMES[k], 'boost');
+    this.hud.flashShift(hex(TUNING.power.colors[k]), true);
+    this.jets.burst(this.player.x, this.player.y + 1, 0, 24, this.speed);
+    this.audio.sfx?.power(k);
+  }
+
+  /** Leuchthülle, Zweites Ich, HUD-Anzeige. */
+  private updatePowerVisuals(dt: number): void {
+    const pw = this.powers;
+    const root = this.model.root;
+    const k = pw.kind;
+    // Kurz vor Ablauf blinkt die Hülle
+    const blink = pw.left < 2 && k >= 0 ? Math.floor(this.t * 10) % 2 === 0 : true;
+    this.aura.visible = (k === 1 || k === 2) && blink && this.state === 'run';
+    if (this.aura.visible) {
+      const col = k === 2 && Math.floor(this.t * 8) % 2 === 0 ? TUNING.power.colors[3] : TUNING.power.colors[k];
+      (this.auraMat.uniforms.uColor.value as THREE.Color).setHex(col);
+      const s = 1.05 + Math.sin(this.t * 7) * 0.05;
+      this.aura.position.set(root.position.x, root.position.y + 0.85, 0);
+      this.aura.scale.set(s * 0.85, s * 1.15, s * 0.85);
+    }
+    // Zweites Ich schwebt versetzt hinter dir, macht alles mit
+    this.echoFade = Math.max(0, this.echoFade - dt * 2.5);
+    const showEcho = (pw.echo && blink) || this.echoFade > 0;
+    this.echo.visible = showEcho && this.state === 'run';
+    if (this.echo.visible) {
+      for (const [a, b] of this.echoPairs) {
+        b.position.copy(a.position);
+        b.quaternion.copy(a.quaternion);
+        b.scale.copy(a.scale);
+      }
+      const side = this.player.lane === 2 ? -1 : 1;
+      const lag = this.echoFade > 0 ? 1 + (1 - this.echoFade) * 2 : 1;
+      // Schräg vor dir, etwas höher und kleiner – verdeckt nicht die Sicht
+      this.echo.position.set(root.position.x + side * 0.85 * lag, root.position.y + 0.5 + Math.sin(this.t * 3) * 0.1, -1.6 * lag);
+      this.echo.rotation.copy(root.rotation);
+      const sc = (this.echoFade > 0 ? 1 + (1 - this.echoFade) : 1) * 0.7;
+      this.echo.scale.setScalar(sc);
+    }
+    if (k === 2) this.gfx.fx.chroma = Math.max(this.gfx.fx.chroma, TUNING.render.chroma * 0.35);
+    this.hud.setPower(k, k >= 0 ? POWER_NAMES[k] : '', k >= 0 ? hex(TUNING.power.colors[k]) : '#fff', pw.fraction);
+  }
+
   /** Rampen, Rails, Ringe. */
   private updatePickups(dt: number): void {
     const p = this.player;
@@ -782,10 +886,12 @@ export class Game {
     pr.airborne = p.airborne;
     pr.prevY = this.prevY;
     pr.vy = p.vy;
+    pr.lift = this.boost.active || p.invulnerable > 0;
     const r = interact(this.pickups.active, pr, this.dim.active, this.pickups.result);
     p.groundY = r.groundY;
     // Rail ist massiv: am Boden dagegen = Crash (im Boost schwebt man durch)
-    if (r.railHit && p.invulnerable <= 0 && !this.dim.rescuing) this.crash();
+    if ((r.railHit || r.wagonHit) && p.invulnerable <= 0 && !this.dim.rescuing) this.crash();
+    if (r.power >= 0) this.grantPower(r.power as PowerKind);
     if (r.launch && p.canAct) {
       p.launch();
       this.tricks.length = 0;
@@ -938,9 +1044,10 @@ export class Game {
       b.rotation.set(flipEase * Math.PI * 2, (s < 1 ? -p.spinDir * spinEase * Math.PI * 2 : 0) + sl * Math.PI * 0.5, -p.tilt * RAD + wobble);
       b.scale.set(1, 1 - sl * 0.12, 1);
     }
-    this.model.root.visible = p.invulnerable <= 0 || p.tumble > 0 || Math.floor(this.t * 16) % 2 === 0;
-    this.shadow.position.set(p.x, 0.02, 0.2);
-    const sh = Math.max(0.3, 1 - p.y / 4);
+    this.model.root.visible = p.invulnerable <= 0 || p.tumble > 0 || this.echoFade > 0 || Math.floor(this.t * 16) % 2 === 0;
+    this.updatePowerVisuals(dt);
+    this.shadow.position.set(p.x, p.groundY + 0.02, 0.2);
+    const sh = Math.max(0.3, 1 - (p.y - p.groundY) / 4);
     this.shadow.scale.set(0.8 * sh, 1.6 * sh, 1);
 
     // Düsenfarbe = Dimension, flackert kurz in der anderen Farbe als Warnung

@@ -510,6 +510,25 @@ export class Sfx {
   }
 
   /** Durchs Portal: großes Aufreißen + heller Akkord. */
+  /** Power-up eingesammelt: aufsteigendes Glocken-Arpeggio, je Art eigene Tonfolge. */
+  power(kind: number): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const seqs = [['D5', 'A5', 'D6', 'F6'], ['A5', 'E6', 'A6', 'E7'], ['F5', 'C6', 'F6', 'G#6']];
+      seqs[kind % 3].forEach((n, i) => this.bell.triggerAttackRelease(n, '16n', this.at(this.bell, now + i * 0.06), 0.55));
+      this.sparkle.triggerAttackRelease(0.3, this.at(this.sparkle, now));
+    });
+  }
+
+  /** Zweites Ich fängt den Crash ab: Tausch-Wusch plus heller Akkord. */
+  echoSave(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.boostNoise.triggerAttackRelease(0.35, this.at(this.boostNoise, now), 0.6);
+      this.boostChord.triggerAttackRelease(['D5', 'F#5', 'A5'], 0.3, this.at(this.boostChord, now), 0.5);
+    });
+  }
+
   portal(): void {
     this.safe(() => {
       const now = this.Tone.immediate();

@@ -32,6 +32,7 @@ export class Hud {
         <div class="hud-gain"></div>
       </div>
       <div class="hud-combo"></div>
+      <div class="hud-power"><div class="power-name"></div><div class="power-bar"><div class="power-fill"></div></div></div>
       <div class="hud-boost"><div class="boost-hint">WISCH RUNTER ↓</div><div class="boost-bar"><div class="boost-fill"></div></div><div class="boost-label">BOOST</div></div>`;
     this.scoreEl = this.el.querySelector('.hud-score')!;
     this.distEl = this.el.querySelector('.hud-dist')!;
@@ -41,6 +42,9 @@ export class Hud {
     this.boostFill = this.el.querySelector('.boost-fill')!;
     this.boostEdge = div('boost-edge');
     this.gainEl = this.el.querySelector('.hud-gain')!;
+    this.powerEl = this.el.querySelector('.hud-power')!;
+    this.powerName = this.el.querySelector('.power-name')!;
+    this.powerFill = this.el.querySelector('.power-fill')!;
     this.hintEl = div('tap-hint-run');
     this.hintEl.textContent = 'TIPPEN!';
     this.popupEl = div('popup');
@@ -97,6 +101,27 @@ export class Hud {
     this.scoreEl.classList.remove('bump');
     void this.scoreEl.offsetWidth;
     this.scoreEl.classList.add('bump');
+  }
+
+  private readonly powerEl: HTMLElement;
+  private readonly powerName: HTMLElement;
+  private readonly powerFill: HTMLElement;
+  private powerKind = -2;
+  private powerPct = -1;
+
+  /** Aktives Power-up: Name in seiner Farbe und ablaufende Leiste (kind −1 = keins). */
+  setPower(kind: number, name: string, color: string, fraction: number): void {
+    if (kind !== this.powerKind) {
+      this.powerKind = kind;
+      this.powerEl.classList.toggle('on', kind >= 0);
+      this.powerName.textContent = name;
+      this.powerEl.style.setProperty('--pw', color);
+    }
+    const pct = Math.round(fraction * 100);
+    if (pct !== this.powerPct) {
+      this.powerPct = pct;
+      this.powerFill.style.width = `${pct}%`;
+    }
   }
 
   /** Boost-Leiste unten: voll = pulsiert, aktiv = läuft leer, Bildrand glüht Lime. */

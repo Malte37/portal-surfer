@@ -109,6 +109,7 @@ Für jeden Chunk, simuliert bei **maximalem Tempo** und in Halb-Beat-Schritten:
 5. Beat 0–1: keine Hindernisse (Chunk-Übergang).
 6. Kein Zwang, der 2× innerhalb von 0,35 s einen Dimensionswechsel verlangt.
 7. Rails sind massiv: am Boden in eine Rail fahren = blockiert (nur von oben aufsetzen).
+9. Waggons: zweite Höhenebene im Zustand (`deck`). Rauf nur über die Rampe (am Boden, ohne Spurwechsel, genau am Waggon-Anfang), oben bleibt man, solange in der Spur ein Waggon ist (auch beim Wechsel aufs Nachbardach), danach fällt man 2 Halb-Beats. Oben zählt nur die Riss-Wand. Unter/auf Waggons dürfen keine anderen Hindernisse stehen; Waggons gibt es nur in beiden Dimensionen.
 8. Abwechslung (`checkVariety`): Für jede Spur wird geprüft, ob sie **ohne Spurwechsel und Sprung** (nur Dimensionssprünge, Rampen schleudern) durchfahrbar ist – das ist verboten (Stufe 1: ganzer Chunk, ab 2: jede Hälfte). Intro und Portal ausgenommen.
 
 Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
@@ -188,6 +189,7 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `round=N` | Einstieg zwei Takte vor Runde N+1 (inkl. Portal-Übergang, Song-Teil, Tonart) |
 | `fx=0` | ohne Nachbearbeitung (Bloom, Radial-Blur, Farbsaum) |
 | `bend=0` | ohne Kurven/Hügel |
+| `power=echo\|moon\|phase` | Start mit diesem Power-up, alle Kapseln sind dieses |
 
 ## Run-Ablauf (`src/world/RunPlan.ts`)
 

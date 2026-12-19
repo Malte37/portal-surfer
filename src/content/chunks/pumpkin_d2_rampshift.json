@@ -1,7 +1,7 @@
 { "id": "pumpkin_d2_rampshift", "world": "pumpkin", "difficulty": 2, "beats": 16, "items": [
   {"beat": 3, "type": "ramp", "dim": "both", "lanes": [1]},
   {"beat": 3.5, "type": "gap", "dim": "both", "lanes": [0, 1, 2], "length": 2},
-  {"beat": 4.5, "type": "ring", "dim": "both", "lanes": [1], "high": true},
+  {"beat": 4.5, "type": "power", "dim": "both", "lanes": [1], "high": true},
   {"beat": 8.5, "type": "riftwall", "dim": "A"},
   {"beat": 8.5, "type": "low", "dim": "both", "lanes": [1]},
   {"beat": 11.5, "type": "wall", "dim": "both", "lanes": [0, 1]},

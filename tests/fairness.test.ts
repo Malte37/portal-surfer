@@ -79,3 +79,24 @@ describe('Langeweile-Prüfung', () => {
     expect(checkFairness(c)).toEqual([]);
   });
 });
+
+describe('Waggons (zweite Ebene)', () => {
+  const W = (beat: number, lane: number, length: number, ramp = false): ChunkDef['items'][number] => ({ beat, type: 'wagon', dim: 'both', lanes: [lane], length, ramp });
+  it('Waggons ohne Rampe auf allen Spuren = unlösbar', () => {
+    expect(checkFairness(base([W(4, 0, 4), W(4, 1, 4), W(4, 2, 4)])).length).toBeGreaterThan(0);
+  });
+  it('mit Rampe kommt man aufs Dach und drüber', () => {
+    expect(checkFairness(base([W(4, 0, 4), W(4, 1, 4, true), W(4, 2, 4)]))).toEqual([]);
+  });
+  it('vom Dach aufs Nachbardach wechseln, bevor das eigene endet', () => {
+    // Spur 1 endet vor einer Wand – nur über das Nachbardach (Spur 0) geht es weiter
+    const c = base([W(4, 1, 4, true), W(4, 0, 8), W(4, 2, 4), { beat: 8, type: 'wall', dim: 'both', lanes: [1, 2] }]);
+    expect(checkFairness(c)).toEqual([]);
+  });
+  it('kein Hindernis unter dem Waggon', () => {
+    expect(checkFairness(base([W(4, 1, 4, true), { beat: 6, type: 'low', dim: 'both', lanes: [1] }])).some((e) => e.includes('kollidiert'))).toBe(true);
+  });
+  it('Waggon nur in beiden Dimensionen', () => {
+    expect(checkFairness(base([{ beat: 4, type: 'wagon', dim: 'A', lanes: [1], length: 4 }])).some((e) => e.includes('beiden'))).toBe(true);
+  });
+});
