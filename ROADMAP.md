@@ -4,11 +4,11 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 
 ## M0 – Grundgerüst
 
-- [ ] Vite + TypeScript + Three.js + Vitest aufsetzen, Ordnerstruktur laut TECH.md
-- [ ] GitHub-Actions-Deploy auf GitHub Pages
-- [ ] PWA: Manifest, Icons (Platzhalter), Hochformat, Vollbild, Safe Areas
-- [ ] Leere Szene mit drehendem Board-Platzhalter, Debug-Anzeige (`?debug=1`)
-- [ ] `tuning.ts` und `palette.ts` mit allen Werten aus GAME_DESIGN.md
+- [x] Vite + TypeScript + Three.js + Vitest aufsetzen, Ordnerstruktur laut TECH.md
+- [x] GitHub-Actions-Deploy auf GitHub Pages
+- [x] PWA: Manifest, Icons (Platzhalter), Hochformat, Vollbild, Safe Areas
+- [x] Leere Szene mit drehendem Board-Platzhalter, Debug-Anzeige (`?debug=1`)
+- [x] `tuning.ts` und `palette.ts` mit allen Werten aus GAME_DESIGN.md
 
 **Fertig, wenn:** Die URL öffnet sich auf dem iPhone, lässt sich zum Homescreen hinzufügen und startet im Vollbild mit 60 fps.
 
@@ -108,6 +108,9 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Dimensionssprung = Tippen; keine Dimension dauerhaft sicher (Riss-Wände erzwingen Wechsel).
 - 19.12.2026: Endlos-Run mit Weltwechsel alle ~60 s; Scheitern über den Kollaps statt Sofort-Tod.
 - 19.12.2026: Musik prozedural mit Tone.js, 150 BPM, je Welt Version A/B.
+- 19.12.2026: `@types/three` als Dev-Abhängigkeit ergänzt – nur Typen für TypeScript, kein Code im Download.
+- 19.12.2026: Platzhalter-Icons werden per `scripts/make-icons.mjs` im Code erzeugt (Portal-Ring orange→cyan).
+- 19.12.2026: Pause bei App-Wechsel (Loop stoppt) schon in M0 eingebaut, weil trivial.
 
 ## Offene Fragen
 

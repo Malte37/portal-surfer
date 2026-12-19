@@ -1,0 +1,18 @@
+import { describe, it, expect } from 'vitest';
+import { parseDebugFlags } from '../src/debug/Debug';
+
+describe('parseDebugFlags', () => {
+  it('liefert Standardwerte ohne Parameter', () => {
+    const f = parseDebugFlags('');
+    expect(f).toEqual({ debug: false, god: false, world: null, chunk: null, speed: null, slow: 1, skipTutorial: false });
+  });
+  it('liest alle Parameter', () => {
+    const f = parseDebugFlags('?debug=1&god=1&world=pixel&chunk=x&speed=30&slow=0.5&skipTutorial=1');
+    expect(f).toEqual({ debug: true, god: true, world: 'pixel', chunk: 'x', speed: 30, slow: 0.5, skipTutorial: true });
+  });
+  it('ignoriert ungültige Werte', () => {
+    const f = parseDebugFlags('?speed=abc&slow=-2');
+    expect(f.speed).toBeNull();
+    expect(f.slow).toBe(1);
+  });
+});

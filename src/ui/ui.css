@@ -1,0 +1,47 @@
+:root {
+  --danger: #ff2e63;
+  --boost: #b6ff00;
+  --jet-a: #ff7b00;
+  --jet-b: #3fe8ff;
+  --bg: #0a0614;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: #fff;
+  font-family: -apple-system, system-ui, 'Helvetica Neue', sans-serif;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+#app { position: fixed; inset: 0; }
+.game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+.screen {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: calc(env(safe-area-inset-top) + 12vh) 24px calc(env(safe-area-inset-bottom) + 10vh);
+  touch-action: none;
+}
+.hidden { display: none !important; }
+.logo {
+  font-size: 13vw; line-height: 0.95; font-weight: 900; font-style: italic; text-align: center;
+  letter-spacing: -0.02em;
+  color: var(--jet-a);
+  text-shadow: 0 0 18px rgba(255, 123, 0, 0.7), 4px 4px 0 #2a0f4a;
+}
+.logo span { color: var(--jet-b); text-shadow: 0 0 18px rgba(63, 232, 255, 0.7), 4px 4px 0 #2a0f4a; }
+.tap-hint {
+  font-size: 5vw; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+.debug-overlay {
+  position: absolute; left: calc(env(safe-area-inset-left) + 6px); top: calc(env(safe-area-inset-top) + 6px);
+  font: 11px/1.3 ui-monospace, Menlo, monospace; white-space: pre;
+  background: rgba(0, 0, 0, 0.55); padding: 4px 6px; border-radius: 4px; pointer-events: none; z-index: 10;
+}

@@ -1,0 +1,33 @@
+// Senkt die Pixel-Ratio, wenn die FPS länger unter dem Grenzwert liegen.
+import { TUNING } from '../config/tuning';
+
+export class AutoQuality {
+  pixelRatio: number;
+  private avgFps = 60;
+  private lowTime = 0;
+
+  constructor(devicePixelRatio: number) {
+    this.pixelRatio = Math.min(devicePixelRatio, TUNING.render.maxPixelRatio);
+  }
+
+  /** Gibt true zurück, wenn sich die Pixel-Ratio geändert hat. */
+  update(realDt: number): boolean {
+    if (realDt <= 0) return false;
+    const fps = 1 / realDt;
+    // Gleitender Mittelwert (~0,5 s)
+    const k = Math.min(1, realDt * 2);
+    this.avgFps += (fps - this.avgFps) * k;
+    if (this.avgFps < TUNING.render.lowFps) {
+      this.lowTime += realDt;
+      if (this.lowTime >= TUNING.render.lowFpsDuration && this.pixelRatio > TUNING.render.minPixelRatio) {
+        this.pixelRatio = Math.max(TUNING.render.minPixelRatio, this.pixelRatio - TUNING.render.pixelRatioStep);
+        this.lowTime = 0;
+        this.avgFps = 60; // neu messen
+        return true;
+      }
+    } else {
+      this.lowTime = 0;
+    }
+    return false;
+  }
+}
