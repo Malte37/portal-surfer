@@ -181,3 +181,5 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `speed=<m/s>` | festes Tempo |
 | `slow=0.5` | ganze Spielzeit verlangsamt |
 | `skipTutorial=1` | Tutorial überspringen |
+| `dim=B` | Start in Dimension B |
+| `rift=1` | nur Riss-Wände (Dimensionssprung üben) |

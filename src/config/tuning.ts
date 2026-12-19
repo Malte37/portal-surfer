@@ -14,12 +14,13 @@ export const TUNING = {
   },
   jump: {
     airTime: 0.7, // s
-    height: 1.5, // m Scheitelhöhe
-    fastLandSpeed: 22, // m/s nach unten bei Wischen runter in der Luft
+    height: 2.4, // m Scheitelhöhe (knackig: gleiche Luftzeit, mehr Höhe)
+    fastLandSpeed: 30, // m/s nach unten bei Wischen runter in der Luft
     maxGapBeats: 1, // springbare Lückenlänge
   },
   trick: {
     boostGain: 0.15,
+    spinTime: 0.38, // s für eine 360°-Drehung beim Wischen in der Luft
   },
   grind: {
     speedBonus: 0.05,
@@ -59,6 +60,8 @@ export const TUNING = {
     lowDepth: 0.5,
     wallHeight: 3.0,
     wallDepth: 0.6,
+    riftHeight: 4.2,
+    riftDepth: 0.8,
   },
   testSpawner: {
     spawnDistance: 130, // m vor dem Spieler
@@ -82,6 +85,10 @@ export const TUNING = {
     waveDuration: 0.2, // s
     waveRadius: 150, // m
     musicCrossfade: 0.08, // s
+    crackWarn: 1.5, // s vor Aufprall erscheinen Risse auf der Fahrbahn
+    jetFlicker: 0.3, // s Düsen flackern in der anderen Farbe
+    perfectTimeScale: 0.25,
+    flashTime: 0.22, // s Bildschirm-Farbsaum beim Sprung
   },
   combo: {
     max: 8,

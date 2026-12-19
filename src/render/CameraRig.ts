@@ -14,8 +14,20 @@ export class CameraRig {
 
   constructor(private readonly cam: THREE.PerspectiveCamera) {}
 
+  private dip = 0;
+
   crash(): void {
     this.crashShake = 1;
+  }
+
+  /** Kleiner Kamera-Ruck nach unten bei der Landung. */
+  land(): void {
+    this.dip = 1;
+  }
+
+  /** Kurzer Ruck (Perfect Shift). */
+  kick(): void {
+    this.dip = -1.4;
   }
 
   /** Sichtfeld fürs Hochformat: alle 3 Spuren am Board sichtbar halten. */
@@ -48,7 +60,9 @@ export class CameraRig {
     const sx = amp * (Math.sin(this.shakeT * 53) + Math.sin(this.shakeT * 31)) * 0.5;
     const sy = amp * (Math.sin(this.shakeT * 47 + 1) + Math.sin(this.shakeT * 29)) * 0.5;
 
-    this.cam.position.set(this.x + sx, C.height + playerY * 0.35 + sy, C.distance);
+    this.dip -= this.dip * Math.min(1, dt * 12);
+    const dipY = -this.dip * 0.12;
+    this.cam.position.set(this.x + sx, C.height + playerY * 0.5 + sy + dipY, C.distance);
     this.target.set(this.x * 0.8, C.lookHeight + playerY * 0.4, -C.lookAhead);
     this.cam.lookAt(this.target);
   }

@@ -8,6 +8,10 @@ export interface DebugFlags {
   speed: number | null;
   slow: number;
   skipTutorial: boolean;
+  /** Start-Dimension. */
+  dim: 'A' | 'B';
+  /** Nur Riss-Wände spawnen (Dimensionssprung üben). */
+  rift: boolean;
 }
 
 export function parseDebugFlags(search: string): DebugFlags {
@@ -27,6 +31,8 @@ export function parseDebugFlags(search: string): DebugFlags {
     speed: num('speed'),
     slow: slow !== null && slow > 0 ? Math.min(slow, 4) : 1,
     skipTutorial: p.get('skipTutorial') === '1',
+    dim: p.get('dim')?.toUpperCase() === 'B' ? 'B' : 'A',
+    rift: p.get('rift') === '1',
   };
 }
 

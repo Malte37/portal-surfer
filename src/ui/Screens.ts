@@ -16,6 +16,7 @@ export class Screens {
     this.title.classList.remove('hidden');
     const handler = (e: Event): void => {
       e.preventDefault();
+      e.stopPropagation(); // Start-Tipp nicht als Dimensionssprung werten
       this.title.removeEventListener('pointerdown', handler);
       onStart();
     };

@@ -1,12 +1,15 @@
-// Kollision: Spur + Höhe (+ Dimension ab M2). Reine Logik.
+// Kollision: Spur + Höhe + Dimension. Reine Logik.
 import { TUNING } from '../config/tuning';
 
-export type ObstacleType = 'low' | 'wall' | 'gap';
+export type Dim = 'A' | 'B';
+export type DimTag = Dim | 'both';
+export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall';
 
 export interface ObstacleData {
   type: ObstacleType;
   /** Bitmaske der Spuren (1 = links, 2 = Mitte, 4 = rechts). */
   lanes: number;
+  dim: DimTag;
   /** Mittelpunkt in z (Spieler steht bei 0, Hindernisse kommen von −z). */
   z: number;
   /** Länge in z (m). */
@@ -18,13 +21,19 @@ export interface PlayerProbe {
   y: number;
 }
 
+export const otherDim = (d: Dim): Dim => (d === 'A' ? 'B' : 'A');
+export const inDim = (o: ObstacleData, d: Dim): boolean => o.dim === 'both' || o.dim === d;
+
 export function obstacleLength(type: ObstacleType, gapLength = 0): number {
   if (type === 'low') return TUNING.obstacles.lowDepth;
   if (type === 'wall') return TUNING.obstacles.wallDepth;
+  if (type === 'riftwall') return TUNING.obstacles.riftDepth;
   return gapLength;
 }
 
-export function collides(p: PlayerProbe, o: ObstacleData): boolean {
+/** Trifft das Hindernis den Spieler in Dimension d? */
+export function collides(p: PlayerProbe, o: ObstacleData, d: Dim): boolean {
+  if (!inDim(o, d)) return false;
   if ((o.lanes & (1 << p.lane)) === 0) return false;
   const half = o.length / 2;
   if (o.type === 'gap') {
@@ -35,5 +44,11 @@ export function collides(p: PlayerProbe, o: ObstacleData): boolean {
   const hl = TUNING.player.halfLength;
   if (o.z - half >= hl || o.z + half <= -hl) return false;
   if (o.type === 'low') return p.y < TUNING.obstacles.lowHeight;
+  return true;
+}
+
+/** Ist der Spieler an seiner jetzigen Stelle in Dimension d frei? */
+export function isFree(p: PlayerProbe, list: readonly ObstacleData[], d: Dim): boolean {
+  for (let i = 0; i < list.length; i++) if (collides(p, list[i], d)) return false;
   return true;
 }

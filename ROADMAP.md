@@ -25,13 +25,13 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 
 ## M2 – Dimensionssprung
 
-- [ ] `DimensionSystem`: Tippen wechselt, Cooldown, Kollision pro Dimension
-- [ ] Toon-Material mit Dimensions-Patch, Welle über die Welt
-- [ ] Ghost-Umrisse der anderen Dimension
-- [ ] `riftwall`, Risse auf der Fahrbahn als Ankündigung
-- [ ] Perfect Shift (Zeitfenster, Mini-Zeitlupe, Kamera-Ruck) + Rettung in letzter Sekunde
-- [ ] Düsenfarbe wechselt mit der Dimension
-- [ ] Tests für Cooldown, Perfect-Fenster, Rettung
+- [x] `DimensionSystem`: Tippen wechselt, Cooldown, Kollision pro Dimension
+- [x] Toon-Material mit Dimensions-Patch, Welle über die Welt (Dimensions-Patch fertig, echtes Toon-Shading in M5)
+- [x] Ghost-Umrisse der anderen Dimension
+- [x] `riftwall`, Risse auf der Fahrbahn als Ankündigung
+- [x] Perfect Shift (Zeitfenster, Mini-Zeitlupe, Kamera-Ruck) + Rettung in letzter Sekunde
+- [x] Düsenfarbe wechselt mit der Dimension
+- [x] Tests für Cooldown, Perfect-Fenster, Rettung
 
 **Fertig, wenn:** Man versteht ohne Erklärung, wann man tippen muss, und will freiwillig hin- und herspringen.
 
@@ -44,6 +44,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [ ] Kollaps: Abstandsleiste, Erholung, Crash-Strafe, Kollaps-Wand sichtbar
 - [ ] Game-Over-Screen mit „Nochmal“ (1 Tipp), Rekord speichern
 - [ ] Debug-Parameter `chunk`, `god`, `speed`, `slow`
+- [ ] Mehr Hindernis-Vielfalt: `mover`, Rampen/Kicker für große Sprünge, Kombinationen über mehrere Beats (Wunsch nach Handy-Test)
 
 **Fertig, wenn:** Ein kompletter Run läuft endlos, fühlt sich fair an, und man drückt freiwillig „Nochmal“.
 
@@ -54,7 +55,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [ ] Riser vor Riss-Wänden
 - [ ] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Grind, Splitter, Kollaps)
 - [ ] Kombo-System, Boost-Leiste, Boost zünden (Wischen runter)
-- [ ] Tricks in der Luft, Grind auf Rails, Near Miss
+- [ ] Tricks in der Luft, Grind auf Rails, Near Miss – mehrere Trick-Varianten, die richtig cool aussehen (Salto, Schraube, Grab)
 
 **Fertig, wenn:** Gute Runs fühlen sich rhythmisch an – Sprünge landen von selbst auf dem Beat.
 
@@ -65,6 +66,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [ ] Bloom, nasse Fahrbahn, Radial-Blur beim Boost, Farbsaum beim Sprung
 - [ ] Parallax-Backdrops (Platzhalter, dann Bilder des Nutzers)
 - [ ] Tentakel-Twist mit Schatten-Ankündigung
+- [ ] Strecke nicht nur geradeaus: Kurven und Hügel als Optik (Curved-World-Shader, Spurlogik bleibt gerade)
 - [ ] Auto-Qualität, Performance-Budget prüfen
 
 **Fertig, wenn:** Ein Screenshot sieht nach dem Referenz-Reel aus, und es läuft flüssig auf dem iPhone. → **Freunde testen lassen.**
@@ -113,14 +115,19 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Pause bei App-Wechsel (Loop stoppt) schon in M0 eingebaut, weil trivial.
 - 19.12.2026: Hochformat-Kamera: Sichtfeld öffnet sich automatisch so weit, dass alle 3 Spuren am Board sichtbar sind (`camera.minVisibleWidth`); 62°→78° gilt als Mindestwert + Tempo-Zuschlag.
 - 19.12.2026: M1 nutzt einen vorläufigen Zufalls-Spawner (`TestSpawner`), Tempo steigt bis M3 stufenlos (0,6 m/s pro 6,4 s). Wird in M3 durch Chunks ersetzt.
-- 19.12.2026: Wischen links/rechts in der Luft wechselt vorerst die Spur (Tricks kommen in M4).
+- 19.12.2026: Wischen links/rechts in der Luft = Spurwechsel + Trick-Drehung (vom Nutzer bestätigt).
 - 19.12.2026: Hindernisse ignorieren den Nebel, damit sie schon von Weitem pink-rot leuchten.
 - 19.12.2026: Pfeiltasten/Leertaste als Desktop-Ersatz für Gesten (nur zum Entwickeln).
 - 19.12.2026: Referenzbilder des Nutzers liegen in `docs/reference/` (nicht im Download).
+- 19.12.2026: Sprung nach Handy-Test höher (1,5 → 2,4 m) bei gleicher Luftzeit 0,7 s, plus Salto, Landungs-Federn und Funken (Nutzerwunsch).
+- 19.12.2026: Hindernisse wechseln zwischen fest und Geist per Zeitverzögerung je nach Abstand (Welle), statt im Shader – einfacher, gleiche Wirkung.
+- 19.12.2026: Zeitlupe bei Kollision nur, wenn die andere Dimension dort frei ist (sonst sofort Crash) – sonst wäre die Zeitlupe eine Falle.
+- 19.12.2026: Rettung in letzter Sekunde ignoriert den Cooldown.
+- 19.12.2026: Bonbon-Welt B ist hell (Himmelblau/Rosa), Kürbis-Nacht A dunkel – maximaler Kontrast beim Sprung.
+- 19.12.2026: Debug: `dim=B` (Start-Dimension), `rift=1` (nur Riss-Wände zum Üben).
 
 ## Offene Fragen
 
 - [ ] Name und Aussehen der Figur (Arbeitsidee: multiversaler Kurier mit Brille und Hoodie)
 - [ ] Endgültiger Spielname (Arbeitstitel „Portal Surfer“)
-- [ ] Tricks (M4): Wechselt Wischen in der Luft weiterhin die Spur und dreht zusätzlich, oder nur Drehung ohne Spurwechsel?
 - [ ] Backdrop-Bilder: erstellt der Nutzer mit ChatGPT/Gemini (2–3 Ebenen pro Dimension, freigestellt, Hochformat)

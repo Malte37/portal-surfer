@@ -33,6 +33,23 @@ export class JetParticles {
     this.mat.color.setHex(hex);
   }
 
+  /** Funkenstoß (z. B. bei der Landung). */
+  burst(x: number, y: number, z: number, count: number, speed: number): void {
+    for (let k = 0; k < count; k++) {
+      const i = this.next;
+      this.next = (this.next + 1) % this.n;
+      const a = Math.random() * Math.PI * 2;
+      const r = 3 + Math.random() * 4;
+      this.pos[i * 3] = x;
+      this.pos[i * 3 + 1] = y;
+      this.pos[i * 3 + 2] = z;
+      this.vel[i * 3] = Math.cos(a) * r;
+      this.vel[i * 3 + 1] = 1 + Math.random() * 3;
+      this.vel[i * 3 + 2] = Math.sin(a) * r * 0.5 + speed * 0.6;
+      this.life[i] = TUNING.fx.jetLife * (1.5 + Math.random());
+    }
+  }
+
   /** nozzles: Düsenpositionen in Weltkoordinaten. */
   update(dt: number, speed: number, nozzles: readonly THREE.Vector3[], emit: boolean): void {
     if (emit) {

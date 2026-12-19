@@ -16,6 +16,14 @@ export class Player {
   /** Schräglage in Grad (positiv = nach rechts geneigt). */
   tilt = 0;
   airborne = false;
+  /** Zeit seit Absprung (s). */
+  airT = 0;
+  fastLanding = false;
+  /** Trick-Drehung beim Wischen in der Luft: Fortschritt 0..1, Richtung. */
+  spinT = 1;
+  spinDir = 0;
+  /** true im Frame der Landung. */
+  justLanded = false;
   tumble = 0; // verbleibende Tumble-Zeit
   invulnerable = 0;
   private recover = 0; // verbleibende Erholungszeit fürs Tempo
@@ -27,7 +35,10 @@ export class Player {
     this.lane = 1;
     this.x = this.fromX = LANES[1];
     this.y = this.vy = this.tilt = 0;
-    this.airborne = false;
+    this.airborne = this.fastLanding = this.justLanded = false;
+    this.airT = 0;
+    this.spinT = 1;
+    this.spinDir = 0;
     this.tumble = this.invulnerable = this.recover = 0;
     this.laneT = 1;
     this.laneDir = 0;
@@ -61,12 +72,19 @@ export class Player {
     this.fromX = this.x;
     this.laneT = 0;
     this.laneDir = dir;
+    if (this.airborne) {
+      // In der Luft: Spurwechsel + Trick-Drehung
+      this.spinT = 0;
+      this.spinDir = dir;
+    }
     return true;
   }
 
   jump(): boolean {
     if (!this.canAct || this.airborne) return false;
     this.airborne = true;
+    this.airT = 0;
+    this.fastLanding = false;
     this.vy = JUMP_V;
     return true;
   }
@@ -75,6 +93,7 @@ export class Player {
   down(): boolean {
     if (!this.airborne) return false;
     this.vy = Math.min(this.vy, -TUNING.jump.fastLandSpeed);
+    this.fastLanding = true;
     return true;
   }
 
@@ -100,14 +119,23 @@ export class Player {
     }
 
     // Sprung
+    this.justLanded = false;
     if (this.airborne) {
+      this.airT += dt;
       this.vy -= GRAVITY * dt;
       this.y += this.vy * dt;
       if (this.y <= 0) {
         this.y = 0;
         this.vy = 0;
         this.airborne = false;
+        this.fastLanding = false;
+        this.justLanded = true;
       }
+    }
+    if (this.spinT < 1) {
+      // Bei der Landung Drehung schnell zu Ende bringen
+      const rate = this.airborne ? 1 / TUNING.trick.spinTime : 8;
+      this.spinT = Math.min(1, this.spinT + dt * rate);
     }
 
     if (this.tumble > 0) this.tumble = Math.max(0, this.tumble - dt);

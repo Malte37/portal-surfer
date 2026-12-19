@@ -6,12 +6,16 @@ import { Renderer } from '../render/Renderer';
 import { CameraRig } from '../render/CameraRig';
 import { SpeedLines } from '../render/SpeedLines';
 import { JetParticles } from '../render/Particles';
+import { DimensionWave } from '../render/materials';
 import { PlayerModel } from '../player/PlayerModel';
 import { Player } from '../player/Player';
 import { Track } from '../world/Track';
-import { ObstacleField } from '../world/ObstacleField';
+import { ObstacleField, type Obstacle } from '../world/ObstacleField';
 import { TestSpawner } from '../world/TestSpawner';
-import { collides } from '../world/Collision';
+import { collides, isFree, otherDim, type PlayerProbe } from '../world/Collision';
+import { PUMPKIN } from '../world/worlds/pumpkin';
+import type { WorldConfig } from '../world/worlds/WorldConfig';
+import { DimensionSystem, forcingThreat, isPerfectTime } from '../dimension/DimensionSystem';
 import { Gestures, type Gesture } from '../input/Gestures';
 import { Loop } from './Loop';
 import { Events } from './Events';
@@ -23,16 +27,21 @@ export type GameState = 'boot' | 'title' | 'run' | 'gameover';
 
 const RAD = Math.PI / 180;
 const CHUNK_SECONDS = TUNING.chunk.beats * SECONDS_PER_BEAT;
+const DT = TUNING.dimension;
+const hex = (n: number): string => '#' + n.toString(16).padStart(6, '0');
 
 export class Game {
   state: GameState = 'boot';
   readonly events = new Events();
+  private readonly world: WorldConfig = PUMPKIN;
   private readonly gfx: Renderer;
   private readonly loop: Loop;
   private readonly model = new PlayerModel();
   private readonly player = new Player();
-  private readonly track = new Track();
-  private readonly obstacles = new ObstacleField();
+  private readonly dim = new DimensionSystem();
+  private readonly wave = new DimensionWave();
+  private readonly track: Track;
+  private readonly obstacles: ObstacleField;
   private readonly spawner: TestSpawner;
   private readonly rig: CameraRig;
   private readonly speedLines = new SpeedLines();
@@ -42,26 +51,51 @@ export class Game {
   private readonly debug: DebugOverlay | null;
   private readonly portal: THREE.Mesh;
   private readonly shadow: THREE.Mesh;
+  private readonly hemi: THREE.HemisphereLight;
+  private readonly fog: THREE.Fog;
+  private readonly probe: PlayerProbe = { lane: 1, y: 0 };
+  // Farben für die Überblendung von Himmel/Nebel/Licht
+  private readonly colFrom = { sky: new THREE.Color(), fog: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color() };
+  private readonly colTo = { sky: new THREE.Color(), fog: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color() };
+  private readonly tmpCol = new THREE.Color();
+  private readonly origin = new THREE.Vector3();
   private t = 0;
   private runTime = 0;
   private speed = 0;
   private distance = 0;
   private crashes = 0;
+  /** Salto-Fortschritt 0..1 während des Sprungs. */
+  private flip = 0;
+  private perfectSlowmo = 0;
+  private jetFlicker = 0;
+  private perfects = 0;
 
   constructor(root: HTMLElement) {
     this.gfx = new Renderer(root);
+    this.fog = this.gfx.scene.fog as THREE.Fog;
     this.rig = new CameraRig(this.gfx.camera);
     this.loop = new Loop(this.tick);
     this.loop.baseScale = DEBUG.slow;
     this.screens = new Screens(root);
     this.hud = new Hud(root);
     this.debug = DEBUG.debug ? new DebugOverlay(root) : null;
-    this.spawner = new TestSpawner((type, lanes, length) =>
-      this.obstacles.spawn(type, lanes, length, -TUNING.testSpawner.spawnDistance),
+    this.track = new Track(this.world);
+    this.obstacles = new ObstacleField(this.world);
+    this.spawner = new TestSpawner((type, lanes, dim, length, offsetBeats) =>
+      this.obstacles.spawn(
+        type,
+        lanes,
+        dim,
+        length,
+        -TUNING.testSpawner.spawnDistance - offsetBeats * SECONDS_PER_BEAT * this.speed,
+        this.dim.active,
+      ),
     );
+    this.spawner.riftOnly = DEBUG.rift;
 
     const scene = this.gfx.scene;
-    scene.add(new THREE.HemisphereLight(0xb088ff, 0x200830, 1.2));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 1.2);
+    scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 1.5);
     sun.position.set(3, 6, 4);
     scene.add(sun);
@@ -77,12 +111,13 @@ export class Game {
     // Blob-Schatten statt Echtzeitschatten
     this.shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.6, 20),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }),
     );
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.scale.set(0.8, 1.6, 1);
 
     scene.add(this.track.root, this.obstacles.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh);
+    this.applyDimInstant('A');
 
     const gestures = new Gestures(this.onGesture);
     gestures.attach(root);
@@ -116,15 +151,19 @@ export class Game {
 
   private startRun(): void {
     this.player.reset();
+    this.dim.reset(DEBUG.dim);
+    this.applyDimInstant(DEBUG.dim);
     this.obstacles.clear();
     this.spawner.reset();
-    this.runTime = 0;
-    this.distance = 0;
-    this.crashes = 0;
-    this.model.board.rotation.set(0, 0, 0);
+    this.runTime = this.distance = this.crashes = this.perfects = 0;
+    this.speed = this.baseSpeed();
+    this.model.body.rotation.set(0, 0, 0);
+    this.flip = 0;
     this.hud.setCrashes(0);
     this.hud.show(true);
   }
+
+  // ---------- Eingabe ----------
 
   private onGesture = (g: Gesture): void => {
     if (this.state !== 'run') return;
@@ -133,8 +172,83 @@ export class Game {
     else if (g === 'swipeR') p.move(1);
     else if (g === 'swipeUp') p.jump();
     else if (g === 'swipeDown') p.down();
-    // 'tap' = Dimensionssprung (M2)
+    else if (g === 'tap') this.onTap();
   };
+
+  private onTap(): void {
+    const list = this.obstacles.active;
+    this.updateProbe();
+    if (this.dim.rescuing) {
+      // Rettung in letzter Sekunde
+      if (this.dim.tryRescue(isFree(this.probe, list, otherDim(this.dim.active)))) {
+        this.loop.timeScale = 1;
+        this.onShifted(false);
+        this.hud.popup('GERETTET!', 'rescue');
+      }
+      return;
+    }
+    const threat = forcingThreat(list, this.player.occupiedLane, this.dim.active, this.speed);
+    if (!this.dim.shift()) return;
+    const perfect = isPerfectTime(threat);
+    this.onShifted(perfect);
+    if (perfect) {
+      this.perfects++;
+      this.perfectSlowmo = DT.perfectSlowmo;
+      this.rig.kick();
+      this.hud.popup('PERFECT!', 'perfect');
+      this.events.emit('perfect', undefined);
+    }
+  }
+
+  /** Optik nach jedem Dimensionswechsel (Logik ist schon umgeschaltet). */
+  private onShifted(strong: boolean): void {
+    const d = this.dim.active;
+    this.origin.set(this.player.x, 0, 0);
+    this.wave.start(d, this.origin);
+    this.obstacles.scheduleSwitch(this.t);
+    this.startColorBlend(otherDim(d), d);
+    this.hud.flashShift(hex(this.world[d].jet), strong);
+    this.jetFlicker = 0;
+    this.events.emit('shift', { to: d });
+  }
+
+  // ---------- Farben ----------
+
+  private setCols(target: typeof this.colTo, d: 'A' | 'B'): void {
+    const c = this.world[d];
+    target.sky.setHex(c.sky);
+    target.fog.setHex(c.fog);
+    target.hs.setHex(c.hemiSky);
+    target.hg.setHex(c.hemiGround);
+  }
+
+  private startColorBlend(from: 'A' | 'B', to: 'A' | 'B'): void {
+    this.setCols(this.colFrom, from);
+    this.setCols(this.colTo, to);
+  }
+
+  private applyDimInstant(d: 'A' | 'B'): void {
+    this.wave.reset(d);
+    this.startColorBlend(d, d);
+    this.blendColors(1);
+    this.setJetColor(this.world[d].jet);
+  }
+
+  private blendColors(k: number): void {
+    const f = this.colFrom;
+    const t = this.colTo;
+    this.gfx.renderer.setClearColor(this.tmpCol.copy(f.sky).lerp(t.sky, k));
+    this.fog.color.copy(f.fog).lerp(t.fog, k);
+    this.hemi.color.copy(f.hs).lerp(t.hs, k);
+    this.hemi.groundColor.copy(f.hg).lerp(t.hg, k);
+  }
+
+  private setJetColor(c: number): void {
+    this.model.setJetColor(c);
+    this.jets.setColor(c);
+  }
+
+  // ---------- Spielschleife ----------
 
   /** Grundtempo nach Spielzeit (in M3 pro Chunk). */
   private baseSpeed(): number {
@@ -145,25 +259,29 @@ export class Game {
 
   private tick = (dt: number, realDt: number): void => {
     this.t += dt;
-    if (this.state === 'run') this.updateRun(dt);
+    if (this.state === 'run') this.updateRun(dt, realDt);
     else this.updateTitle(dt);
 
-    // Portal pulsiert zwischen A- und B-Farbe
-    (this.portal.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(this.t * 1.5) > 0 ? PALETTE.jetA : PALETTE.jetB);
+    this.wave.update(dt);
+    this.blendColors(this.wave.progress);
+    (this.portal.material as THREE.MeshBasicMaterial).color.setHex(this.world[this.dim.active === 'A' ? 'B' : 'A'].jet);
     this.portal.rotation.z += dt * 0.3;
 
     this.gfx.render(realDt);
     if (this.debug) {
       const info = this.gfx.renderer.info.render;
+      const th = forcingThreat(this.obstacles.active, this.player.occupiedLane, this.dim.active, this.speed);
       this.debug.set('State', this.state);
       this.debug.set('Speed', this.speed.toFixed(1));
-      this.debug.set('Lane', this.player.lane);
+      this.debug.set('Dim', this.dim.active);
+      this.debug.set('Threat', th === null ? '-' : th.toFixed(2));
+      this.debug.set('Perfect', this.perfects);
       this.debug.update(realDt, { calls: info.calls, triangles: info.triangles, pixelRatio: this.gfx.quality.pixelRatio });
     }
   };
 
   private updateTitle(dt: number): void {
-    const b = this.model.board;
+    const b = this.model.body;
     b.rotation.y += dt * 0.8;
     this.model.root.position.set(0, 0.5 + Math.sin(this.t * 2) * 0.12, 0);
     this.shadow.position.set(0, 0.02, 0);
@@ -176,8 +294,27 @@ export class Game {
     cam.lookAt(0, 0.6, 0);
   }
 
-  private updateRun(dt: number): void {
+  private updateProbe(): void {
+    this.probe.lane = this.player.occupiedLane;
+    this.probe.y = this.player.y;
+  }
+
+  private crash(): void {
+    if (DEBUG.god || !this.player.crash()) return;
+    this.crashes++;
+    this.rig.crash();
+    this.hud.flashCrash();
+    this.hud.setCrashes(this.crashes);
+    this.events.emit('crash', undefined);
+  }
+
+  private updateRun(dt: number, realDt: number): void {
     const p = this.player;
+    // Rettungsfenster abgelaufen → doch Crash
+    if (this.dim.update(dt, realDt)) this.crash();
+    if (this.perfectSlowmo > 0) this.perfectSlowmo -= realDt;
+    this.loop.timeScale = this.dim.rescuing ? DT.rescueTimeScale : this.perfectSlowmo > 0 ? DT.perfectTimeScale : 1;
+
     this.runTime += dt;
     p.update(dt);
     this.speed = this.baseSpeed() * p.speedFactor;
@@ -186,42 +323,98 @@ export class Game {
 
     this.track.advance(dz);
     this.obstacles.advance(dz);
+    this.obstacles.updateSwitches(this.t, this.dim.active);
     this.spawner.update(dt, this.speed);
 
-    // Kollision
-    const probe = { lane: p.occupiedLane, y: p.y };
-    for (const o of this.obstacles.active) {
-      if (o.hit || !collides(probe, o)) continue;
+    // Kollision (gilt sofort in der aktiven Dimension)
+    this.updateProbe();
+    const list = this.obstacles.active;
+    for (const o of list) {
+      if (o.hit || !collides(this.probe, o, this.dim.active)) continue;
       o.hit = true;
-      if (!DEBUG.god && p.crash()) {
-        this.crashes++;
-        this.rig.crash();
-        this.hud.flashCrash();
-        this.hud.setCrashes(this.crashes);
-        this.events.emit('crash', undefined);
+      if (DEBUG.god || p.invulnerable > 0 || this.dim.rescuing) continue;
+      if (o.dim !== 'both' && isFree(this.probe, list, otherDim(this.dim.active))) {
+        this.dim.startRescue(); // Zeitlupe, Tippen rettet
+      } else {
+        this.crash();
       }
     }
 
-    // Darstellung
+    this.updateWarnings(list);
+    this.updatePlayerVisuals(dt);
+    this.speedLines.update(dt, this.speed);
+    this.rig.update(dt, p.x, p.y, this.speed);
+    this.hud.setDistance(this.distance);
+  }
+
+  /** Risse auf der Fahrbahn vor Riss-Wände der aktiven Dimension, Düsen-Flackern. */
+  private updateWarnings(list: readonly Obstacle[]): void {
+    const hl = TUNING.player.halfLength;
+    const beatPulse = 0.5 + 0.5 * Math.cos(((this.runTime % SECONDS_PER_BEAT) / SECONDS_PER_BEAT) * Math.PI * 2);
+    for (const o of list) {
+      if (!o.crack) continue;
+      const dist = -(o.z + o.length / 2) - hl;
+      const t = this.speed > 0 ? dist / this.speed : 99;
+      const show = !o.ghost && t < DT.crackWarn && dist > 0;
+      o.crack.visible = show;
+      if (!show) continue;
+      if (!o.warned) {
+        o.warned = true;
+        this.jetFlicker = DT.jetFlicker;
+      }
+      const k = 1 - t / DT.crackWarn;
+      o.crack.scale.z = Math.max(0.01, Math.min(dist, k * dist * 1.1));
+      const mat = o.crack.material as THREE.MeshBasicMaterial;
+      // Im Perfect-Fenster pulsiert der Riss hell im Beat
+      mat.opacity = isPerfectTime(t) ? 0.7 + 0.3 * beatPulse : 0.25 + 0.5 * k;
+      mat.color.setHex(isPerfectTime(t) ? 0xffffff : PALETTE.danger);
+    }
+  }
+
+  private updatePlayerVisuals(dt: number): void {
+    const p = this.player;
     const hover = 0.35 + Math.sin(this.t * 6) * 0.03;
     this.model.root.position.set(p.x, p.y + hover, 0);
-    const b = this.model.board;
+    const b = this.model.body;
+    if (p.airborne) {
+      // Salto: endet genau zur Landung, bei schneller Landung beschleunigt
+      const rate = p.fastLanding ? 6 : 1 / TUNING.jump.airTime;
+      this.flip = Math.min(1, this.flip + dt * rate);
+    } else {
+      this.flip = 0;
+    }
+    if (p.justLanded) {
+      this.model.land();
+      this.jets.burst(p.x, 0.1, 0.3, 18, this.speed);
+      this.rig.land();
+    }
     if (p.tumble > 0) {
       const k = 1 - p.tumble / TUNING.crash.tumble;
       b.rotation.set(Math.sin(k * Math.PI) * 0.6, k * Math.PI * 2, Math.sin(k * Math.PI * 2) * 0.4);
     } else {
-      b.rotation.set(THREE.MathUtils.clamp(p.vy * 0.03, -0.3, 0.3), 0, -p.tilt * RAD);
+      const f = this.flip;
+      const flipEase = f * f * (3 - 2 * f);
+      const s = p.spinT;
+      const spinEase = 1 - (1 - s) * (1 - s);
+      b.rotation.set(flipEase * Math.PI * 2, s < 1 ? -p.spinDir * spinEase * Math.PI * 2 : 0, -p.tilt * RAD);
     }
     this.model.root.visible = p.invulnerable <= 0 || p.tumble > 0 || Math.floor(this.t * 16) % 2 === 0;
     this.shadow.position.set(p.x, 0.02, 0.2);
-    const sh = Math.max(0.3, 1 - p.y / 3);
+    const sh = Math.max(0.3, 1 - p.y / 4);
     this.shadow.scale.set(0.8 * sh, 1.6 * sh, 1);
+
+    // Düsenfarbe = Dimension, flackert kurz in der anderen Farbe als Warnung
+    const d = this.dim.active;
+    if (this.jetFlicker > 0) {
+      this.jetFlicker -= dt;
+      const alt = Math.floor(this.t * 24) % 2 === 0;
+      this.setJetColor(this.world[alt ? otherDim(d) : d].jet);
+    } else {
+      this.setJetColor(this.world[d].jet);
+    }
 
     this.model.update(dt, 0.8 + (this.speed / TUNING.speed.max) * 0.8);
     this.model.updateNozzles();
     this.jets.update(dt, this.speed, this.model.nozzleWorld, true);
-    this.speedLines.update(dt, this.speed);
-    this.rig.update(dt, p.x, p.y, this.speed);
-    this.hud.setDistance(this.distance);
   }
 }

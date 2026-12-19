@@ -2,10 +2,15 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 
+const PIVOT = 0.7;
+
 export class PlayerModel {
   readonly root = new THREE.Group();
-  /** Board mit Fahrer – wird geneigt/gedreht, root nur verschoben. */
+  /** Drehpunkt auf Hüfthöhe – Salto, Drehung, Neigung, Tumble. */
+  readonly body = new THREE.Group();
+  /** Board mit Fahrer (Kind von body, nach unten versetzt). */
   readonly board = new THREE.Group();
+  private squash = 0;
   readonly nozzleWorld = [new THREE.Vector3(), new THREE.Vector3()];
   private readonly nozzleLocal = [new THREE.Vector3(-0.14, -0.08, 1.05), new THREE.Vector3(0.14, -0.08, 1.05)];
   private readonly flames: THREE.Mesh[] = [];
@@ -14,7 +19,10 @@ export class PlayerModel {
   private t = 0;
 
   constructor() {
-    this.root.add(this.board);
+    this.root.add(this.body);
+    this.body.position.y = PIVOT;
+    this.body.add(this.board);
+    this.board.position.y = -PIVOT;
     const deckMat = new THREE.MeshStandardMaterial({ color: 0x1b1030, roughness: 0.4, metalness: 0.3 });
     this.edgeMat = new THREE.MeshBasicMaterial({ color: PALETTE.jetA });
 
@@ -97,8 +105,16 @@ export class PlayerModel {
     for (let i = 0; i < 2; i++) this.nozzleWorld[i].copy(this.nozzleLocal[i]).applyMatrix4(this.board.matrixWorld);
   }
 
+  /** Federn bei der Landung. */
+  land(): void {
+    this.squash = 1;
+  }
+
   update(dt: number, thrust = 1): void {
     this.t += dt;
+    this.squash = Math.max(0, this.squash - dt * 7);
+    const q = Math.sin(this.squash * Math.PI) * 0.22;
+    this.board.scale.set(1 + q * 0.5, 1 - q, 1 + q * 0.5);
     // Flackern der Flammen, Länge wächst mit Schub
     for (let i = 0; i < this.flames.length; i++) {
       const s = (0.85 + Math.sin(this.t * 40 + i * 1.7) * 0.1 + Math.sin(this.t * 23 + i) * 0.05) * thrust;

@@ -1,6 +1,6 @@
 # Portal Surfer – Game Design
 
-Stand: 19.12.2026 · Alle Zahlen sind Startwerte fürs Balancing und liegen in `src/config/tuning.ts`.
+Stand: 19.12.2026 (Sprung/Tricks nach erstem Handy-Test angepasst) · Alle Zahlen sind Startwerte fürs Balancing und liegen in `src/config/tuning.ts`.
 
 ## 1. Pitch
 
@@ -26,7 +26,7 @@ Du rast auf einem Jet-Board durch absurde Paralleluniversen. Jede Welt existiert
 | Wischen hoch | Sprung |
 | Wischen runter | Boost zünden (wenn Leiste voll) · in der Luft: schnelle Landung |
 | **Tippen** (irgendwo) | **Dimensionssprung** |
-| Wischen links/rechts in der Luft | Trick (Drehung) |
+| Wischen links/rechts in der Luft | Spurwechsel **und** Trick (Drehung) |
 
 Grinden passiert automatisch, wenn man auf einer Rail landet oder in ihre Spur wechselt.
 
@@ -36,8 +36,8 @@ Warum Spuren statt freiem Lenken: Auf dem Handy mit einem Daumen präziser, fair
 
 - **Tempo:** Start 20 m/s, steigt pro Chunk um 0,6 m/s, Maximum 44 m/s. Pro Welt steigt das Basistempo um 2 m/s.
 - **Spurwechsel:** 0,15 s, Board neigt sich bis 25°.
-- **Sprung:** 0,7 s Luftzeit, überspringt niedrige Hindernisse und kurze Lücken (≤ 1 Beat).
-- **Tricks:** jede Drehung in der Luft = +Style, +15 % Boost. Wer bei der Landung noch dreht, crasht nicht, verliert aber den Trick-Bonus.
+- **Sprung:** 0,7 s Luftzeit, 2,4 m hoch (knackig), mit Salto-Animation; überspringt niedrige Hindernisse und kurze Lücken (≤ 1 Beat). Landung mit Federn und Funken.
+- **Tricks:** jede Drehung in der Luft = +Style, +15 % Boost. Tricks müssen cool aussehen und an passenden Stellen kommen (Rampen/Kicker, lange Sprünge). Wer bei der Landung noch dreht, crasht nicht, verliert aber den Trick-Bonus.
 - **Grinden:** auf Rails: +Style pro Sekunde, Funken, Tempo +5 %.
 - **Near Miss:** knapp an einem Hindernis in der Nachbarspur vorbei = +10 % Boost.
 - **Boost:** Leiste füllt sich durch Perfect Shifts (+20 %), Tricks (+15 %), Near Misses (+10 %). Voll → Wischen runter: 3 s, Tempo ×1,35, Hindernisse werden durchbrochen, Kollaps-Abstand +15.

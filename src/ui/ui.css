@@ -63,3 +63,25 @@ html, body {
   animation: crashFlash 0.5s ease-out forwards;
 }
 @keyframes crashFlash { from { opacity: 1; } to { opacity: 0; } }
+
+.shift-flash {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 60px 18px var(--flash, #fff);
+}
+.shift-flash.on { animation: shiftFlash 0.22s ease-out forwards; }
+.shift-flash.strong { box-shadow: inset 0 0 120px 40px var(--flash, #fff); background: rgba(255, 255, 255, 0.18); }
+@keyframes shiftFlash { from { opacity: 1; } to { opacity: 0; } }
+
+.popup {
+  position: absolute; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none;
+  font-size: 44px; font-weight: 900; font-style: italic; letter-spacing: 0.02em; opacity: 0;
+}
+.popup.on { animation: popup 0.7s ease-out forwards; }
+.popup.perfect { color: #fff; text-shadow: 0 0 16px var(--boost), 3px 3px 0 #2a0f4a; }
+.popup.rescue { color: var(--boost); text-shadow: 0 0 16px var(--boost), 3px 3px 0 #2a0f4a; }
+@keyframes popup {
+  0% { opacity: 0; transform: scale(1.8); }
+  15% { opacity: 1; transform: scale(1); }
+  70% { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0; transform: scale(1.1) translateY(-20px); }
+}
