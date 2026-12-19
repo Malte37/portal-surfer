@@ -56,7 +56,8 @@ export class AudioEngine {
     this.preload();
     void this.loading!.then((Tone) => {
       if (this.music || !this.ctx) return;
-      Tone.setContext(new Tone.Context({ context: this.ctx, lookAhead: 0.08, latencyHint: 'interactive' }));
+      // Tone legt beim Import einen eigenen (gesperrten) Kontext an – den schließen wir (disposeOld)
+      Tone.setContext(new Tone.Context({ context: this.ctx, lookAhead: 0.08, latencyHint: 'interactive' }), true);
       const limiter = new Tone.Limiter(-1).toDestination();
       // Aufholverstärkung: laut genug für Handy-Lautsprecher, Limiter fängt Spitzen
       const makeup = new Tone.Gain(MAKEUP_GAIN).connect(limiter);
@@ -67,6 +68,13 @@ export class AudioEngine {
       this.sfx = new Sfx(Tone, this.sfxVol);
       this.onReady?.();
     });
+  }
+
+  /** Kurzer Zustand für die Debug-Anzeige. */
+  status(): string {
+    if (!this.ctx) return 'aus';
+    const m = this.music;
+    return `${this.ctx.state} ${this.ctx.sampleRate} ${m ? `Musik ${m.stepsPlayed}${m.lastError ? ' ' + m.lastError.slice(0, 40) : ''}` : 'lädt'}`;
   }
 
   setVolumes(music: number, sfx: number): void {

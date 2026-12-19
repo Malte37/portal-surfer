@@ -31,7 +31,20 @@ export class Music {
   private readonly duck: ToneNS.Gain;
   private readonly filter: ToneNS.Filter;
   readonly out: ToneNS.Gain;
-  private readonly transport: ReturnType<T['getTransport']>;
+  /** Dauer eines Sechzehntels in Sekunden. */
+  private readonly stepDur: number;
+  /** Kontextzeit, zu der Songposition 0 erklingt. */
+  private startTime = 0;
+  private nextIndex = 0;
+  private nextTime = 0;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  /** Für die Debug-Anzeige. */
+  stepsPlayed = 0;
+  /** Liefert die Spielzeit, falls die Audio-Uhr erst später anläuft (iOS). */
+  syncSource: (() => number) | null = null;
+  private waiting = false;
+  private readonly openFreq: number;
+  lastError = '';
 
   // Schlagzeug (für beide Dimensionen gleich)
   private readonly kick: ToneNS.MembraneSynth;
@@ -66,13 +79,14 @@ export class Music {
     destination: ToneNS.InputNode,
   ) {
     const t = Tone;
-    this.transport = t.getTransport();
-    this.transport.bpm.value = song.bpm;
+    this.stepDur = 60 / song.bpm / 4;
+    // Offener Filter knapp unter Nyquist (manche iPhones laufen mit niedriger Abtastrate)
+    this.openFreq = Math.min(18000, t.getContext().sampleRate * 0.45);
     this.leads = song.leads.map((l) => melodyEvents(l));
 
     // --- Busse ---
     this.out = new t.Gain(1).connect(destination);
-    this.filter = new t.Filter({ type: 'lowpass', frequency: 20000, Q: 0.7 }).connect(this.out);
+    this.filter = new t.Filter({ type: 'lowpass', frequency: this.openFreq, Q: 0.7 }).connect(this.out);
     this.duck = new t.Gain(1).connect(this.filter); // Sidechain-Pumpen auf allen Synths
     this.busA = new t.Gain(1).connect(this.duck);
     this.busB = new t.Gain(0).connect(this.duck);
@@ -179,64 +193,103 @@ export class Music {
       volume: DB.leadB,
     }).connect(leadBVib);
 
-    this.transport.scheduleRepeat((time) => {
-      // Ein Audiofehler darf weder Musik noch Spiel stoppen
-      try {
-        this.step(time);
-      } catch (e) {
-        console.warn('Music', e);
-      }
-    }, '16n', 0);
   }
 
   /** Musik-Zeit in Sekunden seit Run-Start, null wenn sie nicht läuft. */
   time(): number | null {
-    // Hörbare Position (ohne Lookahead), damit Hindernisse auf dem gehörten Beat landen
-    return this.playing && this.transport.state === 'started' ? this.transport.getSecondsAtTime(this.Tone.immediate()) : null;
+    // Hörbare Position, damit Hindernisse auf dem gehörten Beat landen
+    return this.playing && !this.waiting && this.running() ? this.Tone.immediate() - this.startTime : null;
+  }
+
+  private running(): boolean {
+    return this.Tone.getContext().state === 'running';
   }
 
   /** offset: Startposition in Sekunden (falls der Run schon läuft). */
   start(dim: 'A' | 'B', offset = 0): void {
-    const tr = this.transport;
-    tr.stop();
-    tr.position = 0;
     this.level = this.wantedLevel = 0;
     this.combo = 1;
     this.startBar = 0;
     this.setDimension(dim, 0);
-    const now = this.Tone.now();
+    const now = this.Tone.immediate();
     this.filter.frequency.cancelScheduledValues(now);
-    this.filter.frequency.setValueAtTime(20000, now);
+    this.filter.frequency.setValueAtTime(this.openFreq, now);
     this.out.gain.cancelScheduledValues(now);
     this.out.gain.setValueAtTime(1, now);
     this.playing = true;
-    tr.start(this.Tone.immediate() + 0.02, offset);
+    this.align(offset);
+    // Eigener Taktgeber statt Tone.Transport: plant Noten direkt auf der Audio-Uhr
+    // (wie die Soundeffekte) – robust auf iOS.
+    this.timer ??= setInterval(this.pump, 25);
+    this.pump();
   }
+
+  /** Songposition offset (s) auf die aktuelle Audio-Uhr legen. */
+  private align(offset: number): void {
+    this.waiting = !this.running();
+    const now = this.Tone.immediate();
+    this.startTime = now + 0.03 - offset;
+    this.nextIndex = Math.max(0, Math.ceil((offset - 0.03) / this.stepDur));
+    this.nextTime = this.startTime + this.nextIndex * this.stepDur;
+  }
+
+  /** Noten bis 0,2 s in die Zukunft einplanen. */
+  private readonly pump = (): void => {
+    if (!this.playing) return;
+    if (!this.running()) {
+      this.waiting = true;
+      return;
+    }
+    // Audio-Uhr läuft erst jetzt: an der aktuellen Spielzeit einsetzen
+    if (this.waiting) this.align(this.syncSource?.() ?? this.Tone.immediate() - this.startTime);
+    const now = this.Tone.immediate();
+    // Zu weit hinterher (z. B. nach Pause): Lücke überspringen statt nachzuholen
+    if (this.nextTime < now - 0.1) {
+      const skip = Math.ceil((now - this.nextTime) / this.stepDur);
+      this.nextIndex += skip;
+      this.nextTime += skip * this.stepDur;
+    }
+    const horizon = now + 0.2;
+    while (this.playing && this.nextTime < horizon) {
+      try {
+        this.step(this.nextTime, this.nextIndex);
+        this.stepsPlayed++;
+      } catch (e) {
+        // Ein Audiofehler darf weder Musik noch Spiel stoppen
+        this.lastError = String(e);
+        console.warn('Music', e);
+      }
+      this.nextIndex++;
+      this.nextTime += this.stepDur;
+    }
+  };
 
   /** Langsam zuziehen und stoppen (Game Over). */
   stop(fade = 1.2): void {
     if (!this.playing) return;
     this.playing = false;
-    const now = this.Tone.now();
+    const now = this.Tone.immediate();
     this.filter.frequency.cancelScheduledValues(now);
     this.filter.frequency.setValueAtTime(this.filter.frequency.value, now);
     this.filter.frequency.exponentialRampToValueAtTime(180, now + fade);
-    this.out.gain.setValueAtTime(1, now);
+    this.out.gain.cancelScheduledValues(now);
+    this.out.gain.setValueAtTime(this.out.gain.value, now);
     this.out.gain.linearRampToValueAtTime(0, now + fade);
-    this.transport.stop(now + fade + 0.05);
   }
 
+  /** App im Hintergrund: Taktgeber ruht (Audio-Uhr steht ohnehin). */
   pause(): void {
-    if (this.transport.state === 'started') this.transport.pause();
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
   }
 
   resume(): void {
-    if (this.playing && this.transport.state === 'paused') this.transport.start();
+    if (this.playing) this.timer ??= setInterval(this.pump, 25);
   }
 
   /** Umblenden auf die andere Version – gleiche Stelle im Song. */
   setDimension(dim: 'A' | 'B', fade: number = TUNING.dimension.musicCrossfade): void {
-    const now = this.Tone.now();
+    const now = this.Tone.immediate();
     this.busA.gain.cancelScheduledValues(now);
     this.busB.gain.cancelScheduledValues(now);
     this.busA.gain.setValueAtTime(this.busA.gain.value, now);
@@ -251,18 +304,16 @@ export class Music {
 
   /** Crash: Musik kurz dumpf, dann wieder auf. */
   dip(): void {
-    const now = this.Tone.now();
+    const now = this.Tone.immediate();
     const f = this.filter.frequency;
     f.cancelScheduledValues(now);
     f.setValueAtTime(500, now);
-    f.exponentialRampToValueAtTime(20000, now + 1.4);
+    f.exponentialRampToValueAtTime(this.openFreq, now + 1.4);
   }
 
   /** Ein Sechzehntel: alle Instrumente beider Versionen. */
-  private step(time: number): void {
-    if (!this.playing) return;
+  private step(time: number, idx: number): void {
     const s = this.song;
-    const idx = Math.round(this.transport.getTicksAtTime(time) / (this.transport.PPQ / 4));
     const step = idx % 16;
     const bar = Math.floor(idx / 16);
     const barInCycle = bar % 8;

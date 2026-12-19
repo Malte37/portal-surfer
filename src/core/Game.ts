@@ -135,6 +135,7 @@ export class Game {
     this.audio.setVolumes(this.save.data.settings.music, this.save.data.settings.sfx);
     this.clock.setSource(() => this.audio.music?.time() ?? null);
     this.audio.onReady = () => {
+      this.audio.music!.syncSource = () => this.clock.time;
       // Erster Run: Musik setzt an der aktuellen Stelle ein
       if (this.state === 'run') this.audio.music!.start(this.dim.active, this.clock.time);
     };
@@ -236,9 +237,10 @@ export class Game {
     const sfx = this.audio.sfx;
     if (g === 'swipeL' || g === 'swipeR') {
       const air = p.airborne;
-      if (p.move(g === 'swipeL' ? -1 : 1)) {
-        if (air) sfx?.trick();
-        else sfx?.lane();
+      const dir = g === 'swipeL' ? -1 : 1;
+      if (p.move(dir)) {
+        if (air) sfx?.trick(dir);
+        else sfx?.lane(dir);
       }
     } else if (g === 'swipeUp') {
       if (p.jump()) sfx?.jump();
@@ -391,6 +393,7 @@ export class Game {
       this.debug.set('Chunk', cur ? `${cur.index} ${cur.def.id}` : '-');
       this.debug.set('Beat', this.clock.beat.toFixed(1));
       this.debug.set('Kollaps', this.collapse.value.toFixed(0));
+      this.debug.set('Audio', this.audio.status());
       this.debug.update(realDt, { calls: info.calls, triangles: info.triangles, pixelRatio: this.gfx.quality.pixelRatio });
     }
   };

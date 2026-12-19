@@ -19,16 +19,21 @@ export class Sfx {
   private readonly riserOsc: ToneNS.Oscillator;
   private readonly riserOscGain: ToneNS.Gain;
   // Einmal-Effekte
-  private readonly whooshFilter: ToneNS.Filter;
-  private readonly whooshNoise: ToneNS.NoiseSynth;
-  private readonly zap: ToneNS.Synth;
+  private readonly shiftFilter: ToneNS.Filter;
+  private readonly shiftNoise: ToneNS.NoiseSynth;
+  private readonly shiftTone: ToneNS.PolySynth;
   private readonly bell: ToneNS.PolySynth;
   private readonly sparkle: ToneNS.NoiseSynth;
-  private readonly jumpSynth: ToneNS.Synth;
-  private readonly puff: ToneNS.NoiseSynth;
-  private readonly thump: ToneNS.MembraneSynth;
-  private readonly swish: ToneNS.NoiseSynth;
+  private readonly jumpFilter: ToneNS.Filter;
+  private readonly jumpNoise: ToneNS.NoiseSynth;
+  private readonly jumpSub: ToneNS.Synth;
+  private readonly landThump: ToneNS.MembraneSynth;
+  private readonly landSkid: ToneNS.NoiseSynth;
+  private readonly laneFilter: ToneNS.Filter;
+  private readonly lanePan: ToneNS.Panner;
+  private readonly laneNoise: ToneNS.NoiseSynth;
   private readonly spinFilter: ToneNS.Filter;
+  private readonly spinPan: ToneNS.Panner;
   private readonly spin: ToneNS.NoiseSynth;
   private readonly boom: ToneNS.MembraneSynth;
   private readonly crunch: ToneNS.NoiseSynth;
@@ -62,10 +67,15 @@ export class Sfx {
     this.riserOscGain = new t.Gain(0).connect(this.out);
     this.riserOsc = new t.Oscillator({ type: 'triangle', frequency: 200 }).connect(this.riserOscGain).start();
 
-    // Dimensionssprung: Rausch-Fegen + Zap
-    this.whooshFilter = new t.Filter({ type: 'bandpass', frequency: 1000, Q: 1.6 }).connect(this.out);
-    this.whooshNoise = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.01, decay: 0.24, sustain: 0 }, volume: -6 }).connect(this.whooshFilter);
-    this.zap = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.002, decay: 0.18, sustain: 0, release: 0.05 }, volume: -12 }).connect(this.out);
+    // Dimensionssprung: dezentes Schimmern – leises Luftfegen + weicher Zweiklang im Hall
+    const shiftVerb = new t.Reverb({ decay: 1.2, wet: 0.45 }).connect(this.out);
+    this.shiftFilter = new t.Filter({ type: 'bandpass', frequency: 1500, Q: 0.9 }).connect(shiftVerb);
+    this.shiftNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.03, decay: 0.16, sustain: 0 }, volume: -14 }).connect(this.shiftFilter);
+    this.shiftTone = new t.PolySynth(t.Synth, {
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.004, decay: 0.22, sustain: 0, release: 0.15 },
+      volume: -21,
+    }).connect(shiftVerb);
 
     // Perfect / Rettung: Glocke + Funkeln
     const bellVerb = new t.Reverb({ decay: 1.6, wet: 0.3 }).connect(this.out);
@@ -79,15 +89,22 @@ export class Sfx {
     const sparkleFilter = new t.Filter({ type: 'highpass', frequency: 9000 }).connect(this.out);
     this.sparkle = new t.NoiseSynth({ envelope: { attack: 0.001, decay: 0.18, sustain: 0 }, volume: -16 }).connect(sparkleFilter);
 
-    // Sprung, Landung, Spurwechsel, Trick
-    this.jumpSynth = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.002, decay: 0.16, sustain: 0, release: 0.05 }, volume: -14 }).connect(this.out);
-    const puffFilter = new t.Filter({ type: 'bandpass', frequency: 1800, Q: 0.8 }).connect(this.out);
-    this.puff = new t.NoiseSynth({ envelope: { attack: 0.005, decay: 0.12, sustain: 0 }, volume: -18 }).connect(puffFilter);
-    this.thump = new t.MembraneSynth({ pitchDecay: 0.03, octaves: 3, envelope: { attack: 0.001, decay: 0.14, sustain: 0 }, volume: -10 }).connect(this.out);
-    const swishFilter = new t.Filter({ type: 'bandpass', frequency: 3200, Q: 1.2 }).connect(this.out);
-    this.swish = new t.NoiseSynth({ envelope: { attack: 0.004, decay: 0.07, sustain: 0 }, volume: -22 }).connect(swishFilter);
-    this.spinFilter = new t.Filter({ type: 'bandpass', frequency: 800, Q: 2 }).connect(this.out);
-    this.spin = new t.NoiseSynth({ envelope: { attack: 0.02, decay: 0.32, sustain: 0 }, volume: -14 }).connect(this.spinFilter);
+    // Sprung: Düsenstoß – anschwellendes, sich öffnendes Rauschen + tiefer Schub-Puls
+    this.jumpFilter = new t.Filter({ type: 'lowpass', frequency: 500, Q: 1.4 }).connect(this.out);
+    this.jumpNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.012, decay: 0.34, sustain: 0 }, volume: -13 }).connect(this.jumpFilter);
+    this.jumpSub = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.003, decay: 0.16, sustain: 0, release: 0.04 }, volume: -12 }).connect(this.out);
+    // Landung: weicher, tiefer Aufsetzer + kurzes Schleifen
+    this.landThump = new t.MembraneSynth({ pitchDecay: 0.04, octaves: 2.5, envelope: { attack: 0.002, decay: 0.18, sustain: 0, release: 0.05 }, volume: -13 }).connect(this.out);
+    const skidFilter = new t.Filter({ type: 'bandpass', frequency: 1100, Q: 1.1 }).connect(this.out);
+    this.landSkid = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.004, decay: 0.12, sustain: 0 }, volume: -24 }).connect(skidFilter);
+    // Spurwechsel: kurzes Luft-„Fwip“ zur Seite, Stereo in Fahrtrichtung
+    this.lanePan = new t.Panner(0).connect(this.out);
+    this.laneFilter = new t.Filter({ type: 'bandpass', frequency: 1200, Q: 0.9 }).connect(this.lanePan);
+    this.laneNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.018, decay: 0.11, sustain: 0 }, volume: 3 }).connect(this.laneFilter);
+    // Trick: Wirbel, der einmal durchs Stereobild fegt
+    this.spinPan = new t.Panner(0).connect(this.out);
+    this.spinFilter = new t.Filter({ type: 'bandpass', frequency: 800, Q: 1.6 }).connect(this.spinPan);
+    this.spin = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.05, decay: 0.3, sustain: 0 }, volume: -1 }).connect(this.spinFilter);
 
     // Crash und Game Over
     const crunchDist = new t.Distortion(0.6).connect(this.out);
@@ -176,17 +193,18 @@ export class Sfx {
   }
 
   /** Dimensionssprung: nach B fegt es hoch, nach A runter. */
+  /** Dimensionssprung: nach B schimmert es nach oben, nach A nach unten. Bewusst leise. */
   shift(toB: boolean): void {
     this.safe(() => {
       const now = this.Tone.immediate();
-      const f = this.whooshFilter.frequency;
+      const f = this.shiftFilter.frequency;
       f.cancelScheduledValues(now);
-      f.setValueAtTime(toB ? 500 : 5500, now);
-      f.exponentialRampToValueAtTime(toB ? 6000 : 450, now + 0.22);
-      this.whooshNoise.triggerAttackRelease(0.24, this.at(this.whooshNoise, now));
-      this.zap.triggerAttack(toB ? 320 : 1300, this.at(this.zap, now));
-      this.zap.frequency.exponentialRampToValueAtTime(toB ? 1300 : 320, now + 0.16);
-      this.zap.triggerRelease(now + 0.18);
+      f.setValueAtTime(toB ? 900 : 3200, now);
+      f.exponentialRampToValueAtTime(toB ? 3200 : 900, now + 0.18);
+      this.shiftNoise.triggerAttackRelease(0.18, this.at(this.shiftNoise, now));
+      // Zweiklang aus der Song-Tonart (d-Moll)
+      const notes = toB ? ['A5', 'D6'] : ['D5', 'A5'];
+      this.shiftTone.triggerAttackRelease(notes, 0.2, this.at(this.shiftTone, now), 0.6);
     });
   }
 
@@ -211,36 +229,54 @@ export class Sfx {
   jump(): void {
     this.safe(() => {
       const now = this.Tone.immediate();
-      this.jumpSynth.triggerAttack(240, this.at(this.jumpSynth, now));
-      this.jumpSynth.frequency.exponentialRampToValueAtTime(720, now + 0.12);
-      this.jumpSynth.triggerRelease(now + 0.14);
-      this.puff.triggerAttackRelease(0.1, this.at(this.puff, now));
+      const f = this.jumpFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(380, now);
+      f.exponentialRampToValueAtTime(2600, now + 0.09);
+      f.exponentialRampToValueAtTime(700, now + 0.36);
+      this.jumpNoise.triggerAttackRelease(0.36, this.at(this.jumpNoise, now));
+      const t = this.at(this.jumpSub, now);
+      this.jumpSub.triggerAttack(120, t);
+      this.jumpSub.frequency.exponentialRampToValueAtTime(55, t + 0.14);
+      this.jumpSub.triggerRelease(t + 0.15);
     });
   }
 
   land(): void {
     this.safe(() => {
       const now = this.Tone.immediate();
-      this.thump.triggerAttackRelease('D2', '16n', this.at(this.thump, now), 0.9);
-      this.puff.triggerAttackRelease(0.08, this.at(this.puff, now));
+      this.landThump.triggerAttackRelease('A1', 0.1, this.at(this.landThump, now), 0.8);
+      this.landSkid.triggerAttackRelease(0.12, this.at(this.landSkid, now + 0.01));
     });
   }
 
-  lane(): void {
+  /** dir: −1 links, +1 rechts. */
+  lane(dir: number): void {
     this.safe(() => {
-      this.swish.triggerAttackRelease(0.06, this.at(this.swish, this.Tone.immediate()));
+      const now = this.Tone.immediate();
+      this.lanePan.pan.setValueAtTime(dir * 0.45, now);
+      const f = this.laneFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(900, now);
+      f.exponentialRampToValueAtTime(2400, now + 0.06);
+      f.exponentialRampToValueAtTime(1300, now + 0.13);
+      this.laneNoise.triggerAttackRelease(0.13, this.at(this.laneNoise, now));
     });
   }
 
-  trick(): void {
+  trick(dir: number): void {
     this.safe(() => {
       const now = this.Tone.immediate();
       const f = this.spinFilter.frequency;
       f.cancelScheduledValues(now);
-      f.setValueAtTime(700, now);
-      f.exponentialRampToValueAtTime(4200, now + 0.18);
-      f.exponentialRampToValueAtTime(900, now + 0.34);
-      this.spin.triggerAttackRelease(0.32, this.at(this.spin, now));
+      f.setValueAtTime(600, now);
+      f.exponentialRampToValueAtTime(3400, now + 0.17);
+      f.exponentialRampToValueAtTime(800, now + 0.36);
+      const p = this.spinPan.pan;
+      p.cancelScheduledValues(now);
+      p.setValueAtTime(-0.6 * dir, now);
+      p.linearRampToValueAtTime(0.6 * dir, now + 0.36);
+      this.spin.triggerAttackRelease(0.36, this.at(this.spin, now));
     });
   }
 

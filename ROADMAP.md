@@ -139,6 +139,8 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Song „Mitternachts-Kurier“ (d-Moll, 150 BPM): A = dunkler Orgel-/Säge-Sound, B = helles Glockenspiel/Chip. Beide laufen gleichzeitig, Sprung blendet in 80 ms um. Musik baut sich über die ersten 16 Takte und mit der Kombo auf; Kick duckt die Musik (Sidechain).
 - 19.12.2026: Soundeffekte ohne Vorlaufzeit (sofort beim Tippen); Perfect-Glocke steigt mit der Kombo. Tone.js wird nachgeladen (eigene Datei, ~80 KB gezippt) – Spiel startet auch ohne Ton.
 - 19.12.2026: Hall per Faltung (`Tone.Reverb`, läuft nativ) statt `Freeverb` (JavaScript) – schont den iPhone-Prozessor. Audiofehler werden abgefangen und können das Spiel nie anhalten.
+- 19.12.2026: Musik lief auf dem iPhone nicht (Effekte schon) → eigener Taktgeber statt `Tone.Transport`: plant die Noten direkt auf der Audio-Uhr wie die Effekte, setzt nach App-Wechsel an der Spielzeit wieder ein. `?debug=1` zeigt jetzt „Audio …“ mit Zustand und gespielten Musikschritten.
+- 19.12.2026: Effekte nach Handy-Test neu: Dimensionswechsel als leises Schimmern (Zweiklang in d-Moll), Spurwechsel als kurzes Luft-„Fwip“ in Stereo zur Seite, Sprung als Düsenstoß mit tiefem Schub, Trick als Wirbel durchs Stereobild.
 
 ## Offene Fragen
 
