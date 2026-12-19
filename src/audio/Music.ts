@@ -2,8 +2,20 @@
 // Ein Sequencer-Callback pro Sechzehntel spielt beide Versionen synchron.
 import type * as ToneNS from 'tone';
 import { TUNING } from '../config/tuning';
-import { melodyEvents, transpose, type NoteEvent, type SongDef } from './songs/SongDef';
-import { LEVEL_FOR } from './levels';
+import { melodyEvents, transpose, type NoteEvent, type SongDef, type SongPart } from './songs/SongDef';
+import { arrangementAt } from './levels';
+
+/** Song-Teil in einer Tonart, fertig umgerechnet (wird zwischengespeichert). */
+interface PreparedPart {
+  src: SongPart;
+  chords: string[][];
+  chordsUp: string[][];
+  chordsUp2: string[][];
+  roots: string[];
+  leads: NoteEvent[][];
+  leadsUp: string[][];
+  bassNotes: Record<string, string>[];
+}
 
 type T = typeof ToneNS;
 
@@ -74,12 +86,13 @@ export class Music {
   private dropHit = false;
   private danger = 0;
 
-  private readonly leads: NoteEvent[][];
+  private readonly prepared = new Map<string, PreparedPart>();
+  private readonly riserNoise: ToneNS.NoiseSynth;
+  private readonly riserFilter: ToneNS.Filter;
   private level = 0;
-  private wantedLevel = 0;
+  private wasBreak = false;
   private combo = 1;
   private playing = false;
-  private startBar = 0;
 
   constructor(
     private readonly Tone: T,
@@ -90,7 +103,6 @@ export class Music {
     this.stepDur = 60 / song.bpm / 4;
     // Offener Filter knapp unter Nyquist (manche iPhones laufen mit niedriger Abtastrate)
     this.openFreq = Math.min(18000, t.getContext().sampleRate * 0.45);
-    this.leads = song.leads.map((l) => melodyEvents(l));
 
     // --- Busse ---
     this.out = new t.Gain(1).connect(destination);
@@ -197,6 +209,11 @@ export class Music {
     this.arpB = new t.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0.15, release: 0.02 }, volume: DB.arpB }).connect(this.busB);
     const leadBVib = new t.Vibrato({ frequency: 6, depth: 0.05 }).connect(this.busB);
     leadBVib.connect(delSendB);
+    // --- Riser vor dem Höhepunkt und am Rundenende: anschwellendes Rauschen ---
+    this.riserFilter = new t.Filter({ type: 'bandpass', frequency: 500, Q: 1.8 }).connect(drums);
+    this.riserFilter.connect(revSend);
+    this.riserNoise = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 1.4, decay: 0.1, sustain: 0.9, release: 0.08 }, volume: -17 }).connect(this.riserFilter);
+
     // --- Boost-Drop: treibender Offbeat-Bass + breite Akkord-Stiche ---
     const dropDist = new t.Distortion(0.3).connect(this.duck);
     this.dropBass = new t.MonoSynth({
@@ -235,9 +252,9 @@ export class Music {
 
   /** offset: Startposition in Sekunden (falls der Run schon läuft). */
   start(dim: 'A' | 'B', offset = 0): void {
-    this.level = this.wantedLevel = 0;
+    this.level = 0;
+    this.wasBreak = false;
     this.combo = 1;
-    this.startBar = 0;
     this.setDimension(dim, 0);
     const now = this.Tone.immediate();
     this.filter.frequency.cancelScheduledValues(now);
@@ -356,33 +373,79 @@ export class Music {
     f.exponentialRampToValueAtTime(this.openFreq, now + 1.4);
   }
 
-  /** Ein Sechzehntel: alle Instrumente beider Versionen. */
+  /** Song-Teil in Tonart vorbereiten (einmal pro Kombination, danach aus dem Speicher). */
+  private part(index: number, key: number): PreparedPart {
+    const id = `${index}:${key}`;
+    let p = this.prepared.get(id);
+    if (p) return p;
+    const src = this.song.parts[index % this.song.parts.length];
+    const tr = (n: string, k = 0): string => transpose(n, key + k);
+    const chords = src.chords.map((c) => c.map((n) => tr(n)));
+    const roots = src.roots.map((n) => tr(n));
+    const leads = src.leads.map((l) => melodyEvents(l).map((e) => ({ ...e, note: tr(e.note) })));
+    p = {
+      src,
+      chords,
+      chordsUp: chords.map((c) => c.map((n) => transpose(n, 12))),
+      chordsUp2: chords.map((c) => [...c.map((n) => transpose(n, 24)), transpose(c[0], 36)]),
+      roots,
+      leads,
+      leadsUp: leads.map((l) => l.map((e) => transpose(e.note, 12))),
+      bassNotes: roots.map((r) => ({ R: r, O: transpose(r, 12), F: transpose(r, 7) })),
+    };
+    this.prepared.set(id, p);
+    return p;
+  }
+
+  /** Ein Sechzehntel: alle Instrumente beider Versionen, arrangiert nach Abschnitt im Run. */
   private step(time: number, idx: number): void {
-    const s = this.song;
     const step = idx % 16;
     const bar = Math.floor(idx / 16);
-    const barInCycle = bar % 8;
-    const cycle = Math.floor(bar / 8);
+    const arr = arrangementAt(bar, this.combo);
+    const P = this.part(arr.part, arr.key);
+    const src = P.src;
+    const cb = arr.chordBar;
+    const B = this.boosting;
+    const brk = arr.breakdown && !B;
+    const bar16 = 16 * this.stepDur;
 
     if (step === 0) {
-      this.wantedLevel = LEVEL_FOR(bar - this.startBar, this.combo);
-      const rising = this.wantedLevel > this.level;
-      this.level = this.wantedLevel;
-      // Crash-Becken bei jedem neuen 8-Takt-Zyklus und beim Hochschalten
-      if (!this.dropHit && ((barInCycle === 0 && this.level >= 2) || (rising && this.level >= 3))) this.crashCym.triggerAttackRelease('2n', time, 0.8);
+      const rising = arr.level > this.level;
+      this.level = arr.level;
+      // Becken: neuer Abschnitt, Höhepunkt, Hochschalten
+      if (!this.dropHit && (arr.crash || (cb === 0 && this.level >= 3 && !brk) || (rising && this.level >= 3))) this.crashCym.triggerAttackRelease('2n', time, 0.85);
+      // Portal-Pause: Filter langsam zu; danach wieder auf
+      if (brk && !this.wasBreak) {
+        this.filter.frequency.cancelScheduledValues(time);
+        this.filter.frequency.setValueAtTime(this.openFreq, time);
+        this.filter.frequency.exponentialRampToValueAtTime(1300, time + bar16);
+      }
+      if (arr.riser) {
+        this.riserFilter.frequency.cancelScheduledValues(time);
+        this.riserFilter.frequency.setValueAtTime(500, time);
+        this.riserFilter.frequency.exponentialRampToValueAtTime(9000, time + bar16 * 0.98);
+        this.riserNoise.triggerAttackRelease(bar16 * 0.98, time, 0.9);
+        if (brk) {
+          this.filter.frequency.cancelScheduledValues(time);
+          this.filter.frequency.setValueAtTime(1300, time);
+          this.filter.frequency.exponentialRampToValueAtTime(this.openFreq, time + bar16);
+        }
+      }
+      this.wasBreak = brk;
     }
     // Boost gezündet: Becken auf dem nächsten Sechzehntel
     if (this.dropHit) this.crashCym.triggerAttackRelease('1n', time, 1);
     this.dropHit = false;
-    const B = this.boosting;
     // Boost: volle Stufe; Gefahr: ausgedünnt (keine Melodie/Arpeggien)
     const L = B ? 4 : this.danger > 0.6 ? Math.min(this.level, 2) : this.level;
-    const chord = s.chords[barInCycle];
-    const root = s.roots[barInCycle];
-    const lastBar = barInCycle === 7;
+    const chord = P.chords[cb];
+    const bass = P.bassNotes[cb];
+    const lastBar = cb === 7;
+    const drive = src.drive === true && L >= 4 && !brk;
 
     // --- Schlagzeug ---
-    if (step % 4 === 0) {
+    const kickHere = brk ? arr.riser && step % 4 === 0 : src.kick.includes(step) || (B && step % 4 === 0);
+    if (kickHere) {
       this.kick.triggerAttackRelease('F1', '8n', time, step === 0 ? 1 : 0.92);
       // Sidechain: Synths ducken auf jedem Kick
       this.duck.gain.cancelScheduledValues(time);
@@ -390,79 +453,80 @@ export class Music {
       this.duck.gain.linearRampToValueAtTime(1, time + 0.19);
     }
     // Herzschlag: Doppel-Kick, wenn der Kollaps nah ist
-    if (!B && this.danger > 0.4 && step % 8 === 3) this.kick.triggerAttackRelease('F1', '16n', time, 0.6);
+    if (!B && !brk && this.danger > 0.4 && step % 8 === 3 && !src.kick.includes(step)) this.kick.triggerAttackRelease('F1', '16n', time, 0.6);
     if (B) {
-      // Drop: Offbeat-Bass, Hats auf jedem Sechzehntel, Stiche auf 1 und der „und“ der 2
-      if (step % 4 === 2) this.dropBass.triggerAttackRelease(this.bassNote(root, step % 8 === 6 ? 'O' : 'R'), '16n', time, 0.95);
-      if (step === 0 || step === 6 || step === 10) this.dropStab.triggerAttackRelease(chord.map((n) => transpose(n, 12)), step === 0 ? '8n' : '16n', time, 0.75);
-      if (step % 4 === 2) this.openHat.triggerAttackRelease('16n', time, 0.5);
+      // Drop: Offbeat-Bass, Stiche auf 1 und der „und“ der 2
+      if (step % 4 === 2) this.dropBass.triggerAttackRelease(step % 8 === 6 ? bass.O : bass.R, '16n', time, 0.95);
+      if (step === 0 || step === 6 || step === 10) this.dropStab.triggerAttackRelease(P.chordsUp[cb], step === 0 ? '8n' : '16n', time, 0.75);
     }
-    if (L >= 1) {
+    const offOpen = B || drive;
+    if (offOpen && step % 4 === 2) this.openHat.triggerAttackRelease('16n', time, 0.5);
+    if (L >= 1 && !brk) {
       if (step % 4 === 2) this.hat.triggerAttackRelease('32n', time, 0.9);
       if (L >= 4 && step % 2 === 1) this.hat.triggerAttackRelease('32n', time, 0.45);
-      if (L >= 3 && step === 14 && !B) this.openHat.triggerAttackRelease('8n', time, 0.6);
+      if (drive && step % 4 === 0) this.hat.triggerAttackRelease('32n', time, 0.35);
+      if (L >= 3 && step === 14 && !offOpen) this.openHat.triggerAttackRelease('8n', time, 0.6);
     }
-    if (L >= 2) {
-      if (step === 4 || step === 12) {
+    if (arr.riser) {
+      // Snare-Wirbel, der zum Höhepunkt hin anschwillt
+      this.snare.triggerAttackRelease('16n', time, 0.25 + (step / 15) * 0.75);
+    } else if (L >= 2 && !brk) {
+      if (src.snare.includes(step)) {
         this.snare.triggerAttackRelease('8n', time, 1);
         this.snareBody.triggerAttackRelease('G2', '16n', time, 0.8);
+      } else if (lastBar && step >= 13) {
+        // Fill im letzten Takt der Akkordfolge
+        this.snare.triggerAttackRelease('16n', time, 0.5 + (step - 12) * 0.15);
       }
-      // Fill im letzten Takt des Zyklus
-      if (lastBar && step >= 13) this.snare.triggerAttackRelease('16n', time, 0.5 + (step - 12) * 0.15);
     }
 
     // --- Bass ---
-    if (L >= 1) {
-      const a = s.bassA[step];
-      if (a) this.bassA.triggerAttackRelease(this.bassNote(root, a), '16n', time, 0.9);
-      const b = s.bassB[step];
-      if (b) this.bassB.triggerAttackRelease(this.bassNote(root, b), '16n', time, 0.85);
+    if (L >= 1 && !brk) {
+      const a = src.bassA[step];
+      if (a) this.bassA.triggerAttackRelease(bass[a], '16n', time, 0.9);
+      const b = src.bassB[step];
+      if (b) this.bassB.triggerAttackRelease(bass[b], '16n', time, 0.85);
     }
 
     // --- Pad (immer, liegt den ganzen Takt) ---
     if (step === 0) {
-      this.padA.triggerAttackRelease(chord, '1m', time, 0.6);
-      this.padB.triggerAttackRelease(chord.map((n) => transpose(n, 12)), '1m', time, 0.5);
+      this.padA.triggerAttackRelease(chord, '1m', time, brk ? 0.8 : 0.6);
+      this.padB.triggerAttackRelease(P.chordsUp[cb], '1m', time, brk ? 0.7 : 0.5);
     }
 
     // --- Akkorde: A Orgel-Stabs, B Glockenspiel-Arpeggio ---
     if (L >= 2) {
-      const len = s.stabs[step];
-      if (len) this.organA.triggerAttackRelease(chord.map((n) => transpose(n, 12)), len, time, step === 0 ? 0.9 : 0.7);
+      const len = src.stabs[step];
+      if (len && !brk) this.organA.triggerAttackRelease(P.chordsUp[cb], len, time, step === 0 ? 0.9 : 0.7);
       if (step % 2 === 0) {
-        const tones = [...chord.map((n) => transpose(n, 24)), transpose(chord[0], 36)];
         const order = [0, 1, 2, 3, 2, 1, 0, 1];
-        this.glockB.triggerAttackRelease(tones[order[(step / 2) % 8]], '8n', time, 0.55);
+        this.glockB.triggerAttackRelease(P.chordsUp2[cb][order[(step / 2) % 8]], '8n', time, brk ? 0.4 : 0.55);
       }
     }
 
     // --- Arpeggio ---
-    if (L >= 3) {
-      const tonesA = [...chord.map((n) => transpose(n, 12)), transpose(chord[0], 24)];
-      this.arpA.triggerAttackRelease(tonesA[[0, 1, 2, 3, 2, 1, 2, 3][step % 8]], '16n', time, 0.7);
+    if (L >= 3 || brk) {
+      const up = P.chordsUp[cb];
+      const tonesA = [up[0], up[1], up[2], P.chordsUp2[cb][0]];
+      this.arpA.triggerAttackRelease(tonesA[[0, 1, 2, 3, 2, 1, 2, 3][step % 8]], '16n', time, brk ? 0.5 : 0.7);
       // Chiptune-Arpeggio: schnelle Dreiklang-Schleife
-      const tonesB = chord.map((n) => transpose(n, 24));
-      this.arpB.triggerAttackRelease(tonesB[step % 3], '32n', time, 0.6);
+      this.arpB.triggerAttackRelease(P.chordsUp2[cb][step % 3], '32n', time, brk ? 0.4 : 0.6);
     }
 
-    // --- Melodie (wechselt pro 8-Takt-Zyklus zwischen Strophe und Variation) ---
-    if (L >= 4) {
-      const events = this.leads[cycle % this.leads.length];
-      const cycStep = barInCycle * 16 + step;
-      for (const e of events) {
+    // --- Melodie ---
+    if (L >= 4 && !brk) {
+      const events = P.leads[arr.lead % P.leads.length];
+      const ups = P.leadsUp[arr.lead % P.leads.length];
+      const cycStep = cb * 16 + step;
+      for (let i = 0; i < events.length; i++) {
+        const e = events[i];
         if (e.step !== cycStep) continue;
-        const dur = e.len * (60 / s.bpm / 4) * 0.92;
+        const dur = e.len * this.stepDur * 0.92;
         this.leadA.triggerAttackRelease(e.note, dur, time, 0.85);
         this.leadB.triggerAttackRelease(e.note, dur, time, 0.8);
         // Glockenspiel verdoppelt die Melodie eine Oktave höher (B)
-        this.glockB.triggerAttackRelease(transpose(e.note, 12), '8n', time, 0.35);
+        this.glockB.triggerAttackRelease(ups[i], '8n', time, 0.35);
       }
     }
-  }
-
-  private bassNote(root: string, sym: string): string {
-    if (sym === 'O') return transpose(root, 12);
-    if (sym === 'F') return transpose(root, 7);
-    return root;
   }
 }

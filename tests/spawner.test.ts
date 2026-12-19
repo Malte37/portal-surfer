@@ -12,14 +12,23 @@ function seeded(seed: number): () => number {
 }
 
 describe('Spawner', () => {
-  it('Kurve: Weltanfang leicht, später schwerer', () => {
+  it('Kurve: Rundenanfang leicht, Portal am Ende, spätere Runden schwerer', () => {
     expect(difficultyRange(0)).toEqual([1, 1]);
     expect(difficultyRange(1)).toEqual([1, 2]);
-    expect(difficultyRange(4)).toEqual([2, 3]);
-    expect(difficultyRange(8)).toEqual([3, 4]);
+    expect(difficultyRange(7)).toEqual([3, 4]);
+    expect(difficultyRange(8)).toEqual([0, 0]);
+    expect(difficultyRange(9)[0]).toBeGreaterThan(difficultyRange(0)[0]);
+    expect(difficultyRange(9 + 7)[1]).toBe(5);
+    expect(difficultyRange(18 + 7)).toEqual(difficultyRange(27 + 7));
   });
 
-  it('startet mit dem Intro und hält die Kurve ein, nie zwei Stufe-4 hintereinander', () => {
+  it('Portal-Abschnitt an jedem Rundenende', () => {
+    const sp = new Spawner(lib, () => {}, () => 20, seeded(2));
+    expect(sp.pick(8).id).toBe('any_portal');
+    expect(sp.pick(17).id).toBe('any_portal');
+  });
+
+  it('startet mit dem Intro und hält die Kurve ein, nie zwei sehr schwere hintereinander', () => {
     for (let seed = 1; seed < 40; seed++) {
       const sp = new Spawner(lib, () => {}, () => 20, seeded(seed));
       sp.update(0, 16 * 40);
@@ -34,12 +43,15 @@ describe('Spawner', () => {
       }
       expect(sp2.pick(0).id).toBe('pumpkin_d1_intro');
       for (const { d, i } of ids) {
-        if (i === 0) continue;
+        if (i === 0 || i % 9 === 8) continue;
         const [min, max] = difficultyRange(i);
         expect(d).toBeGreaterThanOrEqual(min);
         expect(d).toBeLessThanOrEqual(max);
       }
-      for (let i = 1; i < ids.length; i++) expect(ids[i - 1].d >= 4 && ids[i].d >= 4).toBe(false);
+      for (let i = 1; i < ids.length; i++) {
+        const hard = i < 9 ? 4 : 5;
+        expect(ids[i - 1].d >= hard && ids[i].d >= hard).toBe(false);
+      }
     }
   });
 

@@ -21,6 +21,11 @@ export interface Pickup {
   used: boolean;
   /** Board fährt gerade die Rampe hoch. */
   riding: boolean;
+  /** Ring über einer Rail. */
+  onRail: boolean;
+  /** Rail: Pfostenabstand (m, = halber Beat → Klacken im Achteltakt), zuletzt passierter Pfosten. */
+  spacing: number;
+  lastPost: number;
   mesh: THREE.Object3D;
 }
 
@@ -31,6 +36,8 @@ export interface PickupResult {
   /** Rampenkante erreicht → großer Sprung. */
   launch: boolean;
   grinding: boolean;
+  /** Pfosten der Rail passiert (Klacken im Takt). */
+  clack: boolean;
   rings: number;
   /** x des zuletzt eingesammelten Rings (für Partikel). */
   ringX: number;
@@ -41,6 +48,9 @@ export interface PickupProbe {
   lane: number;
   y: number;
   airborne: boolean;
+  /** Höhe im vorigen Frame und Vertikaltempo – fürs Aufsetzen auf der Rail. */
+  prevY: number;
+  vy: number;
 }
 
 const LANES = TUNING.lanes.x;
@@ -48,13 +58,20 @@ const R = TUNING.ramp;
 const W = TUNING.obstacles.width;
 
 const inDim = (tag: DimTag, d: Dim): boolean => tag === 'both' || tag === d;
+const MAX_POSTS = 64;
+
+function ringY(k: Pickup): number {
+  return TUNING.ring.height + (k.high ? 2.2 : k.onRail ? TUNING.grind.railHeight : 0);
+}
 
 /** Reine Logik: Wirkung der Bonus-Elemente auf den Spieler. */
 export function interact(list: readonly Pickup[], p: PickupProbe, d: Dim, out: PickupResult): PickupResult {
   out.groundY = 0;
   out.launch = false;
   out.grinding = false;
+  out.clack = false;
   out.rings = 0;
+  const H = TUNING.grind.railHeight;
   for (const k of list) {
     if (k.lane !== p.lane || !inDim(k.dim, d)) {
       k.riding = false;
@@ -76,15 +93,26 @@ export function interact(list: readonly Pickup[], p: PickupProbe, d: Dim, out: P
         out.launch = true;
       }
     } else if (k.type === 'rail') {
-      if (front >= 0 && back < 0 && p.y < TUNING.grind.railHeight + 0.05) out.grinding = true;
+      if (front < 0 || back >= 0) continue;
+      // Hohe Rail: nur durch Aufspringen (von oben aufsetzen) oder Draufbleiben
+      const riding = !p.airborne && p.y >= H - 0.05;
+      const landing = p.airborne && p.vy <= 0 && p.prevY >= H - 0.05 && p.y <= H + 0.3;
+      if (!riding && !landing) continue;
+      out.grinding = true;
+      out.groundY = Math.max(out.groundY, H);
+      const post = Math.floor(front / k.spacing);
+      if (post !== k.lastPost) {
+        if (riding && k.lastPost >= 0) out.clack = true;
+        k.lastPost = post;
+      }
     } else if (!k.used && front >= 0 && back < 0.6) {
-      // Ring: Boden-Ring nur am Boden/niedrig, hoher Ring nur im Sprung
-      const ok = k.high ? p.y > 1.2 : p.y < 1.6;
+      // Ring: Boden-Ring nur am Boden/niedrig, hoher Ring nur im Sprung, Rail-Ring auf Rail-Höhe
+      const ok = k.high ? p.y > 1.2 : k.onRail ? p.y > 0.6 && p.y < 2.8 : p.y < 1.6;
       if (ok) {
         k.used = true;
         out.rings++;
         out.ringX = LANES[k.lane];
-        out.ringY = (k.high ? TUNING.ring.height + 2.2 : TUNING.ring.height);
+        out.ringY = ringY(k);
       }
     }
   }
@@ -99,7 +127,8 @@ export class PickupField {
   private readonly solid: Record<PickupType, THREE.Material[]>;
   private readonly ghost: Record<PickupType, THREE.Material[]>;
   private readonly glowMats: THREE.MeshBasicMaterial[] = [];
-  readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, rings: 0, ringX: 0, ringY: 0 };
+  readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, clack: false, rings: 0, ringX: 0, ringY: 0 };
+  private readonly tmpMat = new THREE.Matrix4();
 
   constructor() {
     const lime = PALETTE.boost;
@@ -152,13 +181,27 @@ export class PickupField {
     const rampBody = new THREE.MeshStandardMaterial({ color: 0x2b2440, roughness: 0.55, metalness: 0.2, emissive: lime, emissiveIntensity: 0.06 });
     const rampGlow = glow(lime);
 
-    // Rail: Einheitslänge in z, wird skaliert; Pfosten separat
-    const railGeo = new THREE.BoxGeometry(0.14, 0.12, 1);
-    railGeo.translate(0, TUNING.grind.railHeight, 0);
-    const postGeo = new THREE.BoxGeometry(0.1, TUNING.grind.railHeight, 0.1);
-    postGeo.translate(0, TUNING.grind.railHeight / 2, 0);
+    // Hohe Rail: Rohr (Einheitslänge in z, skaliert), Pfosten als Instanzen (1 Draw Call), Endkappen
+    const RH = TUNING.grind.railHeight;
+    const railGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 10);
+    railGeo.rotateX(Math.PI / 2);
+    railGeo.translate(0, RH, 0);
+    const postGeo = mergeSimple([
+      (() => {
+        const g = new THREE.BoxGeometry(0.09, RH, 0.09);
+        g.translate(0, RH / 2, 0);
+        return g;
+      })(),
+      (() => {
+        const g = new THREE.BoxGeometry(0.5, 0.05, 0.22);
+        g.translate(0, 0.025, 0);
+        return g;
+      })(),
+    ]);
+    const capGeo = new THREE.SphereGeometry(0.16, 10, 8);
+    capGeo.translate(0, RH, 0);
     const railGlow = glow(PALETTE.rail);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x555060, roughness: 0.5 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x5a4a70, roughness: 0.45, metalness: 0.5 });
 
     // Ring
     const ringGeo = new THREE.TorusGeometry(TUNING.ring.radius, 0.1, 8, 28);
@@ -166,10 +209,10 @@ export class PickupField {
     const ringInner = new THREE.MeshBasicMaterial({ color: lime, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false });
     const discGeo = new THREE.CircleGeometry(TUNING.ring.radius - 0.05, 24);
 
-    this.solid = { ramp: [rampBody, rampGlow], rail: [railGlow, postMat, postMat], ring: [ringGlow, ringInner] };
+    this.solid = { ramp: [rampBody, rampGlow], rail: [railGlow, postMat, railGlow, railGlow], ring: [ringGlow, ringInner] };
     this.ghost = {
       ramp: [ghostOf(lime), ghostOf(lime)],
-      rail: [ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail)],
+      rail: [ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail)],
       ring: [ghostOf(lime), ghostOf(lime)],
     };
 
@@ -182,15 +225,23 @@ export class PickupField {
     };
     this.pools = {
       ramp: new Pool(() => group([new THREE.Mesh(wedge, rampBody), new THREE.Mesh(rampEdges, rampGlow)]), 3),
-      rail: new Pool(() => group([new THREE.Mesh(railGeo, railGlow), new THREE.Mesh(postGeo, postMat), new THREE.Mesh(postGeo, postMat)]), 3),
+      rail: new Pool(() => {
+        const posts = new THREE.InstancedMesh(postGeo, postMat, MAX_POSTS);
+        posts.frustumCulled = false;
+        return group([new THREE.Mesh(railGeo, railGlow), posts, new THREE.Mesh(capGeo, railGlow), new THREE.Mesh(capGeo, railGlow)]);
+      }, 3),
       ring: new Pool(() => group([new THREE.Mesh(ringGeo, ringGlow), new THREE.Mesh(discGeo, ringInner)]), 6),
     };
   }
 
-  spawn(type: PickupType, lane: number, dim: DimTag, length: number, z: number, high: boolean, active: Dim): void {
+  spawn(type: PickupType, lane: number, dim: DimTag, length: number, z: number, high: boolean, active: Dim, onRail = false, spacing = 1): void {
     const k: Pickup = this.free[type].pop() ?? {
-      type, lane: 0, dim: 'both', z: 0, length: 0, high: false, used: false, riding: false, mesh: this.pools[type].acquire(),
+      type, lane: 0, dim: 'both', z: 0, length: 0, high: false, used: false, riding: false, onRail: false, spacing: 1, lastPost: -1,
+      mesh: this.pools[type].acquire(),
     };
+    k.onRail = onRail;
+    k.spacing = Math.max(length / (MAX_POSTS - 1), spacing);
+    k.lastPost = -1;
     k.lane = lane;
     k.dim = dim;
     k.z = z;
@@ -202,12 +253,20 @@ export class PickupField {
     m.scale.set(1, 1, 1);
     m.position.set(LANES[lane], 0, z);
     if (type === 'rail') {
-      const [rail, p1, p2] = m.children;
+      const [rail, postsObj, c1, c2] = m.children;
       rail.scale.z = length;
-      p1.position.z = length / 2 - 0.3;
-      p2.position.z = -length / 2 + 0.3;
+      c1.position.z = length / 2;
+      c2.position.z = -length / 2;
+      // Pfosten ab der Vorderkante im Abstand eines halben Beats
+      const posts = postsObj as THREE.InstancedMesh;
+      let n = 0;
+      for (let zz = length / 2; zz >= -length / 2 - 1e-6 && n < MAX_POSTS; zz -= k.spacing) {
+        posts.setMatrixAt(n++, this.tmpMat.makeTranslation(0, 0, zz));
+      }
+      posts.count = n;
+      posts.instanceMatrix.needsUpdate = true;
     } else if (type === 'ring') {
-      m.position.y = high ? TUNING.ring.height + 2.2 : TUNING.ring.height;
+      m.position.y = ringY(k);
     }
     this.applyDim(k, active);
     this.active.push(k);

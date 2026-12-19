@@ -14,6 +14,9 @@ export class Hud {
   private readonly boostEl: HTMLDivElement;
   private readonly boostFill: HTMLDivElement;
   private readonly boostEdge: HTMLDivElement;
+  private readonly gainEl: HTMLDivElement;
+  private gainSum = 0;
+  private gainAt = 0;
   private last = { score: -1, dist: -1, bar: -1, combo: -1, cue: -1, glitch: -1, boost: -1, bstate: '' };
 
   constructor(parent: HTMLElement) {
@@ -26,6 +29,7 @@ export class Hud {
         <div class="collapse-bar"><div class="collapse-fill"></div></div>
         <div class="hud-score">0</div>
         <div class="hud-dist">0 m</div>
+        <div class="hud-gain"></div>
       </div>
       <div class="hud-combo"></div>
       <div class="hud-boost"><div class="boost-hint">WISCH RUNTER ↓</div><div class="boost-bar"><div class="boost-fill"></div></div><div class="boost-label">BOOST</div></div>`;
@@ -36,6 +40,7 @@ export class Hud {
     this.boostEl = this.el.querySelector('.hud-boost')!;
     this.boostFill = this.el.querySelector('.boost-fill')!;
     this.boostEdge = div('boost-edge');
+    this.gainEl = this.el.querySelector('.hud-gain')!;
     this.hintEl = div('tap-hint-run');
     this.hintEl.textContent = 'TIPPEN!';
     this.popupEl = div('popup');
@@ -76,6 +81,22 @@ export class Hud {
       this.glitchEl.style.height = `${8 + g * 34}vh`;
       this.glitchEl.style.opacity = `${0.35 + g * 0.65}`;
     }
+  }
+
+  /** Punkte-Gewinn leuchtet kurz unter dem Score auf (statt Text-Einblendung). Kurz hintereinander wird summiert. */
+  gain(points: number): void {
+    if (points <= 0) return;
+    const now = performance.now();
+    this.gainSum = now - this.gainAt < 700 ? this.gainSum + points : points;
+    this.gainAt = now;
+    const g = this.gainEl;
+    g.textContent = `+${Math.round(this.gainSum).toLocaleString('de-DE')}`;
+    g.classList.remove('on');
+    void g.offsetWidth;
+    g.classList.add('on');
+    this.scoreEl.classList.remove('bump');
+    void this.scoreEl.offsetWidth;
+    this.scoreEl.classList.add('bump');
   }
 
   /** Boost-Leiste unten: voll = pulsiert, aktiv = läuft leer, Bildrand glüht Lime. */

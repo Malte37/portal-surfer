@@ -183,3 +183,8 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `skipTutorial=1` | Tutorial überspringen |
 | `dim=B` | Start in Dimension B |
 | `boost=1` | Boost-Leiste startet voll |
+| `round=N` | Einstieg zwei Takte vor Runde N+1 (inkl. Portal-Übergang, Song-Teil, Tonart) |
+
+## Run-Ablauf (`src/world/RunPlan.ts`)
+
+Eine Runde = 9 Chunks (8 + Portal-Chunk `any_portal`). Spawner (Schwierigkeit), Spiel (Tempo, Himmelsfarbe) und Musik (`arrangementAt` in `src/audio/levels.ts`: Song-Teil, Tonart, Stufe, Riser, Becken, Pause) rechnen alle aus derselben Einteilung: 2 Takte Vorlauf, dann 4 Takte pro Chunk. Schwierigkeitstabelle pro Runde in `TUNING.spawner.rounds`.

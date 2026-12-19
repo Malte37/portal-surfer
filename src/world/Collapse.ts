@@ -29,6 +29,10 @@ export class Collapse {
     if (!this.swallowed) this.value = Math.min(C.max, this.value + C.perfectGain);
   }
 
+  portal(): void {
+    if (!this.swallowed) this.value = Math.min(C.max, this.value + TUNING.run.portalCollapseGain);
+  }
+
   boost(): void {
     if (!this.swallowed) this.value = Math.min(C.max, this.value + TUNING.boost.collapseGain);
   }

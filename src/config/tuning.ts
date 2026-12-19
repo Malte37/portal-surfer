@@ -35,8 +35,10 @@ export const TUNING = {
   },
   grind: {
     speedBonus: 0.05,
-    railHeight: 0.32, // m – Board gleitet auf der Rail
+    railHeight: 1.1, // m – hohe Rail: nur durch Aufspringen erreichbar
     stylePerSec: 50,
+    growth: 0.5, // Punkte pro Sekunde wachsen mit der Grind-Dauer
+    boostPerSec: 0.05,
   },
   ring: {
     height: 1.1, // m Ringmitte (Boden-Ring), hoher Ring +2,2 m
@@ -90,12 +92,14 @@ export const TUNING = {
     spawnDistance: 130, // m vor dem Spieler (max.)
     maxLookaheadBeats: 16,
     firstChunkBeat: 8, // 2 Takte Anlauf vor dem ersten Chunk
-    /** Schwierigkeitsbereich je Chunk-Nummer in der Welt: [ab Chunk, min, max]. */
-    curve: [
-      [0, 1, 1],
-      [1, 1, 2],
-      [3, 2, 3],
-      [6, 3, 4],
+    /**
+     * Schwierigkeit [min, max] je Platz in der Runde (8 Abschnitte, dann Portal).
+     * Platz 0 Einstieg · 1–3 Aufbau · 4–7 Höhepunkt. Letzte Zeile gilt für alle weiteren Runden.
+     */
+    rounds: [
+      [[1, 1], [1, 2], [1, 2], [2, 2], [2, 3], [2, 3], [3, 4], [3, 4]],
+      [[2, 2], [2, 3], [2, 3], [3, 3], [3, 4], [3, 4], [4, 4], [4, 5]],
+      [[2, 3], [3, 3], [3, 4], [3, 4], [4, 4], [4, 5], [4, 5], [4, 5]],
     ] as const,
     moverSlideTime: 0.25, // s
   },
@@ -148,7 +152,10 @@ export const TUNING = {
   },
   run: {
     worldDuration: 60, // s
-    chunksPerWorld: 9,
+    chunksPerWorld: 9, // 8 Abschnitte + Portal-Atempause = eine Runde
+    speedPerRound: 3.5, // m/s Basistempo mehr pro Runde
+    hueShift: 0.06, // Himmelsfarbe dreht sich pro Runde etwas weiter
+    portalCollapseGain: 10,
   },
   chunk: {
     beats: 16,

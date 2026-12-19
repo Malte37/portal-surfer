@@ -39,8 +39,9 @@ Warum Spuren statt freiem Lenken: Auf dem Handy mit einem Daumen präziser, fair
 - **Sprung:** 0,7 s Luftzeit, 2,4 m hoch (knackig), mit Salto-Animation; überspringt niedrige Hindernisse und kurze Lücken (≤ 1 Beat). Landung mit Federn und Funken.
 - **Tricks:** jede Drehung in der Luft (Schraube = Wischen links/rechts, Kickflip = Wischen hoch) = +Style, +15 % Boost. Mehrere Tricks in einem Sprung: jeder weitere +50 % Style. Tricks müssen cool aussehen und an passenden Stellen kommen (Rampen/Kicker, lange Sprünge). Wer bei der Landung noch dreht, crasht nicht, verliert aber den Trick-Bonus („WACKLIG“).
 - **Rampen (Kicker):** Lime-farbener Keil in einer Spur. Wer drüberfährt, hebt automatisch zum großen Sprung ab (1,3 s, 4,6 m) – Zeit für Trick-Ketten, überfliegt lange Lücken und sogar Wände.
-- **Grinden:** auf Rails: +Style pro Sekunde, Funken, Tempo +5 %.
-- **Near Miss:** kurz vorher (≤ 0,45 s) aus der Spur einer Wand ausgewichen und knapp daneben vorbei = +10 % Boost („KNAPP!“).
+- **Grinden:** Rails sind **hoch** (1,1 m) und führen oft über Lücken und Hindernisse – ein Fluchtweg. Aufspringen: Sprung und von oben auf der Rail landen (vom Boden aus fährt man darunter durch). Board steht quer (Boardslide), Funken, Klacken an jedem Pfosten im Achteltakt, Tempo +5 %. Punkte wachsen mit der Dauer, füllen Boost. Wischen links/rechts springt seitlich ab.
+- **Near Miss:** kurz vorher (≤ 0,45 s) aus der Spur einer Wand ausgewichen und knapp daneben vorbei = +10 % Boost.
+- **Einblendungen nur für Wichtiges:** Runde, Boost, Perfect ab Kombo ×4, neuer Rekord. Alles andere (Tricks, Grind, Near Miss, Ringe) zeigt nur eine kleine „+Punkte“-Zahl unter dem Score.
 - **Boost:** Leiste füllt sich durch Perfect Shifts (+20 %), Tricks (+15 %), Near Misses (+10 %). Ringe +10 %. Voll → Wischen runter (am Boden): 3 s, Tempo ×1,35, Hindernisse werden durchbrochen, über Lücken schwebt man, Kollaps-Abstand +15. Die Musik „droppt“ während des Boosts.
 - **Speed-Gefühl:** Sichtfeld 62° → 78° mit Tempo, leichtes Kamerazittern ab 35 m/s, Speedlines am Rand, Düsenton steigt mit Tempo.
 
@@ -98,7 +99,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 ## 7. Run-Ablauf
 
 1. **Start:** Kürbis-Nacht, langsames Tempo, ein ruhiger Einstiegs-Chunk.
-2. **Pro Welt** ~60 s (ca. 9 Chunks). Schwierigkeit steigt innerhalb der Welt.
+2. **Runden:** Eine Runde = 8 Abschnitte + Portal-Atempause (~60 s). Ablauf: Einstieg (leicht) → Aufbau (Riser) → Höhepunkt (schwer, volle Musik) → Portal (Musik-Pause, Ringe, Durchfahrt). Nach jedem Portal: schneller (+3,5 m/s), schwerere Abschnitte (ab Runde 2 auch Stufe 5), andere Himmelsfarbe, neue Song-Variation (Runde 1 Strophe, Runde 2 gebrochener Beat mit anderen Akkorden, Runde 3 Finale; danach abwechselnd, ab Runde 4 in höherer Tonart). Die Strecke wird jedes Mal neu gemischt.
 3. **Weltwechsel:** Ein riesiges Portal (z. B. als Monsterschlund) taucht auf; Durchfahrt = 1,5 s Tunnel-Sequenz, Musikwechsel, dann ein leichter „Atempause“-Chunk in der neuen Welt.
 4. **Reihenfolge** im ersten Durchgang fest: Kürbis-Nacht → Pixel-Reich → Kipp-Wüste. Danach **Nexus**: jede weitere Welt zufällig, Tempo und Schwierigkeit weiter steigend.
 5. **Boss-Jagd** (ab Meilenstein 6): einmal pro Welt verfolgt dich zusätzlich die Kreatur der Welt für 1 Chunk.
@@ -107,7 +108,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 
 - Die Strecke besteht aus handgebauten **Chunks** à 16 Beats (bei 150 BPM = 6,4 s).
 - Hindernisse werden in **Beats** platziert, nicht in Metern → Erzwingungen und Perfect Shifts landen automatisch im Takt.
-- Schwierigkeit 1–5. Auswahl folgt einer Kurve: Weltanfang 1–2, Weltende 3–4, Nexus 3–5. Nie zwei Chunks der Stufe ≥ 4 nacheinander.
+- Schwierigkeit 1–5. Auswahl folgt einer Kurve pro Runde: Runde 1 von 1 bis 4, Runde 2 von 2 bis 5, ab Runde 3 von 2–3 bis 5. Nie zwei sehr schwere Chunks nacheinander (Runde 1: Stufe ≥ 4, danach Stufe 5).
 - Jeder Chunk muss den automatischen **Fairness-Test** bestehen (siehe TECH.md).
 - Zielmenge Version 1: 12 Chunks pro Welt + 10 weltneutrale.
 
@@ -120,7 +121,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 | `riftwall` | Riss-Wand über alle 3 Spuren | **nur** Dimension wechseln |
 | `gap` | Loch in der Fahrbahn, 1–3 Spuren, 1–3 Beats lang | springen (≤ 1 Beat), Spur oder Dimension |
 | `mover` | Hindernis, das die Spur wechselt (angekündigt) | Timing |
-| `rail` | Grind-Rail (kein Hindernis) | Bonus |
+| `rail` | hohe Grind-Rail (kein Hindernis) | draufspringen – sicher über Lücken und niedrige Hindernisse |
 | `shard` | Splitter (Sammelobjekt) | einsammeln |
 | `boostring` | Boost-Ring | +10 % Boost |
 
@@ -155,6 +156,7 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 - Jede Welt hat einen Song in **zwei Versionen** (A/B): gleiche Akkorde und Rhythmus, andere Instrumente. Beispiel Kürbis-Nacht: A = verzerrte Orgel + harter Kick, B = Glockenspiel + Chiptune-Bass.
 - Beim Sprung blendet die Musik in 80 ms um, ohne aus dem Takt zu kommen.
 - Riser vor Riss-Wänden, Drop bei Chaos-Abschnitten.
+- Song folgt dem Run: pro Runde eigener Song-Teil (andere Akkorde, Melodie, Groove), in jeder Runde Einstieg → Aufbau mit Snare-Wirbel und Riser → Höhepunkt mit Melodie → Pause am Portal.
 - Soundeffekte (ebenfalls synthetisch): Düse (Tonhöhe = Tempo), Sprung, Dimensionssprung-Whoosh, Perfect-„Ping“, Crash, Grind-Kratzen, Splitter, Portal, Kollaps-Grollen (lauter, je näher).
 
 ## 12. Punkte & Fortschritt

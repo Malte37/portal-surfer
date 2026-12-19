@@ -1,9 +1,9 @@
 // Chunk-Format, Prüfung des Formats und Fairness-Simulation (TECH.md → Fairness-Prüfung).
 import type { DimTag } from './Collision';
 
-export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'ramp' | 'rail' | 'ring';
+export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'ramp' | 'rail' | 'ring' | 'portal';
 /** Bonus-Elemente: keine Gefahr, zählen nicht als Hindernis-Ereignis. */
-export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring'];
+export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'portal'];
 
 export interface ChunkItem {
   beat: number;
@@ -15,6 +15,8 @@ export interface ChunkItem {
   length?: number;
   /** ring: hoch in der Luft (nur mit Sprung erreichbar). */
   high?: boolean;
+  /** ring: über einer Rail (Höhe der Rail kommt dazu). */
+  onRail?: boolean;
   /** mover: Zielspur(en). */
   to?: number[];
   /** mover: Beat, an dem er die Spur wechselt (vor `beat`). */
@@ -29,7 +31,7 @@ export interface ChunkDef {
   items: ChunkItem[];
 }
 
-const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'ramp', 'rail', 'ring'];
+const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'ramp', 'rail', 'ring', 'portal'];
 /** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
 export const MIN_GAP_BEATS: Record<number, number> = { 1: 4, 2: 3, 3: 2, 4: 1.5, 5: 1 };
 /** Mover muss so viele Beats vor dem Aufprall die Spur wechseln. */
@@ -54,7 +56,9 @@ export function validateChunk(c: ChunkDef): string[] {
     if (!isHalf(it.beat) || it.beat < 0 || it.beat >= c.beats) e.push(`${p}: beat ungültig`);
     if (it.beat < 2) e.push(`${p}: Beat 0–1 muss frei sein`);
     if (it.dim !== 'A' && it.dim !== 'B' && it.dim !== 'both') e.push(`${p}: dim ungültig`);
-    if (it.type === 'riftwall') {
+    if (it.type === 'portal') {
+      if (!c.id.endsWith('_portal')) e.push(`${p}: Portal nur im Portal-Chunk`);
+    } else if (it.type === 'riftwall') {
       if (it.lanes) e.push(`${p}: riftwall hat keine lanes`);
       if (it.dim === 'both') e.push(`${p}: riftwall braucht A oder B`);
     } else if (!validLanes(it.lanes)) e.push(`${p}: lanes ungültig`);
@@ -92,16 +96,18 @@ interface SimState {
   dim: 0 | 1; // 0 = A, 1 = B
   air: number; // verbleibende Luft-Schritte
   big: 0 | 1; // Rampensprung: überfliegt auch lange Lücken
+  rail: 0 | 1; // grindet auf einer (hohen) Rail – sicher über Lücken und niedrigen Hindernissen
   sinceShift: number;
 }
 
 const inDimTag = (tag: DimTag, d: 0 | 1): boolean => tag === 'both' || (tag === 'A' ? d === 0 : d === 1);
 
 /** Ist (Spur, Dimension, Luft) am Zeitpunkt `beat` blockiert? */
-export function blockedAt(c: ChunkDef, lane: number, d: 0 | 1, airborne: boolean, beat: number, bigAir = false): boolean {
+export function blockedAt(c: ChunkDef, lane: number, d: 0 | 1, airborne: boolean, beat: number, bigAir = false, onRail = false): boolean {
   for (const it of c.items) {
     if (!inDimTag(it.dim, d)) continue;
     if (BONUS_TYPES.includes(it.type)) continue;
+    if (onRail && (it.type === 'gap' || it.type === 'low')) continue;
     if (it.type === 'gap') {
       const L = it.length ?? 0;
       if (beat < it.beat - 1e-9 || beat >= it.beat + L - 1e-9) continue;
@@ -126,11 +132,20 @@ function rampAt(c: ChunkDef, lane: number, d: 0 | 1, beat: number): boolean {
   return false;
 }
 
+/** Liegt in (Spur, Dimension) zum Zeitpunkt beat eine Rail? */
+function railAt(c: ChunkDef, lane: number, d: 0 | 1, beat: number): boolean {
+  for (const it of c.items) {
+    if (it.type !== 'rail' || !inDimTag(it.dim, d) || !it.lanes!.includes(lane)) continue;
+    if (beat >= it.beat - 1e-9 && beat < it.beat + (it.length ?? 0) - 1e-9) return true;
+  }
+  return false;
+}
+
 /** Gibt es von diesem Startzustand einen kollisionsfreien Weg durch den Chunk? */
 function solvableFrom(c: ChunkDef, lane: number, dim: 0 | 1): boolean {
   const total = c.beats * STEPS_PER_BEAT;
-  const key = (s: SimState): number => (((s.lane * 2 + s.dim) * 8 + s.air) * 2 + s.big) * 3 + Math.min(s.sinceShift, 2);
-  let cur = new Map<number, SimState>([[0, { lane, dim, air: 0, big: 0, sinceShift: 2 }]]);
+  const key = (s: SimState): number => ((((s.lane * 2 + s.dim) * 8 + s.air) * 2 + s.big) * 2 + s.rail) * 3 + Math.min(s.sinceShift, 2);
+  let cur = new Map<number, SimState>([[0, { lane, dim, air: 0, big: 0, rail: 0, sinceShift: 2 }]]);
   for (let k = 0; k < total; k++) {
     const next = new Map<number, SimState>();
     const beat = (k + 1) / STEPS_PER_BEAT;
@@ -140,16 +155,22 @@ function solvableFrom(c: ChunkDef, lane: number, dim: 0 | 1): boolean {
       if (s.lane > 0) options.push({ ...s, lane: s.lane - 1 });
       if (s.lane < 2) options.push({ ...s, lane: s.lane + 1 });
       if (s.sinceShift >= SHIFT_GAP_STEPS) options.push({ ...s, dim: s.dim === 0 ? 1 : 0, sinceShift: 0 });
-      if (s.air === 0) options.push({ ...s, air: JUMP_STEPS + 1, big: 0 });
+      if (s.air === 0) options.push({ ...s, air: JUMP_STEPS + 1, big: 0, rail: 0 });
       for (const o of options) {
         const air = Math.max(0, o.air - 1);
-        const n: SimState = { lane: o.lane, dim: o.dim, air, big: air > 0 ? o.big : 0, sinceShift: Math.min(o.sinceShift + 1, 2) };
+        const n: SimState = { lane: o.lane, dim: o.dim, air, big: air > 0 ? o.big : 0, rail: 0, sinceShift: Math.min(o.sinceShift + 1, 2) };
+        // Rail: nur durch Landung draufkommen (oder drauf bleiben: gleiche Spur, gleiche Dimension)
+        if (n.air === 0 && railAt(c, n.lane, n.dim, beat)) {
+          const landed = o.air > 0;
+          const stayed = s.rail === 1 && o.lane === s.lane && o.air === 0;
+          if (landed || stayed) n.rail = 1;
+        }
         // Rampe am Boden: automatisch großer Sprung
         if (n.air === 0 && rampAt(c, n.lane, n.dim, beat)) {
           n.air = RAMP_STEPS;
           n.big = 1;
         }
-        if (blockedAt(c, n.lane, n.dim, n.air > 0, beat, n.big === 1)) continue;
+        if (blockedAt(c, n.lane, n.dim, n.air > 0, beat, n.big === 1, n.rail === 1)) continue;
         next.set(key(n), n);
       }
     }

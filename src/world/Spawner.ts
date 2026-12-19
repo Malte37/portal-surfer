@@ -2,6 +2,7 @@
 import { TUNING } from '../config/tuning';
 import type { ChunkDef, ChunkItem } from './Chunk';
 import type { ChunkLibrary } from './ChunkLibrary';
+import { difficultyRange, roleOf, PORTAL_SLOT } from './RunPlan';
 
 export interface ScheduledChunk {
   def: ChunkDef;
@@ -13,12 +14,7 @@ export interface ScheduledChunk {
 /** beatsAhead: wie viele Beats bis zum Aufprall; speed: Tempo des Chunks. */
 export type SpawnItemFn = (item: ChunkItem, beatsAhead: number, speed: number) => void;
 
-/** Erlaubter Schwierigkeitsbereich für Chunk Nummer `index` in der Welt. */
-export function difficultyRange(index: number): [number, number] {
-  let r: [number, number] = [1, 1];
-  for (const [from, min, max] of TUNING.spawner.curve) if (index >= from) r = [min, max];
-  return r;
-}
+export { difficultyRange } from './RunPlan';
 
 export class Spawner {
   readonly scheduled: ScheduledChunk[] = [];
@@ -36,11 +32,12 @@ export class Spawner {
     private readonly fixedId: string | null = null,
   ) {}
 
-  reset(): void {
+  /** startIndex/startBeat: Debug-Einstieg mitten im Run. */
+  reset(startIndex = 0, startBeat: number = TUNING.spawner.firstChunkBeat): void {
     this.scheduled.length = 0;
     this.pending.length = 0;
-    this.nextIndex = 0;
-    this.nextStart = TUNING.spawner.firstChunkBeat;
+    this.nextIndex = startIndex;
+    this.nextStart = startBeat;
     this.recent.length = 0;
   }
 
@@ -50,15 +47,25 @@ export class Spawner {
       const c = this.lib.byId(this.fixedId);
       if (c) return c;
     }
+    const { round, slot } = roleOf(index);
+    if (slot === PORTAL_SLOT) {
+      const portal = this.lib.portal;
+      if (portal) return portal;
+    }
     if (index === 0) {
       const intro = this.lib.chunks.find((c) => c.id.endsWith('_intro'));
       if (intro) return intro;
     }
     const [min, max] = difficultyRange(index);
     const prev = this.recent[this.recent.length - 1];
-    const prevHard = prev !== undefined && (this.lib.byId(prev)?.difficulty ?? 0) >= 4;
+    // Nie zwei sehr schwere direkt hintereinander (Runde 1: ab Stufe 4, später ab Stufe 5)
+    const hard = round === 0 ? 4 : 5;
+    const prevHard = prev !== undefined && (this.lib.byId(prev)?.difficulty ?? 0) >= hard;
     let pool = this.lib.withDifficulty(min, max).filter((c) => !c.id.endsWith('_intro'));
-    if (prevHard) pool = pool.filter((c) => c.difficulty < 4);
+    if (prevHard) {
+      const easier = pool.filter((c) => c.difficulty < hard);
+      if (easier.length) pool = easier;
+    }
     const fresh = pool.filter((c) => !this.recent.includes(c.id));
     if (fresh.length) pool = fresh;
     if (!pool.length) pool = this.lib.chunks;

@@ -15,6 +15,7 @@ import { PickupField, interact, type PickupProbe } from '../world/PickupField';
 import { Boost } from '../player/Boost';
 import { Spawner } from '../world/Spawner';
 import { ChunkLibrary } from '../world/ChunkLibrary';
+import { roleOf, roundAtBeat, roundStartBeat, CHUNKS_PER_ROUND } from '../world/RunPlan';
 import type { ChunkItem } from '../world/Chunk';
 import { BeatClock } from '../audio/BeatClock';
 import { AudioEngine } from '../audio/AudioEngine';
@@ -53,7 +54,14 @@ export class Game {
   private readonly obstacles: ObstacleField;
   private readonly pickups = new PickupField();
   private readonly boost = new Boost();
-  private readonly pickProbe: PickupProbe = { lane: 1, y: 0, airborne: false };
+  private readonly pickProbe: PickupProbe = { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 };
+  private readonly sparks = new JetParticles();
+  private prevY = 0;
+  private grindTime = 0;
+  /** Boardslide-Drehung 0..1 (Brett quer auf der Rail). */
+  private slide = 0;
+  /** „Neuer Rekord“ in diesem Run schon gezeigt. */
+  private recordShown = false;
   /** Trick-Namen im aktuellen Sprung (für das Popup). */
   private readonly tricks: string[] = [];
   private lastLaneFrom = -1;
@@ -61,6 +69,12 @@ export class Game {
   private grinding = false;
   private grindSpark = 0;
   private boostHints = 0;
+  /** Aktuelle Runde (0 = erste). */
+  private round = 0;
+  /** Farbdrehung des Himmels pro Runde. */
+  private hue = 0;
+  private readonly gate: THREE.Group;
+  private gateZ = 999;
   private readonly spawner: Spawner;
   private readonly clock = new BeatClock();
   private readonly audio = new AudioEngine();
@@ -130,6 +144,19 @@ export class Game {
     this.portal.position.set(0, 18, -TUNING.world.viewDistance - 10);
     scene.add(this.portal);
 
+    // Portal-Tor am Rundenende: Ring über der Fahrbahn mit leuchtender Fläche
+    this.gate = new THREE.Group();
+    const gateRing = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.32, 10, 48), new THREE.MeshBasicMaterial({ color: PALETTE.jetA, fog: false }));
+    const gateRing2 = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.12, 8, 48), new THREE.MeshBasicMaterial({ color: PALETTE.jetB, fog: false }));
+    const gateFill = new THREE.Mesh(
+      new THREE.CircleGeometry(5.1, 48),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+    );
+    this.gate.add(gateRing, gateRing2, gateFill);
+    this.gate.position.set(0, 1.4, 0);
+    this.gate.visible = false;
+    scene.add(this.gate);
+
     // Blob-Schatten statt Echtzeitschatten
     this.shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.6, 20),
@@ -138,6 +165,8 @@ export class Game {
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.scale.set(0.8, 1.6, 1);
 
+    this.sparks.setColor(0xffc23a);
+    scene.add(this.sparks.mesh);
     scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh);
     this.applyDimInstant('A');
 
@@ -213,7 +242,7 @@ export class Game {
       const prevBest = this.save.data.bestScore;
       const record = this.save.submitRun(score, this.distance, 0);
       this.screens.showGameOver(
-        { score, distance: this.distance, world: this.world.name, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo },
+        { score, distance: this.distance, world: `${this.world.name} · Runde ${this.round + 1}`, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo },
         () => {
           this.audio.sfx?.uiClick();
           this.setState('run');
@@ -233,12 +262,24 @@ export class Game {
     this.obstacles.clear();
     this.pickups.clear();
     this.boost.reset(DEBUG.boost);
+    this.round = 0;
+    this.hue = 0;
+    this.gateZ = 999;
+    this.gate.visible = false;
     this.tricks.length = 0;
     this.lastLaneFrom = -1;
     this.lastLaneChange = -99;
     this.grinding = false;
-    this.spawner.reset();
+    this.grindTime = 0;
+    this.slide = 0;
+    this.recordShown = false;
     this.clock.reset();
+    if (DEBUG.round > 0) {
+      // Debug: zwei Takte vor Runde N einsteigen (Portal-Übergang inklusive)
+      const start = roundStartBeat(DEBUG.round);
+      this.spawner.reset(DEBUG.round * CHUNKS_PER_ROUND, start);
+      this.clock.time = (start - TUNING.spawner.firstChunkBeat) * SECONDS_PER_BEAT;
+    } else this.spawner.reset();
     this.runTime = this.distance = this.crashes = this.perfects = this.style = 0;
     this.combo = this.maxCombo = 1;
     this.collapse.reset();
@@ -249,7 +290,7 @@ export class Game {
     this.model.body.rotation.set(0, 0, 0);
     this.flip = 0;
     this.hud.show(true);
-    this.audio.music?.start(this.dim.active, 0);
+    this.audio.music?.start(this.dim.active, this.clock.time);
   }
 
   // ---------- Eingabe ----------
@@ -262,10 +303,12 @@ export class Game {
       const air = p.airborne;
       const dir = g === 'swipeL' ? -1 : 1;
       const from = p.lane;
+      // Auf der Rail: Wischen = Absprung mit Drehung zur Nachbarspur (Rail-Hüpfer)
+      if (this.grinding && !air && p.canAct) p.jump();
       if (p.move(dir)) {
         this.lastLaneFrom = from;
         this.lastLaneChange = this.runTime;
-        if (air) {
+        if (air || p.airborne) {
           sfx?.trick(dir);
           this.tricks.push('SCHRAUBE');
         } else sfx?.lane(dir);
@@ -317,7 +360,9 @@ export class Game {
       this.audio.sfx?.perfect(this.combo);
       this.perfectSlowmo = DT.perfectSlowmo;
       this.rig.kick();
-      this.hud.popup('PERFECT!', 'perfect');
+      // Text nur bei hoher Kombo – sonst reichen Ruck, Ping und Farbsaum
+      if (this.combo >= 4) this.hud.popup(`PERFECT ×${this.combo}`, 'perfect');
+      this.hud.gain(TUNING.score.perfect * this.combo);
       this.events.emit('perfect', undefined);
     }
   }
@@ -342,9 +387,10 @@ export class Game {
 
   private setCols(target: typeof this.colTo, d: 'A' | 'B'): void {
     const c = this.world[d];
-    target.sky.setHex(c.sky);
-    target.fog.setHex(c.fog);
-    target.hs.setHex(c.hemiSky);
+    // Jede Runde dreht sich die Himmelsfarbe ein Stück weiter – frischer Look
+    target.sky.setHex(c.sky).offsetHSL(this.hue, 0, 0);
+    target.fog.setHex(c.fog).offsetHSL(this.hue, 0, 0);
+    target.hs.setHex(c.hemiSky).offsetHSL(this.hue, 0, 0);
     target.hg.setHex(c.hemiGround);
   }
 
@@ -381,7 +427,9 @@ export class Game {
     if (DEBUG.speed !== null) return DEBUG.speed;
     const s = TUNING.speed;
     const comboBonus = 1 + ((this.combo - 1) / (TUNING.combo.max - 1)) * TUNING.combo.maxSpeedBonus;
-    return Math.min(s.max, s.start + index * s.perChunk) * comboBonus;
+    // Jede Runde schneller, innerhalb der Runde steigt es pro Abschnitt
+    const { round, slot } = roleOf(index);
+    return Math.min(s.max, s.start + round * TUNING.run.speedPerRound + slot * s.perChunk) * comboBonus;
   }
 
   /** Grundtempo = Tempo des Chunks unter dem Spieler. */
@@ -393,6 +441,12 @@ export class Game {
   /** Chunk-Item in die Welt setzen: Vorderkante erreicht das Board genau auf dem Beat. */
   private spawnItem(item: ChunkItem, beatsAhead: number, speed: number): void {
     const m = SECONDS_PER_BEAT * speed;
+    if (item.type === 'portal') {
+      // Tor erreicht das Board genau am Rundenwechsel (Beat 16 des Portal-Abschnitts)
+      this.gateZ = -(beatsAhead + 16 - item.beat) * m;
+      this.gate.visible = true;
+      return;
+    }
     if (item.type === 'ramp' || item.type === 'rail' || item.type === 'ring') {
       const lane = item.lanes![0];
       const lanes = item.type === 'ramp' ? item.lanes! : [lane];
@@ -403,9 +457,10 @@ export class Game {
           this.pickups.spawn('ramp', l, item.dim, len, -beatsAhead * m + len / 2, false, this.dim.active);
         } else if (item.type === 'rail') {
           const len = (item.length ?? 1) * m;
-          this.pickups.spawn('rail', l, item.dim, len, -beatsAhead * m - len / 2, false, this.dim.active);
+          // Pfosten im Abstand eines halben Beats → Klacken im Achteltakt der Musik
+          this.pickups.spawn('rail', l, item.dim, len, -beatsAhead * m - len / 2, false, this.dim.active, false, m / 2);
         } else {
-          this.pickups.spawn('ring', l, item.dim, 0.3, -beatsAhead * m, item.high === true, this.dim.active);
+          this.pickups.spawn('ring', l, item.dim, 0.3, -beatsAhead * m, item.high === true, this.dim.active, item.onRail === true);
         }
       }
       return;
@@ -512,6 +567,7 @@ export class Game {
     this.loop.timeScale = this.dim.rescuing ? DT.rescueTimeScale : this.perfectSlowmo > 0 ? DT.perfectTimeScale : 1;
 
     this.runTime += dt;
+    this.prevY = p.y;
     p.update(dt);
     // Beat-Uhr läuft in Echtzeit (wie die Musik), nur Debug-Zeitlupe bremst sie
     this.clock.update(realDt * this.loop.baseScale);
@@ -527,6 +583,9 @@ export class Game {
     this.pickups.advance(dz);
     this.pickups.update(dt, this.clock.beat % 1);
     this.updatePickups(dt);
+    this.updateGate(dz);
+    const r = roundAtBeat(this.clock.beat);
+    if (r > this.round) this.startRound(r);
     const base = this.baseSpeed();
     const lookahead = Math.min(TUNING.spawner.maxLookaheadBeats, TUNING.spawner.spawnDistance / (SECONDS_PER_BEAT * base));
     this.spawner.update(this.clock.beat, lookahead);
@@ -561,6 +620,10 @@ export class Game {
     this.speedLines.update(dt, this.speed);
     this.rig.update(dt, p.x, p.y, this.speed);
     this.hud.setStats(this.score, this.distance, this.collapse.value);
+    if (!this.recordShown && this.save.data.bestScore > 0 && this.score > this.save.data.bestScore) {
+      this.recordShown = true;
+      this.hud.popup('NEUER REKORD!', 'record');
+    }
     this.hud.setBoost(this.boost.value, this.boost.active, this.boost.full && this.boostHints < TUNING.boost.hintRuns);
     // Audio-Parameter ~10× pro Sekunde
     this.audioTick -= realDt;
@@ -572,6 +635,29 @@ export class Game {
       this.audio.music?.setDanger(Math.max(0, (35 - this.collapse.value) / 35));
     }
     if (this.collapse.swallowed) this.setState('dying');
+  }
+
+  // ---------- Runden ----------
+
+  private updateGate(dz: number): void {
+    if (!this.gate.visible) return;
+    this.gateZ += dz;
+    this.gate.position.z = this.gateZ;
+    this.gate.rotation.z += dz * 0.02;
+    if (this.gateZ > 12) this.gate.visible = false;
+  }
+
+  /** Durchs Portal: neue Runde – schneller, andere Song-Variation, neue Himmelsfarbe. */
+  private startRound(r: number): void {
+    this.round = r;
+    this.hue = r * TUNING.run.hueShift;
+    this.startColorBlend(this.dim.active, this.dim.active);
+    this.blendColors(1);
+    this.collapse.portal();
+    this.rig.kick();
+    this.hud.flashShift('#ffffff', true);
+    this.hud.popup(`RUNDE ${r + 1}`, 'round');
+    this.audio.sfx?.portal();
   }
 
   // ---------- Boost, Tricks, Bonus ----------
@@ -612,7 +698,7 @@ export class Game {
     this.lastLaneFrom = -1; // pro Ausweichen nur einmal
     this.boost.add(TUNING.nearMiss.boostGain);
     this.style += TUNING.nearMiss.style * this.combo;
-    this.hud.popup('KNAPP!', 'near');
+    this.hud.gain(TUNING.nearMiss.style * this.combo);
     this.audio.sfx?.nearMiss(lane < from ? -1 : 1);
   }
 
@@ -623,6 +709,8 @@ export class Game {
     pr.lane = p.occupiedLane;
     pr.y = p.y;
     pr.airborne = p.airborne;
+    pr.prevY = this.prevY;
+    pr.vy = p.vy;
     const r = interact(this.pickups.active, pr, this.dim.active, this.pickups.result);
     p.groundY = r.groundY;
     if (r.launch && p.canAct) {
@@ -631,25 +719,43 @@ export class Game {
       this.rig.kick();
       this.audio.sfx?.ramp();
     }
-    // Grinden
+    // Grinden: hohe Rail, Board quer, Funken, Klacken an jedem Pfosten (im Achteltakt)
     const grind = r.grinding && p.canAct && !p.airborne;
     if (grind !== this.grinding) {
       this.grinding = grind;
+      if (grind) {
+        this.grindTime = 0;
+        this.audio.sfx?.grindStart();
+        this.sparks.burst(p.x, TUNING.grind.railHeight, 0.3, 16, this.speed);
+      } else {
+        // Rail-Ende: kleiner Hüpfer runter statt plumpem Fallen
+        if (!p.airborne && p.y > 0.3) p.pop();
+        const pts = Math.round(TUNING.grind.stylePerSec * this.grindTime * (1 + this.grindTime * TUNING.grind.growth) * this.combo);
+        if (pts > 0) this.hud.gain(pts);
+      }
       this.audio.sfx?.setGrind(grind);
-      if (grind) this.hud.popup('GRIND!', 'grind');
     }
     if (grind) {
-      this.style += TUNING.grind.stylePerSec * dt * this.combo;
+      this.grindTime += dt;
+      // Je länger der Grind, desto mehr Punkte pro Sekunde
+      this.style += TUNING.grind.stylePerSec * (1 + this.grindTime * TUNING.grind.growth * 2) * dt * this.combo;
+      this.boost.add(TUNING.grind.boostPerSec * dt);
+      this.audio.sfx?.setGrindSpeed(this.speed);
       this.grindSpark -= dt;
       if (this.grindSpark <= 0) {
-        this.grindSpark = 0.05;
-        this.jets.burst(p.x, TUNING.grind.railHeight, 0.6, 3, this.speed);
+        this.grindSpark = 0.025;
+        this.sparks.burst(p.x + (Math.random() - 0.5) * 0.3, TUNING.grind.railHeight + 0.05, 0.5, 3, this.speed);
+      }
+      if (r.clack) {
+        this.audio.sfx?.grindClack();
+        this.sparks.burst(p.x, TUNING.grind.railHeight, 0.4, 6, this.speed);
       }
     }
     // Ringe
     for (let i = 0; i < r.rings; i++) {
       this.boost.add(TUNING.boost.fromRing);
       this.style += TUNING.ring.style * this.combo;
+      this.hud.gain(TUNING.ring.style * this.combo);
       this.audio.sfx?.ring();
       this.jets.burst(r.ringX, r.ringY, 0, 14, this.speed);
     }
@@ -663,14 +769,13 @@ export class Game {
       if (p.landedClean) {
         let mult = 0;
         for (let i = 0; i < n; i++) mult += 1 + i * TUNING.trick.chainBonus;
-        this.style += TUNING.trick.style * mult * this.combo;
+        const pts = TUNING.trick.style * mult * this.combo;
+        this.style += pts;
         this.boost.add(TUNING.trick.boostGain * n);
-        const names = this.tricks;
-        const label = n === 1 ? names[0] ?? 'TRICK' : n === 2 ? `${names[0]} + ${names[1]}` : `${n}er TRICK-KETTE`;
-        this.hud.popup((p.bigAir && n >= 2 ? 'MEGA ' : '') + label + '!', 'trick');
+        // Kein Text pro Trick – Punkte leuchten am Score auf, Glocken-Motiv bestätigt
+        this.hud.gain(Math.round(pts));
         this.audio.sfx?.trickLanded(n);
       } else {
-        this.hud.popup('WACKLIG', 'sloppy');
         this.audio.sfx?.sloppy();
       }
     }
@@ -724,9 +829,9 @@ export class Game {
     const p = this.player;
     const hover = 0.35 + Math.sin(this.t * 6) * 0.03;
     // Auf der Rail gleitet das Board sichtbar höher, mit leichtem Wackeln
-    const lift = this.grinding ? TUNING.grind.railHeight - 0.2 : 0;
-    this.model.lift += (lift - this.model.lift) * Math.min(1, dt * 20);
-    this.model.root.position.set(p.x, p.y + hover + this.model.lift, 0);
+    // Auf der Rail sitzt das Brett direkt auf dem Rohr (weniger Schweben)
+    this.slide += ((this.grinding ? 1 : 0) - this.slide) * Math.min(1, dt * 18);
+    this.model.root.position.set(p.x, p.y + hover * (1 - this.slide * 0.75), 0);
     // Kickflip: nur das Brett dreht sich um die Längsachse
     const kf = p.flipT;
     this.model.deck.rotation.z = kf < 1 ? (kf * kf * (3 - 2 * kf)) * Math.PI * 2 : 0;
@@ -754,7 +859,11 @@ export class Game {
       const flipEase = f * f * (3 - 2 * f);
       const s = p.spinT;
       const spinEase = 1 - (1 - s) * (1 - s);
-      b.rotation.set(flipEase * Math.PI * 2, s < 1 ? -p.spinDir * spinEase * Math.PI * 2 : 0, -p.tilt * RAD);
+      // Boardslide: Brett quer, leicht wackelnd, Figur geht in die Hocke
+      const sl = this.slide;
+      const wobble = sl * Math.sin(this.t * 22) * 0.06;
+      b.rotation.set(flipEase * Math.PI * 2, (s < 1 ? -p.spinDir * spinEase * Math.PI * 2 : 0) + sl * Math.PI * 0.5, -p.tilt * RAD + wobble);
+      b.scale.set(1, 1 - sl * 0.12, 1);
     }
     this.model.root.visible = p.invulnerable <= 0 || p.tumble > 0 || Math.floor(this.t * 16) % 2 === 0;
     this.shadow.position.set(p.x, 0.02, 0.2);
@@ -776,5 +885,6 @@ export class Game {
     this.model.update(dt, 0.8 + (this.speed / TUNING.speed.max) * 0.8);
     this.model.updateNozzles();
     this.jets.update(dt, this.speed, this.model.nozzleWorld, true);
+    this.sparks.update(dt, this.speed, this.model.nozzleWorld, false);
   }
 }

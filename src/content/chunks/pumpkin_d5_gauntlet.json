@@ -1,0 +1,13 @@
+{ "id": "pumpkin_d5_gauntlet", "world": "pumpkin", "difficulty": 5, "beats": 16, "items": [
+  {"beat": 4, "type": "mover", "dim": "both", "lanes": [1], "to": [0], "moveBeat": 2},
+  {"beat": 4, "type": "wall", "dim": "both", "lanes": [2]},
+  {"beat": 5, "type": "riftwall", "dim": "B"},
+  {"beat": 6, "type": "gap", "dim": "A", "lanes": [0, 1, 2], "length": 1},
+  {"beat": 8, "type": "riftwall", "dim": "A"},
+  {"beat": 9, "type": "low", "dim": "B", "lanes": [0, 1, 2]},
+  {"beat": 10, "type": "wall", "dim": "B", "lanes": [0, 1]},
+  {"beat": 11, "type": "riftwall", "dim": "B"},
+  {"beat": 12, "type": "wall", "dim": "A", "lanes": [1, 2]},
+  {"beat": 13, "type": "low", "dim": "A", "lanes": [0]},
+  {"beat": 14.5, "type": "riftwall", "dim": "A"}
+] }

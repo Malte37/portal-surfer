@@ -56,6 +56,9 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [ ] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Kollaps, Grind, Boost, Ringe, Tricks ✓; Splitter folgt mit den Splittern)
 - [x] Kombo-System (vorgezogen in M3), Boost-Leiste, Boost zünden (Wischen runter), Musik-Drop beim Boost
 - [x] Tricks in der Luft, Grind auf Rails, Near Miss – Trick-Varianten Schraube + Kickflip, Ketten, Rampen-Sprünge (Grab folgt mit der richtigen Figur in M5)
+- [x] Runden mit Portal: Schwierigkeit und Tempo steigen, Song-Variation pro Runde, Song-Abschnitte (Einstieg, Aufbau, Höhepunkt, Pause)
+- [x] Hohe Rails als Fluchtweg, neuer Grind-Klang, Boardslide-Optik, Funken
+- [x] Einblendungen auf Wichtiges reduziert (+Punkte-Zahl statt Popups)
 
 **Fertig, wenn:** Gute Runs fühlen sich rhythmisch an – Sprünge landen von selbst auf dem Beat.
 
@@ -146,6 +149,11 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Near Miss nur, wenn man kurz vorher aus der Spur der Wand gewechselt ist – sonst gäbe es ihn für jede Wand nebenan.
 - 19.12.2026: Boost nur am Boden zündbar (Wischen runter in der Luft bleibt schnelle Landung). Nach dem Boost 0,5 s unverwundbar.
 - 19.12.2026: Musik bei Kollaps-Nähe (< 35): dumpfer Tiefpass, ohne Melodie/Arpeggien, Herzschlag-Kick. Beim Boost: Drop mit Offbeat-Bass, Akkord-Stichen, Becken.
+- 19.12.2026: Nach Handy-Test: Einblendungen nur noch für Runde, Boost, Perfect ab ×4 und neuen Rekord; sonst kleine „+Punkte“-Zahl am Score.
+- 19.12.2026: Steigerung über **Runden** statt Weltwechsel (bis weitere Welten da sind): 8 Abschnitte + Portal-Chunk `any_portal`, danach +3,5 m/s, schwerere Kurve, Stufe 5 ab Runde 2, andere Himmelsfarbe (Farbton +0,06). Portal gibt +10 Kollaps-Abstand.
+- 19.12.2026: Song-Teile pro Runde (Strophe, Gebrochener Beat, Finale), ab Runde 4 abwechselnd in höherer Tonart (+2/+3/+5 Halbtöne). Musik-Intensität richtet sich nach dem Abschnitt im Run statt nur nach der Zeit; Kombo ≥ 4 hebt im Aufbau eine Stufe.
+- 19.12.2026: Rails sind jetzt 1,1 m hoch: nur durch Landung von oben (Fairness-Test kennt den Zustand „auf der Rail“, der Lücken und niedrige Hindernisse ignoriert). Grind-Klang neu als metallisches Singen + Klacken pro Pfosten im Achteltakt.
+- 19.12.2026: Debug-Schalter `round=N` springt direkt vor Runde N+1.
 
 ## Offene Fragen
 

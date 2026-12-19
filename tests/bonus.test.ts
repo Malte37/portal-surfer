@@ -124,36 +124,49 @@ describe('Spieler: Rampe, Kickflip, Landung', () => {
 
 describe('Bonus-Elemente', () => {
   const mk = (type: Pickup['type'], z: number, length: number, high = false): Pickup =>
-    ({ type, lane: 1, dim: 'both', z, length, high, used: false, riding: false, mesh: null as never }) as Pickup;
-  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, rings: 0, ringX: 0, ringY: 0 });
+    ({ type, lane: 1, dim: 'both', z, length, high, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, mesh: null as never }) as Pickup;
+  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, ringX: 0, ringY: 0 });
 
   it('Rampe hebt das Board an und startet an der Kante', () => {
     const r = mk('ramp', 0, 3.2);
-    const res = interact([r], { lane: 1, y: 0, airborne: false }, 'A', out());
+    const res = interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out());
     expect(res.groundY).toBeGreaterThan(0.3);
     r.z = 1.7; // Kante vorbei
-    expect(interact([r], { lane: 1, y: 0.9, airborne: false }, 'A', out()).launch).toBe(true);
-    expect(interact([r], { lane: 1, y: 0, airborne: false }, 'A', out()).launch).toBe(false);
+    expect(interact([r], { lane: 1, y: 0.9, airborne: false, prevY: 0.9, vy: 0 }, 'A', out()).launch).toBe(true);
+    expect(interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).launch).toBe(false);
   });
   it('Rampe in anderer Spur oder Dimension wirkt nicht', () => {
     const r = mk('ramp', 0, 3.2);
     r.dim = 'B';
-    expect(interact([r], { lane: 1, y: 0, airborne: false }, 'A', out()).groundY).toBe(0);
+    expect(interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).groundY).toBe(0);
     r.dim = 'both';
-    expect(interact([r], { lane: 0, y: 0, airborne: false }, 'A', out()).groundY).toBe(0);
+    expect(interact([r], { lane: 0, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).groundY).toBe(0);
   });
-  it('Rail: am Boden grinden, in der Luft nicht', () => {
+  it('Hohe Rail: nur von oben aufsetzen, nicht vom Boden', () => {
+    const H = TUNING.grind.railHeight;
     const r = mk('rail', 0, 10);
-    expect(interact([r], { lane: 1, y: 0, airborne: false }, 'A', out()).grinding).toBe(true);
-    expect(interact([r], { lane: 1, y: 2, airborne: true }, 'A', out()).grinding).toBe(false);
+    // vom Boden: kein Grind, Board bleibt unten
+    const g = interact([r], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out());
+    expect(g.grinding).toBe(false);
+    expect(g.groundY).toBe(0);
+    // im Steigflug durch die Rail: noch nicht
+    expect(interact([r], { lane: 1, y: H + 0.1, airborne: true, prevY: H - 0.2, vy: 4 }, 'A', out()).grinding).toBe(false);
+    // im Fallen von oben: aufsetzen
+    const land = interact([r], { lane: 1, y: H + 0.05, airborne: true, prevY: H + 0.4, vy: -3 }, 'A', out());
+    expect(land.grinding).toBe(true);
+    expect(land.groundY).toBeCloseTo(H);
+    // draufbleiben
+    expect(interact([r], { lane: 1, y: H, airborne: false, prevY: H, vy: 0 }, 'A', out()).grinding).toBe(true);
+    // andere Spur: nichts
+    expect(interact([r], { lane: 0, y: H, airborne: false, prevY: H, vy: 0 }, 'A', out()).grinding).toBe(false);
   });
   it('Ringe: Boden-Ring am Boden, hoher Ring nur im Sprung, je einmal', () => {
     const low = mk('ring', 0, 0.3);
-    expect(interact([low], { lane: 1, y: 0, airborne: false }, 'A', out()).rings).toBe(1);
-    expect(interact([low], { lane: 1, y: 0, airborne: false }, 'A', out()).rings).toBe(0);
+    expect(interact([low], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).rings).toBe(1);
+    expect(interact([low], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).rings).toBe(0);
     const high = mk('ring', 0, 0.3, true);
-    expect(interact([high], { lane: 1, y: 0, airborne: false }, 'A', out()).rings).toBe(0);
-    expect(interact([high], { lane: 1, y: 2.5, airborne: true }, 'A', out()).rings).toBe(1);
+    expect(interact([high], { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0 }, 'A', out()).rings).toBe(0);
+    expect(interact([high], { lane: 1, y: 2.5, airborne: true, prevY: 2.5, vy: 0 }, 'A', out()).rings).toBe(1);
   });
 });
 

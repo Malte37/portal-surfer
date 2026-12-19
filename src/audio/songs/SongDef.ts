@@ -3,20 +3,32 @@
 /** Ein Takt = 16 Sechzehntel. Melodie in Achteln: Note, null = Pause, '~' = vorherige Note halten. */
 export type MelodyBar = (string | null)[];
 
-export interface SongDef {
-  id: string;
-  bpm: number;
-  /** Akkordtöne pro Takt (tiefste zuerst). */
+/** Eine Song-Variation (pro Runde eine andere): eigene Akkorde, Melodien, Bass und Groove. */
+export interface SongPart {
+  name: string;
+  /** Akkordtöne pro Takt (8 Takte, tiefste zuerst). */
   chords: string[][];
   /** Basston pro Takt. */
   roots: string[];
-  /** Zwei Melodien (Strophe/Variation) à 8 Takte × 8 Achtel. */
+  /** Zwei Melodien à 8 Takte × 8 Achtel (erste und zweite Hälfte des Höhepunkts). */
   leads: MelodyBar[][];
   /** Bassmuster A und B: 16 Schritte, 'R' Grundton, 'O' Oktave, 'F' Quinte, null Pause. */
   bassA: (string | null)[];
   bassB: (string | null)[];
   /** Akkord-Stabs: Schritt → Notenlänge. */
   stabs: Record<number, string>;
+  /** Groove: Kick- und Snare-Schritte (0–15). */
+  kick: number[];
+  snare: number[];
+  /** Finale: Hats auf jedem Sechzehntel, offene Hats auf den Offbeats. */
+  drive?: boolean;
+}
+
+export interface SongDef {
+  id: string;
+  bpm: number;
+  /** Variation 0 = Runde 1, danach wechseln 1 und 2 ab. */
+  parts: SongPart[];
 }
 
 export interface NoteEvent {

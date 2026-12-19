@@ -12,6 +12,8 @@ export interface DebugFlags {
   dim: 'A' | 'B';
   /** Boost-Leiste startet voll. */
   boost: boolean;
+  /** Run startet kurz vor dieser Runde (0 = normal). */
+  round: number;
 }
 
 export function parseDebugFlags(search: string): DebugFlags {
@@ -33,6 +35,7 @@ export function parseDebugFlags(search: string): DebugFlags {
     skipTutorial: p.get('skipTutorial') === '1',
     dim: p.get('dim')?.toUpperCase() === 'B' ? 'B' : 'A',
     boost: p.get('boost') === '1',
+    round: Math.max(0, Math.min(20, Math.floor(num('round') ?? 0))),
   };
 }
 

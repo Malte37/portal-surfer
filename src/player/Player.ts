@@ -123,6 +123,12 @@ export class Player {
     this.airTricks = 0;
   }
 
+  /** Kleiner Hüpfer (Ende einer Rail). */
+  pop(): void {
+    if (this.airborne) return;
+    this.takeOff(5, GRAVITY, false);
+  }
+
   /** Wischen hoch in der Luft: Kickflip (Board dreht sich unter der Figur). */
   kickflip(): boolean {
     if (!this.airborne || !this.canAct || this.flipT < 1 || this.fastLanding) return false;

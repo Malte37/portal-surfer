@@ -39,6 +39,12 @@ export class Sfx {
   // Boost, Grind, Bonus
   private readonly grindGain: ToneNS.Gain;
   private grindOn = false;
+  private readonly grindOscs: ToneNS.Oscillator[] = [];
+  private readonly grindHiss: ToneNS.Filter;
+  private readonly clackPing: ToneNS.Synth;
+  private readonly clackThock: ToneNS.MembraneSynth;
+  private readonly clackNoise: ToneNS.NoiseSynth;
+  private clackN = 0;
   private readonly flick: ToneNS.Synth;
   private readonly flickNoise: ToneNS.NoiseSynth;
   private readonly boostFilter: ToneNS.Filter;
@@ -126,14 +132,24 @@ export class Sfx {
     const crunchFilter = new t.Filter({ type: 'lowpass', frequency: 1400 }).connect(crunchDist);
     this.crunch = new t.NoiseSynth({ noise: { type: 'brown' }, envelope: { attack: 0.002, decay: 0.45, sustain: 0 }, volume: -6 }).connect(crunchFilter);
     this.boom = new t.MembraneSynth({ pitchDecay: 0.12, octaves: 5, envelope: { attack: 0.001, decay: 0.8, sustain: 0, release: 0.4 }, volume: -4 }).connect(this.out);
-    // Grind: metallisches Kratzen – zwei enge Bandpässe, schnell zitternde Lautstärke
+    // Grind: hohles metallisches Singen (unharmonische Teiltöne wie ein angeschlagenes Rohr)
+    // + weiches Rutsch-Rauschen. Tonhöhe folgt dem Tempo. Pfosten klacken im Achteltakt.
     this.grindGain = new t.Gain(0).connect(this.out);
-    const grindTrem = new t.Tremolo({ frequency: 22, depth: 0.55, spread: 0 }).connect(this.grindGain).start();
-    const g1 = new t.Filter({ type: 'bandpass', frequency: 2900, Q: 7 }).connect(grindTrem);
-    const g2 = new t.Filter({ type: 'bandpass', frequency: 5300, Q: 9 }).connect(grindTrem);
-    const grindNoise = new t.Noise('white').start();
-    grindNoise.connect(g1);
-    grindNoise.connect(g2);
+    const grindHp = new t.Filter({ type: 'highpass', frequency: 280 }).connect(this.grindGain);
+    const grindVib = new t.Vibrato({ frequency: 9, depth: 0.04 }).connect(grindHp);
+    const partials: [number, number][] = [[1, 0.5], [2.71, 0.22], [4.13, 0.1]];
+    for (const [ratio, amp] of partials) {
+      const g = new t.Gain(amp).connect(grindVib);
+      this.grindOscs.push(new t.Oscillator({ type: 'sine', frequency: 600 * ratio }).connect(g).start());
+    }
+    this.grindHiss = new t.Filter({ type: 'bandpass', frequency: 2400, Q: 0.8 }).connect(grindHp);
+    const hissGain = new t.Gain(0.5).connect(this.grindHiss);
+    new t.Noise('pink').connect(hissGain).start();
+    this.clackPing = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.02 }, volume: -20 }).connect(this.out);
+    this.clackThock = new t.MembraneSynth({ pitchDecay: 0.01, octaves: 1.5, envelope: { attack: 0.001, decay: 0.05, sustain: 0 }, volume: -16 }).connect(this.out);
+    const clackFilter = new t.Filter({ type: 'bandpass', frequency: 3800, Q: 1.5 }).connect(this.out);
+    this.clackNoise = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.025, sustain: 0 }, volume: -18 }).connect(clackFilter);
+
     // Kickflip: kurzes Holz-Klacken + Luftschnippen
     this.flick = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.001, decay: 0.035, sustain: 0, release: 0.01 }, volume: -14 }).connect(this.out);
     const flickFilter = new t.Filter({ type: 'highpass', frequency: 2500 }).connect(this.out);
@@ -351,7 +367,7 @@ export class Sfx {
     this.safe(() => {
       if (on === this.grindOn) return;
       this.grindOn = on;
-      this.grindGain.gain.rampTo(on ? 0.36 : 0, on ? 0.03 : 0.08, this.Tone.immediate());
+      this.grindGain.gain.rampTo(on ? 0.13 : 0, on ? 0.04 : 0.12, this.Tone.immediate());
     });
   }
 
@@ -451,6 +467,51 @@ export class Sfx {
       const now = this.Tone.immediate();
       this.landThump.triggerAttackRelease('E1', 0.15, this.at(this.landThump, now + 0.01), 0.55);
       this.landSkid.triggerAttackRelease(0.25, this.at(this.landSkid, now + 0.02));
+    });
+  }
+
+  /** Grind-Tonhöhe folgt dem Tempo (alle ~0,1 s genügt). */
+  setGrindSpeed(speed: number): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const base = 520 + speed * 6;
+      const ratios = [1, 2.71, 4.13];
+      for (let i = 0; i < this.grindOscs.length; i++) this.grindOscs[i].frequency.rampTo(base * ratios[i], 0.1, now);
+    });
+  }
+
+  /** Aufsetzen auf der Rail: metallisches „Klonk“. */
+  grindStart(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.clackThock.triggerAttackRelease('G3', 0.06, this.at(this.clackThock, now), 1);
+      this.clackPing.triggerAttackRelease('D6', 0.05, this.at(this.clackPing, now), 1);
+      this.clackNoise.triggerAttackRelease(0.03, this.at(this.clackNoise, now), 1);
+    });
+  }
+
+  /** Pfosten passiert: kurzes Klacken, abwechselnd hell/dunkel (im Achteltakt). */
+  grindClack(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const hi = this.clackN++ % 2 === 0;
+      this.clackPing.triggerAttackRelease(hi ? 'A6' : 'D6', 0.03, this.at(this.clackPing, now), hi ? 0.5 : 0.35);
+      this.clackNoise.triggerAttackRelease(0.02, this.at(this.clackNoise, now), hi ? 0.7 : 0.45);
+    });
+  }
+
+  /** Durchs Portal: großes Aufreißen + heller Akkord. */
+  portal(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const f = this.boostFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(400, now);
+      f.exponentialRampToValueAtTime(10000, now + 0.25);
+      f.exponentialRampToValueAtTime(800, now + 1.2);
+      this.boostNoise.triggerAttackRelease(1.0, this.at(this.boostNoise, now), 0.8);
+      this.boostChord.triggerAttackRelease(['A4', 'D5', 'F5', 'A5'], 0.6, this.at(this.boostChord, now), 0.6);
+      this.bell.triggerAttackRelease('D7', '8n', this.at(this.bell, now + 0.05), 0.6);
     });
   }
 }

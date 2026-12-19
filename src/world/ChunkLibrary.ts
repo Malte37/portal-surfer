@@ -18,7 +18,12 @@ export class ChunkLibrary {
     return this.chunks.find((c) => c.id === id);
   }
 
+  /** Portal-Atempause am Rundenende (wird nie zufällig gewählt). */
+  get portal(): ChunkDef | undefined {
+    return this.chunks.find((c) => c.id.endsWith('_portal'));
+  }
+
   withDifficulty(min: number, max: number): ChunkDef[] {
-    return this.chunks.filter((c) => c.difficulty >= min && c.difficulty <= max);
+    return this.chunks.filter((c) => c.difficulty >= min && c.difficulty <= max && !c.id.endsWith('_portal'));
   }
 }

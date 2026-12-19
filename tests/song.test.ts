@@ -1,19 +1,30 @@
 import { describe, it, expect } from 'vitest';
 import { melodyEvents, transpose } from '../src/audio/songs/SongDef';
 import { PUMPKIN_SONG } from '../src/audio/songs/pumpkin';
-import { LEVEL_FOR } from '../src/audio/levels';
+import { arrangementAt, partForRound, keyForRound } from '../src/audio/levels';
+import { sectionAt, roleOf, roundAtBeat, roundStartBeat } from '../src/world/RunPlan';
 
 describe('Song-Daten', () => {
-  it('8 Takte Akkorde, Basstöne, je 8 Achtel pro Melodietakt, 16-stufige Muster', () => {
-    const s = PUMPKIN_SONG;
-    expect(s.chords).toHaveLength(8);
-    expect(s.roots).toHaveLength(8);
-    for (const lead of s.leads) {
-      expect(lead).toHaveLength(8);
-      for (const bar of lead) expect(bar).toHaveLength(8);
+  it('jeder Song-Teil: 8 Takte Akkorde, Basstöne, 2 Melodien à 8 Takte, 16-stufige Muster', () => {
+    expect(PUMPKIN_SONG.parts.length).toBeGreaterThanOrEqual(3);
+    for (const s of PUMPKIN_SONG.parts) {
+      expect(s.chords).toHaveLength(8);
+      expect(s.roots).toHaveLength(8);
+      expect(s.leads).toHaveLength(2);
+      for (const lead of s.leads) {
+        expect(lead).toHaveLength(8);
+        for (const bar of lead) expect(bar).toHaveLength(8);
+      }
+      for (const m of [s.bassA, s.bassB]) expect(m).toHaveLength(16);
+      for (const k of [...s.kick, ...s.snare]) expect(k >= 0 && k < 16).toBe(true);
     }
-    expect(s.bassA).toHaveLength(16);
-    expect(s.bassB).toHaveLength(16);
+  });
+
+  it('Teile unterscheiden sich wirklich (Akkorde, Groove)', () => {
+    const [a, b, c] = PUMPKIN_SONG.parts;
+    expect(JSON.stringify(a.chords)).not.toBe(JSON.stringify(b.chords));
+    expect(JSON.stringify(b.chords)).not.toBe(JSON.stringify(c.chords));
+    expect(JSON.stringify(a.kick)).not.toBe(JSON.stringify(b.kick));
   });
 
   it('Melodie-Ereignisse: Haltebögen werden zu längeren Noten', () => {
@@ -33,15 +44,48 @@ describe('Song-Daten', () => {
   });
 
   it('alle Noten sind gültig', () => {
-    const s = PUMPKIN_SONG;
-    const all = [...s.chords.flat(), ...s.roots, ...s.leads.flat(2).filter((n): n is string => !!n && n !== '~')];
-    for (const n of all) expect(() => transpose(n, 0)).not.toThrow();
+    for (const s of PUMPKIN_SONG.parts) {
+      const all = [...s.chords.flat(), ...s.roots, ...s.leads.flat(2).filter((n): n is string => !!n && n !== '~')];
+      for (const n of all) expect(() => transpose(n, 5)).not.toThrow();
+    }
+  });
+});
+
+describe('Run-Ablauf und Arrangement', () => {
+  it('Runden: 8 Abschnitte + Portal', () => {
+    expect(roleOf(0)).toEqual({ round: 0, slot: 0, phase: 'intro' });
+    expect(roleOf(8).phase).toBe('portal');
+    expect(roleOf(9)).toEqual({ round: 1, slot: 0, phase: 'intro' });
+    expect(roundAtBeat(0)).toBe(0);
+    expect(roundAtBeat(roundStartBeat(2) + 1)).toBe(2);
   });
 
-  it('Intensitäts-Stufen steigen mit Zeit und Kombo', () => {
-    expect(LEVEL_FOR(0, 1)).toBe(0);
-    expect(LEVEL_FOR(2, 1)).toBe(1);
-    expect(LEVEL_FOR(40, 1)).toBe(4);
-    expect(LEVEL_FOR(5, 4)).toBe(4);
+  it('Musik-Abschnitte laufen synchron zu den Chunks', () => {
+    expect(sectionAt(0).phase).toBe('leadin');
+    const first = sectionAt(2);
+    expect(first).toMatchObject({ round: 0, slot: 0, phase: 'intro', barInSlot: 0, barInRound: 0 });
+    expect(sectionAt(2 + 36).round).toBe(1);
+    expect(sectionAt(2 + 32).phase).toBe('portal');
+  });
+
+  it('jede Runde eigener Song-Teil, ab Runde 4 höhere Tonart', () => {
+    expect([0, 1, 2, 3, 4].map(partForRound)).toEqual([0, 1, 2, 1, 2]);
+    expect(keyForRound(0)).toBe(0);
+    expect(keyForRound(2)).toBe(0);
+    expect(keyForRound(3)).toBeGreaterThan(0);
+  });
+
+  it('Intensität: Einstieg ruhig, Aufbau mit Riser, Höhepunkt voll, Portal als Pause', () => {
+    expect(arrangementAt(0, 1).level).toBe(0);
+    expect(arrangementAt(2, 1).level).toBe(1);
+    const build = arrangementAt(2 + 12 + 3, 1); // Slot 3, letzter Takt
+    expect(build.riser).toBe(true);
+    expect(arrangementAt(2 + 16, 1).level).toBe(4);
+    expect(arrangementAt(2 + 16, 1).crash).toBe(true);
+    const portal = arrangementAt(2 + 32, 1);
+    expect(portal.breakdown).toBe(true);
+    expect(arrangementAt(2 + 35, 1).riser).toBe(true);
+    // Kombo bringt im Aufbau eine Stufe mehr
+    expect(arrangementAt(2 + 4, 4).level).toBeGreaterThan(arrangementAt(2 + 4, 1).level);
   });
 });
