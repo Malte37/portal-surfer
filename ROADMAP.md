@@ -165,6 +165,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Kurven/Hügel in klaren Abschnitten (links, rechts, bergauf, kombiniert, gerade) statt Dauer-Wabern; deutlich stärker, bergab nur wenig (Sicht). Kamera neigt sich mit und schaut in die Kurve.
 - 19.12.2026: Grafik-Feinschliff ohne Zusatzkosten: Randlicht in Dimensionsfarbe + Boden-Abdunklung auf Skins, Pflaster mit nassen Steinen, schwebende Glut (A) / Glitzer (B) als ein Draw Call, Farbkorrektur + feines Korn im Endbild.
 - 19.12.2026: Gegen Anfangs-Ruckeln: alle Shader beim Start vorkompilieren; Auto-Qualität hat 3 s Schonfrist (Start-Ruckler senken die Auflösung nicht mehr dauerhaft).
+- 19.12.2026: Tag-Dimension (B) bekommt weniger Belichtung/Bloom, weiche Schulter gegen ausbrennendes Weiß; Bonbon-Straße und Nebel etwas dunkler.
 
 ## Offene Fragen
 

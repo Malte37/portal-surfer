@@ -224,6 +224,9 @@ export const TUNING = {
     contrast: 1.08,
     shadowTint: [0.018, 0.004, 0.04] as const,
     grain: 0.025,
+    /** Tag-Dimension (B): Belichtung und Bloom-Anteil, damit Pastell nicht ausbrennt. */
+    exposureDay: 0.78,
+    bloomDay: 0.45,
   },
   shards: {
     boardPrices: [0, 300, 800, 1500, 3000, 6000] as const,

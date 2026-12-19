@@ -21,6 +21,8 @@ export class PostFX {
   enabled = true;
   /** 0..1: Radial-Blur (Boost). */
   radial = 0;
+  /** 1 = Nacht (A), 0 = Tag (B): Tag bekommt weniger Belichtung und Bloom. */
+  night = 1;
   /** Farbsaum-Stärke (klingt von selbst ab). */
   chroma = 0;
   private readonly scene: THREE.WebGLRenderTarget;
@@ -71,7 +73,7 @@ export class PostFX {
     );
     this.comp = pass(
       `uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tWide;
-      uniform float uStrength; uniform float uRadial; uniform float uChroma; uniform float uSat; uniform float uContrast; uniform vec3 uShadowTint; uniform float uGrain; uniform float uTime; varying vec2 vUv;
+      uniform float uStrength; uniform float uRadial; uniform float uChroma; uniform float uSat; uniform float uContrast; uniform vec3 uShadowTint; uniform float uGrain; uniform float uTime; uniform float uExposure; varying vec2 vUv;
       void main() {
         vec2 dir = vUv - vec2(0.5, 0.55);
         vec3 c;
@@ -88,7 +90,10 @@ export class PostFX {
           float edge = smoothstep(0.08, 0.5, length(dir));
           c = mix(c, acc / 6.0, edge);
         }
+        c *= uExposure;
         c += (texture2D(tBloom, vUv).rgb + texture2D(tWide, vUv).rgb * 0.8) * uStrength;
+        // weiche Schulter: Helles läuft nicht ins reine Weiß
+        c = c / (1.0 + max(vec3(0.0), c - 0.75) * 0.9);
         c *= 1.0 - smoothstep(0.45, 0.95, length(dir * vec2(0.8, 1.0))) * 0.35;
         // Farbkorrektur: kräftiger, mehr Kontrast, Schatten leicht violett, feines Korn
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -110,6 +115,7 @@ export class PostFX {
         uShadowTint: { value: new THREE.Vector3(...TUNING.render.shadowTint) },
         uGrain: { value: TUNING.render.grain },
         uTime: { value: 0 },
+        uExposure: { value: 1 },
         uRadial: { value: 0 },
         uChroma: { value: 0 },
       },
@@ -156,6 +162,7 @@ export class PostFX {
     r.autoClear = false;
     // Helle Stellen → Viertel-Auflösung, dann weichzeichnen
     this.bright.uniforms.tDiffuse.value = this.scene.texture;
+    this.bright.uniforms.uThreshold.value = TUNING.render.bloomThreshold + (1 - this.night) * 0.25;
     this.bright.uniforms.uTexel.value.set(1 / this.scene.width, 1 / this.scene.height);
     this.draw(r, this.bright, this.bloomA);
     const bu = this.blur.uniforms;
@@ -177,6 +184,9 @@ export class PostFX {
     // Zusammensetzen
     this.comp.uniforms.uRadial.value = this.radial * TUNING.render.boostBlur;
     this.comp.uniforms.uChroma.value = this.chroma;
+    const R = TUNING.render;
+    this.comp.uniforms.uExposure.value = R.exposureDay + (1 - R.exposureDay) * this.night;
+    this.comp.uniforms.uStrength.value = R.bloomStrength * (R.bloomDay + (1 - R.bloomDay) * this.night);
     this.draw(r, this.comp, null);
     r.autoClear = autoClear;
   }

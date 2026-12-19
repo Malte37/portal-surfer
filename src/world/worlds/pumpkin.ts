@@ -18,13 +18,13 @@ export const PUMPKIN: WorldConfig = {
   },
   B: {
     sky: 0x8fd3f4,
-    fog: 0xd4eefa,
-    road: 0xd9c6f5,
+    fog: 0xb9dcf0,
+    road: 0xb7a2d9,
     line: 0xffffff,
     edge: 0xff9ad5,
     ghost: 0x5ff0ff,
     jet: PALETTE.jetB,
-    hemiSky: 0xffffff,
-    hemiGround: 0xffc6ea,
+    hemiSky: 0xe8eeff,
+    hemiGround: 0xd9a6cc,
   },
 };

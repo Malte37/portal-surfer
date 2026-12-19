@@ -547,6 +547,7 @@ export class Game {
     bendUniforms.uTime.value += dt;
     this.bend.update(dt, this.state === 'title' ? 0 : this.round, this.state === 'title' ? 8 : this.speed);
     this.gfx.fx.radial = this.model.boost;
+    this.gfx.fx.night = this.night;
     this.gfx.fx.update(dt);
     this.ambient.update(this.ambientZ, this.gfx.quality.pixelRatio);
 
