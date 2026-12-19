@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { TUNING, SECONDS_PER_BEAT } from '../config/tuning';
 import { Renderer } from '../render/Renderer';
+import { Tunnel } from '../render/Tunnel';
 import { CameraRig } from '../render/CameraRig';
 import { SpeedLines } from '../render/SpeedLines';
 import { JetParticles } from '../render/Particles';
@@ -90,6 +91,11 @@ export class Game {
   private hue = 0;
   private readonly gate: THREE.Group;
   private gateZ = 999;
+  private readonly tunnel = new Tunnel();
+  private inTunnel = false;
+  /** Pause (App-Wechsel oder Pause-Knopf); Countdown > 0 = gleich geht es weiter. */
+  private paused = false;
+  private resumeIn = 0;
   private readonly spawner: Spawner;
   private readonly clock = new BeatClock();
   private readonly audio = new AudioEngine();
@@ -173,6 +179,8 @@ export class Game {
     this.gate.position.set(0, 1.4, 0);
     this.gate.visible = false;
     scene.add(this.gate);
+    this.tunnel.setColors(PALETTE.jetA, PALETTE.jetB);
+    scene.add(this.tunnel.root);
 
     // Blob-Schatten statt Echtzeitschatten
     this.shadow = new THREE.Mesh(
@@ -237,13 +245,18 @@ export class Game {
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
+        if (this.state === 'run') this.pause();
         this.loop.stop();
         this.audio.suspend();
       } else {
-        this.audio.resume();
+        // Im Lauf: Pause-Bildschirm, erst nach Tippen + Countdown geht es weiter
+        if (!this.paused) this.audio.resume();
         this.loop.start();
       }
     });
+    this.hud.onPause = () => {
+      if (this.state === 'run' && !this.paused) this.pause();
+    };
   }
 
   /** Alle Shader vorab kompilieren (sonst ruckelt es, wenn ein Hindernis zum ersten Mal auftaucht). */
@@ -279,6 +292,29 @@ export class Game {
     for (const o of hidden) o.visible = false;
     // Nachbearbeitung einmal durchlaufen lassen
     this.gfx.render(0);
+  }
+
+  /** Spiel anhalten: Pause-Bildschirm, Musik steht. */
+  private pause(): void {
+    if (this.paused || !DEBUG.autoPause) return;
+    this.paused = true;
+    this.resumeIn = 0;
+    this.audio.suspend();
+    this.screens.showPause(() => {
+      this.resumeIn = TUNING.pause.countdown;
+    });
+  }
+
+  /** Countdown nach dem Tippen, dann weiter. */
+  private updatePause(realDt: number): void {
+    if (this.resumeIn <= 0) return;
+    this.resumeIn -= realDt;
+    this.screens.setPauseCount(Math.ceil(this.resumeIn));
+    if (this.resumeIn <= 0) {
+      this.paused = false;
+      this.screens.hidePause();
+      this.audio.resume();
+    }
   }
 
   start(): void {
@@ -350,6 +386,7 @@ export class Game {
     this.hue = 0;
     this.gateZ = 999;
     this.gate.visible = false;
+    this.tunnel.hide();
     this.tricks.length = 0;
     this.lastLaneFrom = -1;
     this.lastLaneChange = -99;
@@ -380,7 +417,7 @@ export class Game {
   // ---------- Eingabe ----------
 
   private onGesture = (g: Gesture): void => {
-    if (this.state !== 'run') return;
+    if (this.state !== 'run' || this.paused) return;
     const p = this.player;
     const sfx = this.audio.sfx;
     if (g === 'swipeL' || g === 'swipeR') {
@@ -529,9 +566,10 @@ export class Game {
   private spawnItem(item: ChunkItem, beatsAhead: number, speed: number): void {
     const m = SECONDS_PER_BEAT * speed;
     if (item.type === 'portal') {
-      // Tor erreicht das Board genau am Rundenwechsel (Beat 16 des Portal-Abschnitts)
-      this.gateZ = -(beatsAhead + 16 - item.beat) * m;
+      // Tor erreicht das Board auf seinem Beat, dahinter der Tunnel bis zum Rundenwechsel (Abschnittsende)
+      this.gateZ = -beatsAhead * m;
       this.gate.visible = true;
+      if (DEBUG.tunnel) this.tunnel.spawn(this.gateZ, (TUNING.chunk.beats - item.beat) * m);
       return;
     }
     if (item.type === 'wagon') {
@@ -575,8 +613,12 @@ export class Game {
   }
 
   private tick = (dt: number, realDt: number): void => {
+    if (this.paused) {
+      dt = 0;
+      this.updatePause(realDt);
+    }
     this.t += dt;
-    if (this.state === 'run') this.updateRun(dt, realDt);
+    if (this.state === 'run' && !this.paused) this.updateRun(dt, realDt);
     else if (this.state === 'dying') this.updateDying(dt, realDt);
     else if (this.state === 'title') this.updateTitle(dt);
     // Riss-Licht und Warnpfeile pulsieren im Beat der Musik
@@ -588,7 +630,9 @@ export class Game {
     this.backdrop.update(dt, this.tmpCol, this.fog.color, this.night, this.gfx.camera.aspect);
     bendUniforms.uTime.value += dt;
     this.bend.update(dt, this.state === 'title' ? 0 : this.round, this.state === 'title' ? 8 : this.speed);
-    this.gfx.fx.radial = this.model.boost;
+    this.gfx.fx.radial = Math.max(this.model.boost, this.tunnel.inside * TUNING.tunnel.blur);
+    this.model.cruise = this.tunnel.inside;
+    this.rig.tunnel = this.tunnel.inside;
     this.gfx.fx.night = this.night;
     this.gfx.fx.update(dt);
     this.ambient.update(this.ambientZ, this.gfx.quality.pixelRatio);
@@ -713,6 +757,12 @@ export class Game {
     this.pickups.update(dt, this.clock.beat % 1);
     this.updatePickups(dt);
     this.updateGate(dz);
+    this.tunnel.update(dz, dt);
+    if (this.tunnel.inside > 0.5 && !this.inTunnel) {
+      this.inTunnel = true;
+      this.audio.sfx?.tunnel();
+      this.hud.flashShift('#ffffff', false);
+    } else if (this.tunnel.inside < 0.5) this.inTunnel = false;
     const r = roundAtBeat(this.clock.beat);
     if (r > this.round) this.startRound(r);
     const base = this.baseSpeed();

@@ -18,6 +18,10 @@ export interface DebugFlags {
   fx: boolean;
   /** Kurven/Hügel an. */
   bend: boolean;
+  /** Tunnel-Sequenz hinter dem Portal (tunnel=0 aus). */
+  tunnel: boolean;
+  /** Automatische Pause bei App-Wechsel (autopause=0 aus). */
+  autoPause: boolean;
   /** Power-up beim Start und für alle Kapseln: 0 = Zweites Ich, 1 = Mondsprung, 2 = Phasenriss. */
   power: 0 | 1 | 2 | null;
 }
@@ -44,6 +48,8 @@ export function parseDebugFlags(search: string): DebugFlags {
     round: Math.max(0, Math.min(20, Math.floor(num('round') ?? 0))),
     fx: p.get('fx') !== '0',
     bend: p.get('bend') !== '0',
+    tunnel: p.get('tunnel') !== '0',
+    autoPause: p.get('autopause') !== '0',
     power: (({ echo: 0, moon: 1, phase: 2 }) as Record<string, 0 | 1 | 2>)[p.get('power') ?? ''] ?? null,
   };
 }

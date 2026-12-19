@@ -542,4 +542,17 @@ export class Sfx {
       this.bell.triggerAttackRelease('D7', '8n', this.at(this.bell, now + 0.05), 0.6);
     });
   }
+
+  /** Eintauchen in den Tunnel: Sog nach innen (Filter fährt hoch), tiefer Unterdruck. */
+  tunnel(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const f = this.boostFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(300, now);
+      f.exponentialRampToValueAtTime(6000, now + 1.3);
+      this.boostNoise.triggerAttackRelease(1.4, this.at(this.boostNoise, now), 0.55);
+      this.bell.triggerAttackRelease('A6', '16n', this.at(this.bell, now), 0.35);
+    });
+  }
 }

@@ -76,7 +76,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 
 ## M6 – Weitere Welten
 
-- [ ] Weltwechsel: Portal, Tunnel-Sequenz, Atempause-Chunk
+- [x] Weltwechsel: Portal, Tunnel-Sequenz, Atempause-Chunk (läuft am Rundenende; der eigentliche Welt-Tausch kommt mit der zweiten Welt)
 - [ ] Pixel-Reich (A/B, Twist, Song, 12 Chunks)
 - [ ] Kipp-Wüste (A/B, Roll-Twist, Song, 12 Chunks)
 - [ ] Nexus-Modus nach der letzten Welt
@@ -91,7 +91,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [ ] Tutorial im ersten Run (Vorstufe da: „TIPPEN!“-Hinweis bei den ersten 3 erzwungenen Wechseln)
 - [ ] Splitter, Garage mit 6 Boards
 - [ ] Einstellungen (Lautstärke, Lichtblitze, Kamerazittern, Qualität)
-- [ ] Pause bei App-Wechsel
+- [x] Pause bei App-Wechsel (Pause-Bildschirm, Tippen → Countdown 3-2-1, Pause-Knopf oben links)
 
 ## M8 – Feinschliff
 
@@ -178,6 +178,9 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Torbögen über der Strecke (jeder zweite Deko-Block): Grabstein-Tor mit Runenlicht ↔ Zuckerstangen-Tor, schlanker Bogen mit Bannern ↔ Lakritzbogen mit Gummi-Girlande. Kulisse-Detail 0,75.
 - 19.12.2026: Kamera steigt auf dem Waggondach (und der Rail) voll mit, etwas höher und weiter zurück, damit der Überblick bleibt wie unten.
 - 19.12.2026: Figur neu animiert: Beine federn (Hocke je Tempo/Boost/Rail/Landung), Oberkörper mit Hüfte als Drehpunkt, Kopf schaut voraus (auch quer auf der Rail), Arme mit Ellbogen. Lockere Fahrhaltung statt seitlich gestreckter Arme, Mitwippen im Takt, Hineinlehnen beim Spurwechsel, Tuck beim Boost, Balancieren auf der Rail, Arme hoch in der Luft.
+- 19.12.2026: Tunnel-Sequenz: Portal-Tor kommt bei Beat 12 des Portal-Abschnitts, dahinter 4 Beats (~1,6 s) Licht-Tunnel (Spirale, Energieringe, Sterne, Licht am Ende), Kamera weiter und pendelnd, Radial-Unschärfe; Rundenwechsel beim Austritt. Danach immer der Atempause-Chunk `pumpkin_breather` (Ringe + 3 leichte Hindernisse, von der Abwechslungsregel ausgenommen).
+- 19.12.2026: Auto-Pause statt sofortigem Weiterlaufen nach App-Wechsel; Musik bleibt bis zum Ende des Countdowns stumm.
+- 19.12.2026: Surfen: Brett pendelt dezent von Kante zu Kante (Carven, Tempo-abhängig), Hüfte und Arme gehen mit, Kopf hält dagegen; im Tunnel lässige Show-Haltung (Arm raus wie an einer Welle).
 
 ## Offene Fragen
 

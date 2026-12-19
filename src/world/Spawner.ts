@@ -58,12 +58,17 @@ export class Spawner {
       const intro = this.lib.chunks.find((c) => c.id.endsWith('_intro'));
       if (intro) return intro;
     }
+    // Nach dem Tunnel: Atempause in der neuen Runde/Welt
+    if (slot === 0) {
+      const breather = this.lib.chunks.find((c) => c.id.endsWith('_breather'));
+      if (breather) return breather;
+    }
     const [min, max] = difficultyRange(index);
     const prev = this.recent[this.recent.length - 1];
     // Nie zwei sehr schwere direkt hintereinander (Runde 1: ab Stufe 4, später ab Stufe 5)
     const hard = round === 0 ? 4 : 5;
     const prevHard = prev !== undefined && (this.lib.byId(prev)?.difficulty ?? 0) >= hard;
-    let pool = this.lib.withDifficulty(min, max).filter((c) => !c.id.endsWith('_intro'));
+    let pool = this.lib.withDifficulty(min, max).filter((c) => !c.id.endsWith('_intro') && !c.id.endsWith('_breather'));
     if (prevHard) {
       const easier = pool.filter((c) => c.difficulty < hard);
       if (easier.length) pool = easier;

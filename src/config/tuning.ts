@@ -206,6 +206,19 @@ export const TUNING = {
     hueShift: 0.06, // Himmelsfarbe dreht sich pro Runde etwas weiter
     portalCollapseGain: 10,
   },
+  /** Tunnel hinter dem Portal (Weltwechsel-Sequenz). */
+  tunnel: {
+    radius: 4.6, // m
+    centerY: 1.2, // m
+    colorA: 0xff7b00,
+    colorB: 0x3fe8ff,
+    blur: 0.7, // Radial-Unschärfe im Tunnel (Anteil wie beim Boost)
+    fovBoost: 10, // Grad mehr Sichtfeld im Tunnel
+    roll: 0.12, // rad: sanftes Pendeln der Kamera
+  },
+  pause: {
+    countdown: 3, // s nach dem Tippen
+  },
   chunk: {
     beats: 16,
     bpm: 150,

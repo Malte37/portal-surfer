@@ -15,6 +15,9 @@ export class Screens {
   private readonly over: HTMLDivElement;
   private readonly swallow: HTMLDivElement;
   private readonly bestEl: HTMLDivElement;
+  private readonly pauseEl: HTMLDivElement;
+  private readonly pauseText: HTMLDivElement;
+  private pauseCount = -1;
 
   constructor(parent: HTMLElement) {
     this.title = document.createElement('div');
@@ -33,6 +36,11 @@ export class Screens {
 
     this.over = document.createElement('div');
     this.over.className = 'screen screen-over hidden';
+    this.pauseEl = document.createElement('div');
+    this.pauseEl.className = 'screen screen-pause hidden';
+    this.pauseEl.innerHTML = `<h2 class="pause-title">PAUSE</h2><div class="pause-text"></div>`;
+    this.pauseText = this.pauseEl.querySelector('.pause-text')!;
+    parent.appendChild(this.pauseEl);
     parent.appendChild(this.title);
     parent.appendChild(this.swallow);
     parent.appendChild(this.over);
@@ -48,6 +56,35 @@ export class Screens {
       onStart();
     };
     this.title.addEventListener('pointerdown', handler);
+  }
+
+  /** Pause: Tippen startet den Countdown (onResume). */
+  showPause(onResume: () => void): void {
+    this.pauseCount = -1;
+    this.pauseText.className = 'pause-text tap-hint';
+    this.pauseText.textContent = 'Tippen zum Weiterspielen';
+    this.pauseEl.classList.remove('hidden');
+    const handler = (e: Event): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.pauseEl.removeEventListener('pointerdown', handler);
+      this.setPauseCount(3);
+      onResume();
+    };
+    this.pauseEl.addEventListener('pointerdown', handler);
+  }
+
+  setPauseCount(n: number): void {
+    if (n === this.pauseCount || n <= 0) return;
+    this.pauseCount = n;
+    this.pauseText.className = 'pause-text pause-count';
+    void this.pauseText.offsetWidth;
+    this.pauseText.classList.add('pop');
+    this.pauseText.textContent = String(n);
+  }
+
+  hidePause(): void {
+    this.pauseEl.classList.add('hidden');
   }
 
   /** Der Kollaps verschluckt das Bild von unten. */
@@ -93,5 +130,6 @@ export class Screens {
     this.over.classList.add('hidden');
     this.swallow.classList.add('hidden');
     this.swallow.classList.remove('on');
+    this.pauseEl.classList.add('hidden');
   }
 }

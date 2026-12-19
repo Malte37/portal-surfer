@@ -12,6 +12,9 @@ export class CameraRig {
   private crashShake = 0;
   private readonly target = new THREE.Vector3();
   noShake = false;
+  /** 0..1 im Tunnel: weiteres Sichtfeld, sanftes Pendeln. */
+  tunnel = 0;
+  private tt = 0;
 
   constructor(private readonly cam: THREE.PerspectiveCamera) {}
 
@@ -50,7 +53,7 @@ export class CameraRig {
     this.x += (playerX * C.followX - this.x) * k;
 
     const sp = Math.min(1, Math.max(0, (speed - TUNING.speed.start) / (TUNING.speed.max - TUNING.speed.start)));
-    const fov = this.baseFov() + (C.fovMax - C.fovMin) * sp;
+    const fov = this.baseFov() + (C.fovMax - C.fovMin) * sp + this.tunnel * TUNING.tunnel.fovBoost;
     if (Math.abs(fov - this.cam.fov) > 0.01) {
       this.cam.fov += (fov - this.cam.fov) * k;
       this.cam.updateProjectionMatrix();
@@ -78,6 +81,7 @@ export class CameraRig {
     this.cam.lookAt(this.target);
     const roll = (-bend.x / (B.side * B.maxScale)) * B.camRoll * RAD;
     this.roll += (roll - this.roll) * k;
-    this.cam.rotateZ(this.roll);
+    this.tt += dt;
+    this.cam.rotateZ(this.roll + Math.sin(this.tt * 1.4) * TUNING.tunnel.roll * this.tunnel);
   }
 }

@@ -15,6 +15,8 @@ export class Hud {
   private readonly boostFill: HTMLDivElement;
   private readonly boostEdge: HTMLDivElement;
   private readonly gainEl: HTMLDivElement;
+  /** Pause-Knopf gedrückt. */
+  onPause: (() => void) | null = null;
   private gainSum = 0;
   private gainAt = 0;
   private last = { score: -1, dist: -1, bar: -1, combo: -1, cue: -1, glitch: -1, boost: -1, bstate: '' };
@@ -33,8 +35,15 @@ export class Hud {
       </div>
       <div class="hud-combo"></div>
       <div class="hud-power"><div class="power-name"></div><div class="power-bar"><div class="power-fill"></div></div></div>
+      <button class="hud-pause" aria-label="Pause"><span></span><span></span></button>
       <div class="hud-boost"><div class="boost-hint">WISCH RUNTER ↓</div><div class="boost-bar"><div class="boost-fill"></div></div><div class="boost-label">BOOST</div></div>`;
     this.scoreEl = this.el.querySelector('.hud-score')!;
+    const pauseBtn = this.el.querySelector<HTMLButtonElement>('.hud-pause')!;
+    pauseBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // kein Dimensionssprung
+      this.onPause?.();
+    });
     this.distEl = this.el.querySelector('.hud-dist')!;
     this.barFill = this.el.querySelector('.collapse-fill')!;
     this.comboEl = this.el.querySelector('.hud-combo')!;

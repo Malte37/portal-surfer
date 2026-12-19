@@ -99,7 +99,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 ## 7. Run-Ablauf
 
 1. **Start:** Kürbis-Nacht, langsames Tempo, ein ruhiger Einstiegs-Chunk.
-2. **Runden:** Eine Runde = 8 Abschnitte + Portal-Atempause (~60 s). Ablauf: Einstieg (leicht) → Aufbau (Riser) → Höhepunkt (schwer, volle Musik) → Portal (Musik-Pause, Ringe, Durchfahrt). Nach jedem Portal: schneller (+3,5 m/s), schwerere Abschnitte (ab Runde 2 auch Stufe 5), andere Himmelsfarbe, neue Song-Variation (Runde 1 Strophe, Runde 2 gebrochener Beat mit anderen Akkorden, Runde 3 Finale; danach abwechselnd, ab Runde 4 in höherer Tonart). Die Strecke wird jedes Mal neu gemischt.
+2. **Runden:** Eine Runde = 8 Abschnitte + Portal-Atempause (~60 s). Ablauf: Einstieg (leicht) → Aufbau (Riser) → Höhepunkt (schwer, volle Musik) → Portal (Musik-Pause, Ringe, Durchfahrt, ~1,5 s Licht-Tunnel) → Atempause-Abschnitt. Nach jedem Portal: schneller (+3,5 m/s), schwerere Abschnitte (ab Runde 2 auch Stufe 5), andere Himmelsfarbe, neue Song-Variation (Runde 1 Strophe, Runde 2 gebrochener Beat mit anderen Akkorden, Runde 3 Finale; danach abwechselnd, ab Runde 4 in höherer Tonart). Die Strecke wird jedes Mal neu gemischt.
 3. **Weltwechsel:** Ein riesiges Portal (z. B. als Monsterschlund) taucht auf; Durchfahrt = 1,5 s Tunnel-Sequenz, Musikwechsel, dann ein leichter „Atempause“-Chunk in der neuen Welt.
 4. **Reihenfolge** im ersten Durchgang fest: Kürbis-Nacht → Pixel-Reich → Kipp-Wüste. Danach **Nexus**: jede weitere Welt zufällig, Tempo und Schwierigkeit weiter steigend.
 5. **Boss-Jagd** (ab Meilenstein 6): einmal pro Welt verfolgt dich zusätzlich die Kreatur der Welt für 1 Chunk.

@@ -282,7 +282,7 @@ export function laneLockedPassable(c: ChunkDef, lane: number, from: number, to: 
 
 /** Langeweile-Fehler: Spuren, auf denen man ohne Spurwechsel/Sprung durchkommt (leer = abwechslungsreich). */
 export function checkVariety(c: ChunkDef): string[] {
-  if (c.id.endsWith('_intro') || c.id.endsWith('_portal')) return [];
+  if (c.id.endsWith('_intro') || c.id.endsWith('_portal') || c.id.endsWith('_breather')) return [];
   const e: string[] = [];
   const windows: [number, number][] = c.difficulty <= 1 ? [[0, c.beats]] : [[0, c.beats / 2 + 0.5], [c.beats / 2 + 0.5, c.beats]];
   for (let lane = 0; lane < 3; lane++) {

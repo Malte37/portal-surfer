@@ -64,6 +64,10 @@ export class PlayerModel {
   private beat = 0;
   private speed01 = 0;
   private grind = 0;
+  /** 0..1 im Tunnel: lässige Show-Haltung, weiteres Carven. */
+  cruise = 0;
+  private carvePh = 0;
+  private carveAmt = 0;
   private t = 0;
   // Pose (weich nachgeführt)
   private air = 0;
@@ -240,22 +244,31 @@ export class PlayerModel {
     const ph = this.beat % 1;
     const bounce = (1 - ph) * (1 - ph) * (1 - ph) * (1 - air);
     const k = 1 - Math.exp(-14 * dt);
+    const cruise = this.cruise * (1 - air);
+    // Surfen: Brett pendelt sanft von Kante zu Kante (Carven), schneller mit Tempo
+    this.carvePh += dt * (1.5 + this.speed01 * 0.7 + cruise * 0.4);
+    const amtGoal = (1 - air) * (1 - grind) * (1 - boost * 0.6) * (1 + cruise * 1.3);
+    this.carveAmt += (amtGoal - this.carveAmt) * Math.min(1, dt * 4);
+    const ca = this.carveAmt;
+    const cv = Math.sin(this.carvePh) + Math.sin(this.carvePh * 2.3 + 1.1) * 0.25;
+    const pump = (1 - Math.min(1, Math.abs(cv))) * ca;
+    this.board.rotation.set(0, Math.sin(this.carvePh - 0.5) * 0.06 * ca, cv * 0.075 * ca);
 
     // Knie: Grundhocke, tiefer mit Tempo, Boost, Rail, Landung; im Takt kurz einfedern
-    const crouchGoal = 0.2 + this.speed01 * 0.18 + boost * 0.5 + grind * 0.45 + air * 0.3 + grab * 0.35 + bounce * 0.1;
+    const crouchGoal = 0.2 + this.speed01 * 0.18 + boost * 0.5 + grind * 0.45 + air * 0.3 + grab * 0.35 + bounce * 0.1 + pump * 0.07 + cruise * 0.12;
     this.crouch += (crouchGoal - this.crouch) * k;
     const c = Math.min(1.2, this.crouch + squash * 2.2);
     const ls = 1 - c * 0.2;
     this.legs.scale.set(1 + c * 0.08, ls, 1);
     // Oberkörper: nach vorn gebeugt, seitlich in die Kurve, Hüfte schiebt gegen, leichtes Atmen
-    this.upper.position.set(-lean * 0.06, HIP * ls - c * 0.02, c * 0.04);
+    this.upper.position.set(-lean * 0.06 + cv * 0.035 * ca, HIP * ls - c * 0.02, c * 0.04);
     this.upper.rotation.set(
-      -(0.02 + c * 0.2 + boost * 0.3) + Math.sin(t * 2.2) * 0.02,
-      lean * 0.25 + Math.sin(t * 1.3) * 0.05 * ride - grind * 0.55,
-      lean * 0.35 + Math.sin(t * 22) * 0.04 * grind,
+      -(0.02 + c * 0.2 + boost * 0.3) + Math.sin(t * 2.2) * 0.02 + cruise * 0.14,
+      lean * 0.25 + Math.sin(t * 1.3) * 0.05 * ride - grind * 0.55 + Math.sin(this.carvePh - 0.9) * 0.07 * ca,
+      lean * 0.35 + Math.sin(t * 22) * 0.04 * grind - cv * 0.06 * ca,
     );
     // Kopf: schaut nach vorn (auch quer auf der Rail), nickt im Takt, blickt in die Fahrtrichtung
-    this.head.rotation.set(0.12 + c * 0.18 - bounce * 0.08 + boost * 0.15, -lean * 0.35 - grind * 0.9, -lean * 0.12);
+    this.head.rotation.set(0.12 + c * 0.18 - bounce * 0.08 + boost * 0.15, -lean * 0.35 - grind * 0.9 + Math.sin(this.carvePh - 0.3) * 0.08 * ca, -lean * 0.12 + cv * 0.03 * ca);
 
     // Arme: Ziele je Lage mischen [Abspreizen, Vor/Zurück, Ellbogen]
     const g = this.armGoal;
@@ -267,6 +280,13 @@ export class PlayerModel {
       let out = 0.26 + sw * 0.04 * sx;
       let fwd = front ? 0.38 + sw * 0.06 : -0.32 - sw * 0.06;
       let elb = front ? 0.75 : 0.45;
+      // Carven: Arme gehen leicht mit der Kante mit
+      out += cv * sx * 0.1 * ca;
+      fwd += front ? cv * 0.06 * ca : 0;
+      // Tunnel: hinterer Arm weit raus wie an einer Welle, vorderer zeigt nach vorn
+      out += cruise * (front ? 0.25 : 0.95);
+      fwd += cruise * (front ? 0.45 : -0.35);
+      elb -= cruise * (front ? 0.35 : 0.2);
       // Spurwechsel: äußerer Arm geht hoch zum Ausbalancieren
       out += Math.max(0, lean * sx) * 0.9;
       out = out * ride;

@@ -35,6 +35,12 @@ describe('Spawner', () => {
     expect(sp.pick(17).id).toBe('any_portal');
   });
 
+  it('nach jedem Portal kommt die Atempause', () => {
+    const sp = new Spawner(lib, () => {}, () => 20, seeded(3));
+    expect(sp.pick(9).id).toBe('pumpkin_breather');
+    expect(sp.pick(18).id).toBe('pumpkin_breather');
+    for (let i = 1; i < 9; i++) expect(sp.pick(i).id).not.toBe('pumpkin_breather');
+  });
   it('startet mit dem Intro und hält die Kurve ein, nie zwei sehr schwere hintereinander', () => {
     for (let seed = 1; seed < 40; seed++) {
       const sp = new Spawner(lib, () => {}, () => 20, seeded(seed));
@@ -50,7 +56,7 @@ describe('Spawner', () => {
       }
       expect(sp2.pick(0).id).toBe('pumpkin_d1_intro');
       for (const { d, i } of ids) {
-        if (i === 0 || i % 9 === 8) continue;
+        if (i === 0 || i % 9 === 8 || i % 9 === 0) continue; // Intro, Portal, Atempause
         const [min, max] = difficultyRange(i);
         expect(d).toBeGreaterThanOrEqual(min);
         expect(d).toBeLessThanOrEqual(max);
