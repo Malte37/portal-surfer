@@ -41,8 +41,8 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [ ] Fairness-Test laut TECH.md (Build schlägt bei unfairen Chunks fehl)
 - [ ] 12 Chunks für die Kürbis-Nacht (Stufe 1–4) als Graubox
 - [ ] Schwierigkeitskurve
-- [ ] Kollaps: Abstandsleiste, Erholung, Crash-Strafe, Kollaps-Wand sichtbar
-- [ ] Game-Over-Screen mit „Nochmal“ (1 Tipp), Rekord speichern
+- [x] Kollaps: Abstandsleiste, Erholung, Crash-Strafe, Kollaps-Wand sichtbar
+- [x] Game-Over-Screen mit „Nochmal“ (1 Tipp), Rekord speichern
 - [ ] Debug-Parameter `chunk`, `god`, `speed`, `slow`
 - [ ] Mehr Hindernis-Vielfalt: `mover`, Rampen/Kicker für große Sprünge, Kombinationen über mehrere Beats (Wunsch nach Handy-Test)
 
@@ -54,7 +54,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [ ] Song der Kürbis-Nacht in Version A und B, Crossfade beim Sprung
 - [ ] Riser vor Riss-Wänden
 - [ ] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Grind, Splitter, Kollaps)
-- [ ] Kombo-System, Boost-Leiste, Boost zünden (Wischen runter)
+- [ ] Kombo-System (✓ vorgezogen in M3), Boost-Leiste, Boost zünden (Wischen runter)
 - [ ] Tricks in der Luft, Grind auf Rails, Near Miss – mehrere Trick-Varianten, die richtig cool aussehen (Salto, Schraube, Grab)
 
 **Fertig, wenn:** Gute Runs fühlen sich rhythmisch an – Sprünge landen von selbst auf dem Beat.
@@ -85,7 +85,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 ## M7 – Drumherum
 
 - [ ] Startbildschirm mit Figur vor dem Portal, entdeckte Welten
-- [ ] Tutorial im ersten Run
+- [ ] Tutorial im ersten Run (Vorstufe da: „TIPPEN!“-Hinweis bei den ersten 3 erzwungenen Wechseln)
 - [ ] Splitter, Garage mit 6 Boards
 - [ ] Einstellungen (Lautstärke, Lichtblitze, Kamerazittern, Qualität)
 - [ ] Pause bei App-Wechsel
@@ -125,6 +125,11 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Rettung in letzter Sekunde ignoriert den Cooldown.
 - 19.12.2026: Bonbon-Welt B ist hell (Himmelblau/Rosa), Kürbis-Nacht A dunkel – maximaler Kontrast beim Sprung.
 - 19.12.2026: Debug: `dim=B` (Start-Dimension), `rift=1` (nur Riss-Wände zum Üben).
+- 19.12.2026: Bildsprache nach Handy-Test: Hindernisse, die man per Dimensionswechsel umgeht, haben Risse im Licht der Zieldimension (Cyan in A, Orange in B). Ohne Risse = in beiden Dimensionen, nur ausweichen. Riss-Licht pulsiert im Beat.
+- 19.12.2026: „Jetzt tippen“-Signal: Bildrand glüht ab 1 s vor einem Zwang in der Zielfarbe, pulsiert im Perfect-Fenster. Keine Pfeile, passt zu „Signale ohne HUD-Pfeile“.
+- 19.12.2026: Löcher als Abgrund mit leuchtenden Rändern und Licht der Zieldimension an der hinteren Innenkante.
+- 19.12.2026: Kollaps, Score (Distanz + Style × Kombo), Kombo, Game Over mit „Nochmal“ und Rekord aus M3/M4 vorgezogen – Wunsch nach mehr Sog („direkt nochmal spielen“).
+- 19.12.2026: Style-Punkte vorerst: Perfect 100, Rettung 50 (× Kombo). In `tuning.ts`.
 
 ## Offene Fragen
 

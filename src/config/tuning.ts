@@ -89,12 +89,19 @@ export const TUNING = {
     jetFlicker: 0.3, // s Düsen flackern in der anderen Farbe
     perfectTimeScale: 0.25,
     flashTime: 0.22, // s Bildschirm-Farbsaum beim Sprung
+    cueFrom: 1.0, // s vor Aufprall beginnt der Bildrand in der Zielfarbe zu glühen
+    hintShifts: 3, // so viele erzwungene Wechsel lang steht „TIPPEN!“ da (erste Runs)
   },
   combo: {
     max: 8,
     maxSpeedBonus: 0.1,
   },
+  score: {
+    perfect: 100, // Style-Punkte, werden mit Kombo multipliziert
+    rescue: 50,
+  },
   collapse: {
+    swallowTime: 0.7, // s Verschluck-Animation vor dem Game-Over-Screen
     start: 60,
     max: 100,
     regenPerSec: 3,

@@ -1,4 +1,6 @@
-// Hindernisse in der Welt: Daten + Meshes aus Pools, Geist-Umrisse der anderen Dimension.
+// Hindernisse in der Welt: Daten + Meshes aus Pools.
+// Bildsprache: Pink-Rot + Zacken = Gefahr. Risse mit dem Licht der ANDEREN Dimension
+// = „hier hilft ein Dimensionswechsel“. Hindernisse ohne Risse gibt es in beiden Dimensionen.
 import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { TUNING } from '../config/tuning';
@@ -8,7 +10,7 @@ import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
 import type { WorldConfig } from './worlds/WorldConfig';
 
-type PieceKind = ObstacleType | 'gapEdge';
+type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall';
 
 export interface Obstacle extends ObstacleData {
   hit: boolean;
@@ -27,6 +29,22 @@ export interface Obstacle extends ObstacleData {
 const LANES = TUNING.lanes.x;
 const O = TUNING.obstacles;
 const RIFT_W = 7.6;
+const LANE_W = 2.2;
+
+/** Ebene in der Fahrbahn mit Farbverlauf (Vertex-Farben) – für Abgrund-Optik. */
+function gradientPlane(w: number, segX: number, colorAt: (u: number, v: number) => number): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(w, 1, segX, 1);
+  const uv = g.attributes.uv;
+  const cols = new Float32Array(uv.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < uv.count; i++) {
+    c.setHex(colorAt(uv.getX(i), uv.getY(i)));
+    cols.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
 
 export class ObstacleField {
   readonly root = new THREE.Group();
@@ -34,10 +52,23 @@ export class ObstacleField {
   private readonly free: Obstacle[] = [];
   private readonly pools: Record<PieceKind, Pool<THREE.Mesh>>;
   private readonly ghostMats: Record<Dim, THREE.ShaderMaterial>;
+  /** Riss-Licht: Hindernis in A zeigt B-Licht und umgekehrt. */
+  private readonly riftMats: Record<Dim, THREE.MeshBasicMaterial>;
+  private readonly riftBase: Record<Dim, THREE.Color>;
+  private readonly gapWallMats: Record<DimTag, THREE.MeshBasicMaterial>;
 
   constructor(world: WorldConfig) {
-    // Geist der Dimension A (gesehen aus B) in A-Farbe und umgekehrt
     this.ghostMats = { A: ghostMaterial(world.A.ghost), B: ghostMaterial(world.B.ghost) };
+    this.riftBase = { A: new THREE.Color(world.B.ghost), B: new THREE.Color(world.A.ghost) };
+    this.riftMats = {
+      A: new THREE.MeshBasicMaterial({ color: world.B.ghost, fog: false }),
+      B: new THREE.MeshBasicMaterial({ color: world.A.ghost, fog: false }),
+    };
+    this.gapWallMats = {
+      A: new THREE.MeshBasicMaterial({ color: world.B.ghost, vertexColors: true }),
+      B: new THREE.MeshBasicMaterial({ color: world.A.ghost, vertexColors: true }),
+      both: new THREE.MeshBasicMaterial({ color: 0x6a3a8a, vertexColors: true }),
+    };
 
     const dangerMat = new THREE.MeshStandardMaterial({
       color: PALETTE.danger,
@@ -54,13 +85,16 @@ export class ObstacleField {
       fog: false,
     });
     const glowMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
-    const gapMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
 
+    // --- Geometrien ---
     const lowGeo = new THREE.BoxGeometry(O.width, O.lowHeight, O.lowDepth);
     lowGeo.translate(0, O.lowHeight / 2, 0);
+    const lz = O.lowDepth / 2 + 0.02;
+    const lowRift = mergeSimple(zigzag([[-0.85, 0.3, lz], [-0.5, 0.14, lz], [-0.15, 0.46, lz], [0.2, 0.16, lz], [0.55, 0.44, lz], [0.85, 0.25, lz]], 0.1));
+
     const wallGeo = new THREE.BoxGeometry(O.width, O.wallHeight, O.wallDepth);
     wallGeo.translate(0, O.wallHeight / 2, 0);
-    const wallDeco = mergeSimple([
+    const wallSpikes = mergeSimple([
       ...spikes(O.width, O.wallHeight, 4, 0.45),
       (() => {
         const g = new THREE.BoxGeometry(O.width + 0.04, 0.2, O.wallDepth + 0.04);
@@ -68,22 +102,34 @@ export class ObstacleField {
         return g;
       })(),
     ]);
-    // Lücke: Einheitslänge 1, wird in z skaliert
-    const gapGeo = new THREE.PlaneGeometry(2.2, 1);
-    gapGeo.rotateX(-Math.PI / 2);
-    gapGeo.translate(0, 0.02, 0);
-    const edgeGeo = new THREE.BoxGeometry(2.2, 0.06, 0.12);
+    const wz = O.wallDepth / 2 + 0.02;
+    const wallRift = mergeSimple([
+      ...zigzag([[-0.1, 0.1, wz], [-0.5, 0.8, wz], [0.15, 1.4, wz], [-0.35, 2.1, wz], [0.1, 2.6, wz]], 0.2),
+      ...zigzag([[0.6, 0.3, wz], [0.35, 0.9, wz], [0.7, 1.5, wz]], 0.1),
+    ]);
 
-    // Riss-Wand: breite Wand mit leuchtenden Rissen und Zacken
     const riftGeo = new THREE.BoxGeometry(RIFT_W, O.riftHeight, O.riftDepth);
     riftGeo.translate(0, O.riftHeight / 2, 0);
     const zf = O.riftDepth / 2 + 0.03;
-    const riftDeco = mergeSimple([
-      ...spikes(RIFT_W, O.riftHeight, 9, 0.6),
-      ...zigzag([[-3.2, 0.2, zf], [-2.4, 1.4, zf], [-2.9, 2.3, zf], [-1.8, 3.4, zf], [-2.2, 4.1, zf]], 0.14),
-      ...zigzag([[0.2, 0.1, zf], [-0.5, 1.2, zf], [0.6, 2.1, zf], [-0.2, 3.2, zf], [0.4, 4.1, zf]], 0.16),
-      ...zigzag([[3.1, 0.2, zf], [2.3, 1.5, zf], [3.0, 2.6, zf], [2.2, 3.6, zf], [2.7, 4.1, zf]], 0.14),
+    const riftSpikes = mergeSimple(spikes(RIFT_W, O.riftHeight, 9, 0.6));
+    const riftRift = mergeSimple([
+      ...zigzag([[-3.2, 0.2, zf], [-2.4, 1.4, zf], [-2.9, 2.3, zf], [-1.8, 3.4, zf], [-2.2, 4.1, zf]], 0.22),
+      ...zigzag([[0.2, 0.1, zf], [-0.5, 1.2, zf], [0.6, 2.1, zf], [-0.2, 3.2, zf], [0.4, 4.1, zf]], 0.3),
+      ...zigzag([[3.1, 0.2, zf], [2.3, 1.5, zf], [3.0, 2.6, zf], [2.2, 3.6, zf], [2.7, 4.1, zf]], 0.22),
+      ...zigzag([[-2.4, 1.4, zf], [-1.2, 1.7, zf], [-0.5, 1.2, zf]], 0.1),
+      ...zigzag([[0.6, 2.1, zf], [1.6, 2.4, zf], [3.0, 2.6, zf]], 0.1),
     ]);
+
+    // Abgrund: dunkle Mitte, Seiten leicht violett; Einheitslänge 1, in z skaliert
+    const gapGeo = gradientPlane(LANE_W, 6, (u) => (Math.abs(u - 0.5) > 0.4 ? 0x1a0a28 : 0x000000));
+    gapGeo.translate(0, 0.02, 0);
+    // „Hintere Innenwand“: Licht von unten am fernen Rand
+    const gapWallGeo = gradientPlane(LANE_W, 1, (_u, v) => (v > 0.5 ? 0xffffff : 0x000000));
+    gapWallGeo.scale(1, 1, 1.6);
+    gapWallGeo.translate(0, 0.025, 0);
+    const edgeGeo = new THREE.BoxGeometry(LANE_W, 0.08, 0.14);
+    const sideGeo = new THREE.BoxGeometry(0.1, 0.08, 1);
+
     // Risse auf der Fahrbahn: Einheitslänge in +z, wird skaliert
     const crackParts: THREE.BufferGeometry[] = [];
     for (const lx of LANES) {
@@ -93,22 +139,33 @@ export class ObstacleField {
     }
     const crackGeo = mergeSimple(crackParts);
 
-    const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, deco?: THREE.BufferGeometry) => () => {
+    // --- Pools ---
+    const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, spike?: THREE.BufferGeometry, rift?: THREE.BufferGeometry) => () => {
       const m = new THREE.Mesh(geo, mat);
       m.userData.solid = mat;
-      if (deco) m.add(new THREE.Mesh(deco, glowMat));
+      if (spike) {
+        const s = new THREE.Mesh(spike, glowMat);
+        m.add(s);
+        m.userData.spikes = s;
+      }
+      if (rift) {
+        const r = new THREE.Mesh(rift, this.riftMats.A);
+        m.add(r);
+        m.userData.rift = r;
+      }
       m.visible = false;
       this.root.add(m);
       return m;
     };
     this.pools = {
-      low: new Pool(mk(lowGeo, dangerMat), 12),
-      wall: new Pool(mk(wallGeo, darkMat, wallDeco), 12),
-      gap: new Pool(mk(gapGeo, gapMat), 8),
+      low: new Pool(mk(lowGeo, dangerMat, undefined, lowRift), 12),
+      wall: new Pool(mk(wallGeo, darkMat, wallSpikes, wallRift), 12),
+      gap: new Pool(mk(gapGeo, new THREE.MeshBasicMaterial({ vertexColors: true })), 8),
       gapEdge: new Pool(mk(edgeGeo, glowMat), 16),
+      gapSide: new Pool(mk(sideGeo, glowMat), 16),
+      gapWall: new Pool(mk(gapWallGeo, this.gapWallMats.both), 8),
       riftwall: new Pool(() => {
-        const m = mk(riftGeo, darkMat, riftDeco)();
-        // Jede Riss-Wand bekommt eigene Risse mit eigener Deckkraft
+        const m = mk(riftGeo, darkMat, riftSpikes, riftRift)();
         const crack = new THREE.Mesh(
           crackGeo,
           new THREE.MeshBasicMaterial({
@@ -143,28 +200,37 @@ export class ObstacleField {
     o.crack = null;
     o.pieces.length = o.kinds.length = 0;
 
-    const add = (kind: PieceKind, x: number, offset: number, sz = 1): THREE.Mesh => {
+    const add = (kind: PieceKind, x: number, y: number, offset: number, sz = 1): THREE.Mesh => {
       const m = this.pools[kind].acquire();
       m.visible = true;
-      m.position.set(x, kind === 'gapEdge' ? 0.03 : 0, 0);
+      m.position.set(x, y, 0);
       m.scale.set(1, 1, sz);
       m.userData.offset = offset;
+      if (kind === 'gapWall') m.userData.solid = this.gapWallMats[dim];
+      const rift = m.userData.rift as THREE.Mesh | undefined;
+      if (rift && dim !== 'both') rift.material = this.riftMats[dim];
       o.pieces.push(m);
       o.kinds.push(kind);
       return m;
     };
     if (type === 'riftwall') {
-      const m = add('riftwall', 0, 0);
+      const m = add('riftwall', 0, 0, 0);
       o.crack = m.userData.crack as THREE.Mesh;
     } else {
       for (let l = 0; l < 3; l++) {
         if ((o.lanes & (1 << l)) === 0) continue;
+        const x = LANES[l];
         if (type === 'gap') {
-          add('gap', LANES[l], 0, o.length);
-          add('gapEdge', LANES[l], -o.length / 2);
-          add('gapEdge', LANES[l], o.length / 2);
+          const half = o.length / 2;
+          add('gap', x, 0, 0, o.length);
+          add('gapWall', x, 0, -half + 0.8);
+          add('gapEdge', x, 0.04, -half);
+          add('gapEdge', x, 0.04, half);
+          // Seitenkanten nur an Spuren ohne Nachbar-Lücke
+          if (l === 0 || (o.lanes & (1 << (l - 1))) === 0) add('gapSide', x - LANE_W / 2, 0.04, 0, o.length);
+          if (l === 2 || (o.lanes & (1 << (l + 1))) === 0) add('gapSide', x + LANE_W / 2, 0.04, 0, o.length);
         } else {
-          add(type, LANES[l], 0);
+          add(type, x, 0, 0);
         }
       }
     }
@@ -178,9 +244,19 @@ export class ObstacleField {
     const gm = o.dim === 'both' ? null : this.ghostMats[o.dim];
     for (const m of o.pieces) {
       m.material = ghost && gm ? gm : (m.userData.solid as THREE.Material);
-      for (const c of m.children) if (c !== o.crack) c.visible = !ghost;
+      const s = m.userData.spikes as THREE.Mesh | undefined;
+      const r = m.userData.rift as THREE.Mesh | undefined;
+      if (s) s.visible = !ghost;
+      if (r) r.visible = !ghost && o.dim !== 'both';
     }
     if (o.crack && ghost) o.crack.visible = false;
+  }
+
+  /** Riss-Licht pulsieren lassen (beat: 0..1 Phase im Beat). */
+  pulse(beat: number): void {
+    const k = 0.8 + 0.6 * Math.pow(1 - beat, 3);
+    this.riftMats.A.color.copy(this.riftBase.A).multiplyScalar(k);
+    this.riftMats.B.color.copy(this.riftBase.B).multiplyScalar(k);
   }
 
   /** Nach einem Sprung: jedes Hindernis wechselt, wenn die Welle es erreicht. */

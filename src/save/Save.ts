@@ -1,0 +1,80 @@
+// localStorage: Rekorde, Splitter, Boards, Einstellungen. Versioniert.
+
+export interface SaveData {
+  version: 1;
+  bestScore: number;
+  bestDistance: number;
+  furthestWorld: number;
+  shards: number;
+  ownedBoards: string[];
+  selectedBoard: string;
+  tutorialDone: boolean;
+  /** Erfolgreiche erzwungene Dimensionswechsel (für den „TIPPEN!“-Hinweis). */
+  hintShifts: number;
+  settings: { music: number; sfx: number; reduceFlashes: boolean; noShake: boolean; quality: 'auto' | 'high' | 'low' };
+}
+
+export const SAVE_KEY = 'portalSurfer.v1';
+
+export function defaultSave(): SaveData {
+  return {
+    version: 1,
+    bestScore: 0,
+    bestDistance: 0,
+    furthestWorld: 0,
+    shards: 0,
+    ownedBoards: ['starter'],
+    selectedBoard: 'starter',
+    tutorialDone: false,
+    hintShifts: 0,
+    settings: { music: 0.8, sfx: 0.8, reduceFlashes: false, noShake: false, quality: 'auto' },
+  };
+}
+
+/** Liest gespeicherte Daten; bei unbekannter Version oder Fehler Standardwerte. */
+export function parseSave(raw: string | null): SaveData {
+  const d = defaultSave();
+  if (!raw) return d;
+  try {
+    const o = JSON.parse(raw) as Partial<SaveData>;
+    if (!o || o.version !== 1) return d;
+    return { ...d, ...o, settings: { ...d.settings, ...(o.settings ?? {}) } };
+  } catch {
+    return d;
+  }
+}
+
+export class Save {
+  data: SaveData;
+
+  constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null = typeof localStorage !== 'undefined' ? localStorage : null) {
+    this.data = parseSave(this.safeGet());
+  }
+
+  private safeGet(): string | null {
+    try {
+      return this.storage?.getItem(SAVE_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  write(): void {
+    try {
+      this.storage?.setItem(SAVE_KEY, JSON.stringify(this.data));
+    } catch {
+      // Privater Modus o. Ä.: ohne Speichern weiterspielen
+    }
+  }
+
+  /** Trägt einen Run ein, gibt true zurück bei neuem Score-Rekord. */
+  submitRun(score: number, distance: number, world: number): boolean {
+    const d = this.data;
+    const record = score > d.bestScore;
+    d.bestScore = Math.max(d.bestScore, Math.floor(score));
+    d.bestDistance = Math.max(d.bestDistance, Math.floor(distance));
+    d.furthestWorld = Math.max(d.furthestWorld, world);
+    this.write();
+    return record;
+  }
+}

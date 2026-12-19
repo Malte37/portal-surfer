@@ -22,8 +22,10 @@ import { Events } from './Events';
 import { DEBUG, DebugOverlay } from '../debug/Debug';
 import { Screens } from '../ui/Screens';
 import { Hud } from '../ui/Hud';
+import { Save } from '../save/Save';
+import { Collapse } from '../world/Collapse';
 
-export type GameState = 'boot' | 'title' | 'run' | 'gameover';
+export type GameState = 'boot' | 'title' | 'run' | 'dying' | 'gameover';
 
 const RAD = Math.PI / 180;
 const CHUNK_SECONDS = TUNING.chunk.beats * SECONDS_PER_BEAT;
@@ -39,6 +41,8 @@ export class Game {
   private readonly model = new PlayerModel();
   private readonly player = new Player();
   private readonly dim = new DimensionSystem();
+  private readonly save = new Save();
+  private readonly collapse = new Collapse();
   private readonly wave = new DimensionWave();
   private readonly track: Track;
   private readonly obstacles: ObstacleField;
@@ -69,6 +73,10 @@ export class Game {
   private perfectSlowmo = 0;
   private jetFlicker = 0;
   private perfects = 0;
+  private style = 0;
+  private combo = 1;
+  private maxCombo = 1;
+  private dying = 0;
 
   constructor(root: HTMLElement) {
     this.gfx = new Renderer(root);
@@ -141,11 +149,33 @@ export class Game {
   private setState(s: GameState): void {
     this.state = s;
     if (s === 'title') {
+      this.screens.hideAll();
       this.hud.show(false);
-      this.screens.showTitle(() => this.setState('run'));
+      this.obstacles.clear();
+      this.loop.timeScale = 1;
+      this.dim.reset('A');
+      this.applyDimInstant('A');
+      this.screens.showTitle(this.save.data.bestScore, () => this.setState('run'));
     } else if (s === 'run') {
       this.screens.hideAll();
       this.startRun();
+    } else if (s === 'dying') {
+      // Der Kollaps verschluckt dich
+      this.dying = TUNING.collapse.swallowTime;
+      this.screens.showSwallow();
+      this.hud.setCue(0, '#fff');
+      this.hud.setHint(false, '#fff');
+    } else if (s === 'gameover') {
+      this.loop.timeScale = 1;
+      this.hud.show(false);
+      const score = this.score;
+      const prevBest = this.save.data.bestScore;
+      const record = this.save.submitRun(score, this.distance, 0);
+      this.screens.showGameOver(
+        { score, distance: this.distance, world: this.world.name, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo },
+        () => this.setState('run'),
+        () => this.setState('title'),
+      );
     }
   }
 
@@ -155,11 +185,14 @@ export class Game {
     this.applyDimInstant(DEBUG.dim);
     this.obstacles.clear();
     this.spawner.reset();
-    this.runTime = this.distance = this.crashes = this.perfects = 0;
+    this.runTime = this.distance = this.crashes = this.perfects = this.style = 0;
+    this.combo = this.maxCombo = 1;
+    this.collapse.reset();
+    this.loop.timeScale = 1;
+    this.hud.setCombo(1);
     this.speed = this.baseSpeed();
     this.model.body.rotation.set(0, 0, 0);
     this.flip = 0;
-    this.hud.setCrashes(0);
     this.hud.show(true);
   }
 
@@ -183,6 +216,7 @@ export class Game {
       if (this.dim.tryRescue(isFree(this.probe, list, otherDim(this.dim.active)))) {
         this.loop.timeScale = 1;
         this.onShifted(false);
+        this.style += TUNING.score.rescue * this.combo;
         this.hud.popup('GERETTET!', 'rescue');
       }
       return;
@@ -191,8 +225,17 @@ export class Game {
     if (!this.dim.shift()) return;
     const perfect = isPerfectTime(threat);
     this.onShifted(perfect);
+    if (threat !== null) {
+      // Erzwungener Wechsel: Perfect erhöht die Kombo, sonst zurück auf ×1
+      this.save.data.hintShifts++;
+      this.combo = perfect ? Math.min(TUNING.combo.max, this.combo + 1) : 1;
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
+      this.hud.setCombo(this.combo);
+    }
     if (perfect) {
       this.perfects++;
+      this.style += TUNING.score.perfect * this.combo;
+      this.collapse.perfect();
       this.perfectSlowmo = DT.perfectSlowmo;
       this.rig.kick();
       this.hud.popup('PERFECT!', 'perfect');
@@ -257,10 +300,16 @@ export class Game {
     return Math.min(s.max, s.start + (this.runTime / CHUNK_SECONDS) * s.perChunk);
   }
 
+  private get score(): number {
+    return this.distance + this.style;
+  }
+
   private tick = (dt: number, realDt: number): void => {
     this.t += dt;
     if (this.state === 'run') this.updateRun(dt, realDt);
-    else this.updateTitle(dt);
+    else if (this.state === 'dying') this.updateDying(dt, realDt);
+    else if (this.state === 'title') this.updateTitle(dt);
+    this.obstacles.pulse((this.t % SECONDS_PER_BEAT) / SECONDS_PER_BEAT);
 
     this.wave.update(dt);
     this.blendColors(this.wave.progress);
@@ -304,8 +353,26 @@ export class Game {
     this.crashes++;
     this.rig.crash();
     this.hud.flashCrash();
-    this.hud.setCrashes(this.crashes);
+    this.collapse.crash();
+    this.combo = 1;
+    this.hud.setCombo(1);
     this.events.emit('crash', undefined);
+  }
+
+  /** Verschluck-Animation, Welt läuft in Zeitlupe weiter. */
+  private updateDying(dt: number, realDt: number): void {
+    this.loop.timeScale = 0.35;
+    this.dying -= realDt;
+    const dz = this.speed * dt;
+    this.track.advance(dz);
+    this.obstacles.advance(dz);
+    this.updatePlayerVisuals(dt);
+    this.speedLines.update(dt, this.speed);
+    this.rig.update(dt, this.player.x, this.player.y, this.speed);
+    if (this.dying <= 0) {
+      this.save.write();
+      this.setState('gameover');
+    }
   }
 
   private updateRun(dt: number, realDt: number): void {
@@ -317,7 +384,8 @@ export class Game {
 
     this.runTime += dt;
     p.update(dt);
-    this.speed = this.baseSpeed() * p.speedFactor;
+    const comboBonus = 1 + ((this.combo - 1) / (TUNING.combo.max - 1)) * TUNING.combo.maxSpeedBonus;
+    this.speed = this.baseSpeed() * p.speedFactor * comboBonus;
     const dz = this.speed * dt;
     this.distance += dz;
 
@@ -340,11 +408,28 @@ export class Game {
       }
     }
 
+    this.collapse.update(dt, 0);
     this.updateWarnings(list);
+    this.updateCue();
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
     this.rig.update(dt, p.x, p.y, this.speed);
-    this.hud.setDistance(this.distance);
+    this.hud.setStats(this.score, this.distance, this.collapse.value);
+    if (this.collapse.swallowed) this.setState('dying');
+  }
+
+  /** Bildrand glüht in der Zielfarbe, je näher der Zwang; im Perfect-Fenster pulsiert er. */
+  private updateCue(): void {
+    const th = forcingThreat(this.obstacles.active, this.player.occupiedLane, this.dim.active, this.speed);
+    const target = hex(this.world[otherDim(this.dim.active)].jet);
+    let k = 0;
+    if (th !== null && th < DT.cueFrom && this.dim.cooldown <= 0) {
+      const beat = (this.runTime % SECONDS_PER_BEAT) / SECONDS_PER_BEAT;
+      k = isPerfectTime(th) ? 0.75 + 0.25 * Math.cos(beat * Math.PI * 2) : 0.1 + 0.45 * (1 - th / DT.cueFrom);
+    }
+    this.hud.setCue(k, target);
+    // Erste Runs: „TIPPEN!“ als Hinweis
+    this.hud.setHint(this.save.data.hintShifts < DT.hintShifts && th !== null && th < 0.8, target);
   }
 
   /** Risse auf der Fahrbahn vor Riss-Wände der aktiven Dimension, Düsen-Flackern. */

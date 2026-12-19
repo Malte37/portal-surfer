@@ -63,7 +63,9 @@ Erzwungen wird das durch **Riss-Wände**: Hindernisse über alle 3 Spuren, die n
 | --- | --- |
 | Fern (ab ~3 s) | Hindernis der aktuellen Dimension leuchtet pink-rot. Hindernisse der anderen Dimension sind als durchsichtiger Geist-Umriss in deren Farbe sichtbar. |
 | Mittel (~1,5 s) | Risse laufen über die Fahrbahn auf das Hindernis zu, Riser in der Musik, Düsen flackern kurz in der anderen Farbe. |
-| Nah (Perfect-Fenster) | Der Riss pulsiert hell im Beat. |
+| Nah (Perfect-Fenster) | Der Riss pulsiert hell im Beat, der Bildrand glüht pulsierend in der Zielfarbe. |
+
+**Merkregel für Spieler:** Hindernisse mit Rissen, durch die das Licht der anderen Dimension scheint (Cyan in A, Orange in B), lassen sich per Dimensionswechsel umgehen. Hindernisse ohne Risse existieren in beiden Dimensionen – nur ausweichen. Ab ~1 s vor einem erzwungenen Wechsel glüht der Bildrand in der Zielfarbe.
 
 ### Timing
 
