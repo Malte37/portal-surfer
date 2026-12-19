@@ -1,0 +1,8 @@
+{ "id": "pumpkin_d3_zigzag", "world": "pumpkin", "difficulty": 3, "beats": 16, "items": [
+  { "beat": 2, "type": "wall", "dim": "A", "lanes": [0, 1] },
+  { "beat": 4, "type": "wall", "dim": "B", "lanes": [1, 2] },
+  { "beat": 6, "type": "riftwall", "dim": "A" },
+  { "beat": 8, "type": "wall", "dim": "B", "lanes": [0, 2] },
+  { "beat": 10, "type": "gap", "dim": "A", "lanes": [0, 1, 2], "length": 2 },
+  { "beat": 14, "type": "riftwall", "dim": "B" }
+] }

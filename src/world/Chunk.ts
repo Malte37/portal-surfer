@@ -1,0 +1,165 @@
+// Chunk-Format, Prüfung des Formats und Fairness-Simulation (TECH.md → Fairness-Prüfung).
+import type { DimTag } from './Collision';
+
+export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover';
+
+export interface ChunkItem {
+  beat: number;
+  type: ChunkItemType;
+  dim: DimTag;
+  /** Spuren 0–2; fehlt bei riftwall. Beim mover: Startspur(en). */
+  lanes?: number[];
+  /** gap: Länge in Beats. */
+  length?: number;
+  /** mover: Zielspur(en). */
+  to?: number[];
+  /** mover: Beat, an dem er die Spur wechselt (vor `beat`). */
+  moveBeat?: number;
+}
+
+export interface ChunkDef {
+  id: string;
+  world: string;
+  difficulty: number;
+  beats: number;
+  items: ChunkItem[];
+}
+
+const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover'];
+/** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
+export const MIN_GAP_BEATS: Record<number, number> = { 1: 4, 2: 3, 3: 2, 4: 1.5, 5: 1 };
+/** Mover muss so viele Beats vor dem Aufprall die Spur wechseln. */
+export const MOVER_LEAD_BEATS = 1.5;
+/** Lücken bis zu dieser Länge (Beats) sind springbar. */
+export const JUMPABLE_GAP_BEATS = 1;
+
+const isHalf = (n: number): boolean => Number.isFinite(n) && Math.abs(n * 2 - Math.round(n * 2)) < 1e-9;
+const validLanes = (l: unknown): l is number[] =>
+  Array.isArray(l) && l.length > 0 && l.length <= 3 && l.every((x) => x === 0 || x === 1 || x === 2) && new Set(l).size === l.length;
+
+/** Formatfehler (leer = gültig). */
+export function validateChunk(c: ChunkDef): string[] {
+  const e: string[] = [];
+  if (!c.id) e.push('id fehlt');
+  if (c.beats !== 16) e.push('beats muss 16 sein');
+  if (!(c.difficulty >= 1 && c.difficulty <= 5 && Number.isInteger(c.difficulty))) e.push('difficulty 1–5');
+  if (!Array.isArray(c.items)) return [...e, 'items fehlt'];
+  c.items.forEach((it, i) => {
+    const p = `item ${i} (${it.type}@${it.beat})`;
+    if (!TYPES.includes(it.type)) e.push(`${p}: unbekannter Typ`);
+    if (!isHalf(it.beat) || it.beat < 0 || it.beat >= c.beats) e.push(`${p}: beat ungültig`);
+    if (it.beat < 2) e.push(`${p}: Beat 0–1 muss frei sein`);
+    if (it.dim !== 'A' && it.dim !== 'B' && it.dim !== 'both') e.push(`${p}: dim ungültig`);
+    if (it.type === 'riftwall') {
+      if (it.lanes) e.push(`${p}: riftwall hat keine lanes`);
+      if (it.dim === 'both') e.push(`${p}: riftwall braucht A oder B`);
+    } else if (!validLanes(it.lanes)) e.push(`${p}: lanes ungültig`);
+    if (it.type === 'gap') {
+      const L = it.length ?? 0;
+      if (!isHalf(L) || L < 0.5 || L > 3) e.push(`${p}: length 0,5–3`);
+      if (it.beat + L > c.beats) e.push(`${p}: Lücke ragt über das Chunk-Ende`);
+    }
+    if (it.type === 'mover') {
+      if (it.lanes?.length !== 1) e.push(`${p}: mover hat genau eine Spur`);
+      if (!validLanes(it.to) || it.to.length !== 1 || Math.abs(it.to[0] - (it.lanes?.[0] ?? 9)) !== 1) e.push(`${p}: to = Nachbarspur`);
+      const mb = it.moveBeat ?? -1;
+      if (!isHalf(mb) || mb < 0 || it.beat - mb < MOVER_LEAD_BEATS) e.push(`${p}: moveBeat ≥ ${MOVER_LEAD_BEATS} Beats vor beat`);
+    }
+  });
+  return e;
+}
+
+// ---------- Fairness-Simulation ----------
+
+const STEPS_PER_BEAT = 2; // Halb-Beat-Schritte (0,2 s bei 150 BPM)
+const JUMP_STEPS = 3; // 0,6 s in der Luft (konservativ, echt 0,7 s)
+const SHIFT_GAP_STEPS = 2; // Dimensionssprünge mind. 0,4 s auseinander (konservativ, echt 0,25 s)
+
+interface SimState {
+  lane: number;
+  dim: 0 | 1; // 0 = A, 1 = B
+  air: number; // verbleibende Luft-Schritte
+  sinceShift: number;
+}
+
+const inDimTag = (tag: DimTag, d: 0 | 1): boolean => tag === 'both' || (tag === 'A' ? d === 0 : d === 1);
+
+/** Ist (Spur, Dimension, Luft) am Zeitpunkt `beat` blockiert? */
+export function blockedAt(c: ChunkDef, lane: number, d: 0 | 1, airborne: boolean, beat: number): boolean {
+  for (const it of c.items) {
+    if (!inDimTag(it.dim, d)) continue;
+    if (it.type === 'gap') {
+      const L = it.length ?? 0;
+      if (beat < it.beat - 1e-9 || beat >= it.beat + L - 1e-9) continue;
+      if (!it.lanes!.includes(lane)) continue;
+      if (!airborne || L > JUMPABLE_GAP_BEATS) return true;
+      continue;
+    }
+    if (Math.abs(beat - it.beat) > 0.25 - 1e-9) continue;
+    const lanes = it.type === 'riftwall' ? [0, 1, 2] : it.type === 'mover' ? it.to! : it.lanes!;
+    if (!lanes.includes(lane)) continue;
+    if (it.type === 'low' && airborne) continue;
+    return true;
+  }
+  return false;
+}
+
+/** Gibt es von diesem Startzustand einen kollisionsfreien Weg durch den Chunk? */
+function solvableFrom(c: ChunkDef, lane: number, dim: 0 | 1): boolean {
+  const total = c.beats * STEPS_PER_BEAT;
+  const key = (s: SimState): number => ((s.lane * 2 + s.dim) * 4 + s.air) * 3 + Math.min(s.sinceShift, 2);
+  let cur = new Map<number, SimState>([[0, { lane, dim, air: 0, sinceShift: 2 }]]);
+  for (let k = 0; k < total; k++) {
+    const next = new Map<number, SimState>();
+    const beat = (k + 1) / STEPS_PER_BEAT;
+    for (const s of cur.values()) {
+      // Höchstens eine Aktion pro Halb-Beat (realistische Reaktion)
+      const options: SimState[] = [{ ...s }];
+      if (s.lane > 0) options.push({ ...s, lane: s.lane - 1 });
+      if (s.lane < 2) options.push({ ...s, lane: s.lane + 1 });
+      if (s.sinceShift >= SHIFT_GAP_STEPS) options.push({ ...s, dim: s.dim === 0 ? 1 : 0, sinceShift: 0 });
+      if (s.air === 0) options.push({ ...s, air: JUMP_STEPS + 1 });
+      for (const o of options) {
+        const n: SimState = { lane: o.lane, dim: o.dim, air: Math.max(0, o.air - 1), sinceShift: Math.min(o.sinceShift + 1, 2) };
+        if (blockedAt(c, n.lane, n.dim, n.air > 0, beat)) continue;
+        next.set(key(n), n);
+      }
+    }
+    if (next.size === 0) return false;
+    cur = next;
+  }
+  return true;
+}
+
+/** Hindernis-Ereignisse als Zeitspannen [Start, Ende] in Beats. */
+function eventSpans(c: ChunkDef): [number, number][] {
+  const spans = c.items.map((it): [number, number] => [it.beat, it.type === 'gap' ? it.beat + (it.length ?? 0) : it.beat]);
+  spans.sort((a, b) => a[0] - b[0]);
+  // Gleichzeitige/überlappende Hindernisse = ein Ereignis
+  const merged: [number, number][] = [];
+  for (const s of spans) {
+    const last = merged[merged.length - 1];
+    if (last && s[0] <= last[1] + 1e-9) last[1] = Math.max(last[1], s[1]);
+    else merged.push([s[0], s[1]]);
+  }
+  return merged;
+}
+
+/** Fairness-Fehler (leer = fair). */
+export function checkFairness(c: ChunkDef): string[] {
+  const e = validateChunk(c);
+  if (e.length) return e;
+  if (c.difficulty >= 2 && !c.items.some((it) => it.type === 'riftwall')) e.push('ab Schwierigkeit 2 mindestens eine riftwall');
+  const minGap = MIN_GAP_BEATS[c.difficulty];
+  const spans = eventSpans(c);
+  for (let i = 1; i < spans.length; i++) {
+    const gap = spans[i][0] - spans[i - 1][1];
+    if (gap < minGap - 1e-9) e.push(`Ereignisse bei Beat ${spans[i - 1][1]} und ${spans[i][0]} zu dicht (min. ${minGap} Beats)`);
+  }
+  for (let lane = 0; lane < 3; lane++) {
+    for (const d of [0, 1] as const) {
+      if (!solvableFrom(c, lane, d)) e.push(`nicht lösbar ab Spur ${lane}, Dimension ${d === 0 ? 'A' : 'B'}`);
+    }
+  }
+  return e;
+}

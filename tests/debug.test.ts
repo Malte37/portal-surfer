@@ -4,11 +4,11 @@ import { parseDebugFlags } from '../src/debug/Debug';
 describe('parseDebugFlags', () => {
   it('liefert Standardwerte ohne Parameter', () => {
     const f = parseDebugFlags('');
-    expect(f).toEqual({ debug: false, god: false, world: null, chunk: null, speed: null, slow: 1, skipTutorial: false, dim: 'A', rift: false });
+    expect(f).toEqual({ debug: false, god: false, world: null, chunk: null, speed: null, slow: 1, skipTutorial: false, dim: 'A' });
   });
   it('liest alle Parameter', () => {
-    const f = parseDebugFlags('?debug=1&god=1&world=pixel&chunk=x&speed=30&slow=0.5&skipTutorial=1&dim=b&rift=1');
-    expect(f).toEqual({ debug: true, god: true, world: 'pixel', chunk: 'x', speed: 30, slow: 0.5, skipTutorial: true, dim: 'B', rift: true });
+    const f = parseDebugFlags('?debug=1&god=1&world=pixel&chunk=x&speed=30&slow=0.5&skipTutorial=1&dim=b');
+    expect(f).toEqual({ debug: true, god: true, world: 'pixel', chunk: 'x', speed: 30, slow: 0.5, skipTutorial: true, dim: 'B' });
   });
   it('ignoriert ungültige Werte', () => {
     const f = parseDebugFlags('?speed=abc&slow=-2');

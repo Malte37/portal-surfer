@@ -1,0 +1,8 @@
+{ "id": "pumpkin_d3_moverrift", "world": "pumpkin", "difficulty": 3, "beats": 16, "items": [
+  { "beat": 5, "type": "mover", "dim": "A", "lanes": [0], "to": [1], "moveBeat": 2.5 },
+  { "beat": 7, "type": "riftwall", "dim": "B" },
+  { "beat": 9, "type": "wall", "dim": "both", "lanes": [0, 1] },
+  { "beat": 9, "type": "low", "dim": "both", "lanes": [2] },
+  { "beat": 11, "type": "riftwall", "dim": "A" },
+  { "beat": 13, "type": "gap", "dim": "B", "lanes": [0, 1, 2], "length": 1 }
+] }

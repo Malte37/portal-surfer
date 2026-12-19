@@ -1,0 +1,359 @@
+// Prozedurale Musik: Song in Version A und B laufen parallel, Umblenden in 80 ms beim Dimensionssprung.
+// Ein Sequencer-Callback pro Sechzehntel spielt beide Versionen synchron.
+import type * as ToneNS from 'tone';
+import { TUNING } from '../config/tuning';
+import { melodyEvents, transpose, type NoteEvent, type SongDef } from './songs/SongDef';
+import { LEVEL_FOR } from './levels';
+
+type T = typeof ToneNS;
+
+const DB = {
+  kick: -5,
+  snare: -13,
+  hat: -21,
+  openHat: -22,
+  crash: -20,
+  bassA: -11,
+  bassB: -15,
+  organA: -21,
+  glockB: -17,
+  padA: -27,
+  padB: -27,
+  arpA: -23,
+  arpB: -28,
+  leadA: -17,
+  leadB: -22,
+};
+
+export class Music {
+  private readonly busA: ToneNS.Gain;
+  private readonly busB: ToneNS.Gain;
+  private readonly duck: ToneNS.Gain;
+  private readonly filter: ToneNS.Filter;
+  readonly out: ToneNS.Gain;
+  private readonly transport: ReturnType<T['getTransport']>;
+
+  // Schlagzeug (für beide Dimensionen gleich)
+  private readonly kick: ToneNS.MembraneSynth;
+  private readonly snare: ToneNS.NoiseSynth;
+  private readonly snareBody: ToneNS.MembraneSynth;
+  private readonly hat: ToneNS.NoiseSynth;
+  private readonly openHat: ToneNS.NoiseSynth;
+  private readonly crashCym: ToneNS.NoiseSynth;
+  // Dimension A
+  private readonly bassA: ToneNS.MonoSynth;
+  private readonly organA: ToneNS.PolySynth;
+  private readonly padA: ToneNS.PolySynth;
+  private readonly arpA: ToneNS.Synth;
+  private readonly leadA: ToneNS.Synth;
+  // Dimension B
+  private readonly bassB: ToneNS.Synth;
+  private readonly glockB: ToneNS.PolySynth;
+  private readonly padB: ToneNS.PolySynth;
+  private readonly arpB: ToneNS.Synth;
+  private readonly leadB: ToneNS.Synth;
+
+  private readonly leads: NoteEvent[][];
+  private level = 0;
+  private wantedLevel = 0;
+  private combo = 1;
+  private playing = false;
+  private startBar = 0;
+
+  constructor(
+    private readonly Tone: T,
+    private readonly song: SongDef,
+    destination: ToneNS.InputNode,
+  ) {
+    const t = Tone;
+    this.transport = t.getTransport();
+    this.transport.bpm.value = song.bpm;
+    this.leads = song.leads.map((l) => melodyEvents(l));
+
+    // --- Busse ---
+    this.out = new t.Gain(1).connect(destination);
+    this.filter = new t.Filter({ type: 'lowpass', frequency: 20000, Q: 0.7 }).connect(this.out);
+    this.duck = new t.Gain(1).connect(this.filter); // Sidechain-Pumpen auf allen Synths
+    this.busA = new t.Gain(1).connect(this.duck);
+    this.busB = new t.Gain(0).connect(this.duck);
+    const drums = new t.Gain(1).connect(this.filter);
+    // Faltungshall: läuft nativ im Browser (Freeverb rechnet in JavaScript → zu teuer fürs iPhone)
+    const reverb = new t.Reverb({ decay: 2.4, preDelay: 0.01, wet: 1 }).connect(this.duck);
+    const revSend = new t.Gain(0.22).connect(reverb);
+    const delay = new t.FeedbackDelay({ delayTime: '8n.', feedback: 0.32, wet: 1 }).connect(this.duck);
+    const delSendA = new t.Gain(0.2).connect(delay);
+    const delSendB = new t.Gain(0.14).connect(delay);
+
+    // --- Schlagzeug ---
+    // Etwas Verzerrung: Obertöne machen die Kick auch auf Handy-Lautsprechern hörbar
+    const kickDist = new t.Distortion(0.28).connect(drums);
+    this.kick = new t.MembraneSynth({
+      pitchDecay: 0.045,
+      octaves: 6,
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.001, decay: 0.34, sustain: 0, release: 0.1 },
+      volume: DB.kick,
+    }).connect(kickDist);
+    const snareFilter = new t.Filter({ type: 'bandpass', frequency: 1900, Q: 0.7 }).connect(drums);
+    snareFilter.connect(revSend);
+    this.snare = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.17, sustain: 0 }, volume: DB.snare }).connect(snareFilter);
+    this.snareBody = new t.MembraneSynth({
+      pitchDecay: 0.02,
+      octaves: 2,
+      envelope: { attack: 0.001, decay: 0.12, sustain: 0 },
+      volume: DB.snare - 4,
+    }).connect(drums);
+    const hatFilter = new t.Filter({ type: 'highpass', frequency: 7500 }).connect(drums);
+    this.hat = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.035, sustain: 0 }, volume: DB.hat }).connect(hatFilter);
+    this.openHat = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.002, decay: 0.28, sustain: 0 }, volume: DB.openHat }).connect(hatFilter);
+    const crashFilter = new t.Filter({ type: 'highpass', frequency: 4500 }).connect(drums);
+    this.crashCym = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.002, decay: 1.8, sustain: 0 }, volume: DB.crash }).connect(crashFilter);
+
+    // --- Dimension A: düster, verzerrte Orgel ---
+    const bassADist = new t.Distortion(0.35).connect(this.busA);
+    this.bassA = new t.MonoSynth({
+      oscillator: { type: 'sawtooth' },
+      filter: { Q: 3, type: 'lowpass', rolloff: -24 },
+      envelope: { attack: 0.003, decay: 0.2, sustain: 0.3, release: 0.08 },
+      filterEnvelope: { attack: 0.002, decay: 0.16, sustain: 0.15, release: 0.1, baseFrequency: 90, octaves: 3.3 },
+      volume: DB.bassA,
+    }).connect(bassADist);
+    const organChorus = new t.Chorus({ frequency: 3.5, delayTime: 2.5, depth: 0.5, wet: 0.5 }).connect(this.busA).start();
+    const organDist = new t.Distortion(0.45).connect(organChorus);
+    const organFilter = new t.Filter({ type: 'lowpass', frequency: 2000 }).connect(organDist);
+    this.organA = new t.PolySynth(t.Synth, {
+      oscillator: { type: 'fatsquare', count: 3, spread: 18 },
+      envelope: { attack: 0.005, decay: 0.25, sustain: 0.35, release: 0.22 },
+      volume: DB.organA,
+    }).connect(organFilter);
+    this.organA.maxPolyphony = 12;
+    const padAFilter = new t.Filter({ type: 'lowpass', frequency: 750 }).connect(this.busA);
+    this.padA = new t.PolySynth(t.Synth, {
+      oscillator: { type: 'fatsawtooth', count: 2, spread: 30 },
+      envelope: { attack: 0.6, decay: 0.4, sustain: 0.8, release: 1.2 },
+      volume: DB.padA,
+    }).connect(padAFilter);
+    const arpAFilter = new t.Filter({ type: 'lowpass', frequency: 2600 }).connect(this.busA);
+    arpAFilter.connect(delSendA);
+    this.arpA = new t.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.001, decay: 0.13, sustain: 0, release: 0.05 }, volume: DB.arpA }).connect(arpAFilter);
+    const leadAVib = new t.Vibrato({ frequency: 5.5, depth: 0.08 }).connect(this.busA);
+    leadAVib.connect(delSendA);
+    leadAVib.connect(revSend);
+    const leadAFilter = new t.Filter({ type: 'lowpass', frequency: 3400 }).connect(leadAVib);
+    this.leadA = new t.Synth({
+      oscillator: { type: 'fatsawtooth', count: 3, spread: 22 },
+      envelope: { attack: 0.01, decay: 0.15, sustain: 0.6, release: 0.18 },
+      portamento: 0.015,
+      volume: DB.leadA,
+    }).connect(leadAFilter);
+
+    // --- Dimension B: Bonbon, Glockenspiel + Chiptune ---
+    const bassBFilter = new t.Filter({ type: 'lowpass', frequency: 2400 }).connect(this.busB);
+    this.bassB = new t.Synth({
+      oscillator: { type: 'pulse', width: 0.25 },
+      envelope: { attack: 0.002, decay: 0.12, sustain: 0.45, release: 0.04 },
+      volume: DB.bassB,
+    }).connect(bassBFilter);
+    this.glockB = new t.PolySynth(t.FMSynth, {
+      harmonicity: 3.5,
+      modulationIndex: 9,
+      oscillator: { type: 'sine' },
+      modulation: { type: 'sine' },
+      envelope: { attack: 0.001, decay: 1.2, sustain: 0, release: 1.2 },
+      modulationEnvelope: { attack: 0.001, decay: 0.25, sustain: 0, release: 0.2 },
+      volume: DB.glockB,
+    }).connect(this.busB);
+    this.glockB.maxPolyphony = 16;
+    this.glockB.connect(revSend);
+    this.padB = new t.PolySynth(t.Synth, {
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.5, decay: 0.3, sustain: 0.8, release: 1.4 },
+      volume: DB.padB,
+    }).connect(this.busB);
+    this.arpB = new t.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0.15, release: 0.02 }, volume: DB.arpB }).connect(this.busB);
+    const leadBVib = new t.Vibrato({ frequency: 6, depth: 0.05 }).connect(this.busB);
+    leadBVib.connect(delSendB);
+    this.leadB = new t.Synth({
+      oscillator: { type: 'square' },
+      envelope: { attack: 0.005, decay: 0.1, sustain: 0.5, release: 0.08 },
+      volume: DB.leadB,
+    }).connect(leadBVib);
+
+    this.transport.scheduleRepeat((time) => {
+      // Ein Audiofehler darf weder Musik noch Spiel stoppen
+      try {
+        this.step(time);
+      } catch (e) {
+        console.warn('Music', e);
+      }
+    }, '16n', 0);
+  }
+
+  /** Musik-Zeit in Sekunden seit Run-Start, null wenn sie nicht läuft. */
+  time(): number | null {
+    // Hörbare Position (ohne Lookahead), damit Hindernisse auf dem gehörten Beat landen
+    return this.playing && this.transport.state === 'started' ? this.transport.getSecondsAtTime(this.Tone.immediate()) : null;
+  }
+
+  /** offset: Startposition in Sekunden (falls der Run schon läuft). */
+  start(dim: 'A' | 'B', offset = 0): void {
+    const tr = this.transport;
+    tr.stop();
+    tr.position = 0;
+    this.level = this.wantedLevel = 0;
+    this.combo = 1;
+    this.startBar = 0;
+    this.setDimension(dim, 0);
+    const now = this.Tone.now();
+    this.filter.frequency.cancelScheduledValues(now);
+    this.filter.frequency.setValueAtTime(20000, now);
+    this.out.gain.cancelScheduledValues(now);
+    this.out.gain.setValueAtTime(1, now);
+    this.playing = true;
+    tr.start(this.Tone.immediate() + 0.02, offset);
+  }
+
+  /** Langsam zuziehen und stoppen (Game Over). */
+  stop(fade = 1.2): void {
+    if (!this.playing) return;
+    this.playing = false;
+    const now = this.Tone.now();
+    this.filter.frequency.cancelScheduledValues(now);
+    this.filter.frequency.setValueAtTime(this.filter.frequency.value, now);
+    this.filter.frequency.exponentialRampToValueAtTime(180, now + fade);
+    this.out.gain.setValueAtTime(1, now);
+    this.out.gain.linearRampToValueAtTime(0, now + fade);
+    this.transport.stop(now + fade + 0.05);
+  }
+
+  pause(): void {
+    if (this.transport.state === 'started') this.transport.pause();
+  }
+
+  resume(): void {
+    if (this.playing && this.transport.state === 'paused') this.transport.start();
+  }
+
+  /** Umblenden auf die andere Version – gleiche Stelle im Song. */
+  setDimension(dim: 'A' | 'B', fade: number = TUNING.dimension.musicCrossfade): void {
+    const now = this.Tone.now();
+    this.busA.gain.cancelScheduledValues(now);
+    this.busB.gain.cancelScheduledValues(now);
+    this.busA.gain.setValueAtTime(this.busA.gain.value, now);
+    this.busB.gain.setValueAtTime(this.busB.gain.value, now);
+    this.busA.gain.linearRampToValueAtTime(dim === 'A' ? 1 : 0, now + Math.max(0.005, fade));
+    this.busB.gain.linearRampToValueAtTime(dim === 'B' ? 1 : 0, now + Math.max(0.005, fade));
+  }
+
+  setCombo(combo: number): void {
+    this.combo = combo;
+  }
+
+  /** Crash: Musik kurz dumpf, dann wieder auf. */
+  dip(): void {
+    const now = this.Tone.now();
+    const f = this.filter.frequency;
+    f.cancelScheduledValues(now);
+    f.setValueAtTime(500, now);
+    f.exponentialRampToValueAtTime(20000, now + 1.4);
+  }
+
+  /** Ein Sechzehntel: alle Instrumente beider Versionen. */
+  private step(time: number): void {
+    if (!this.playing) return;
+    const s = this.song;
+    const idx = Math.round(this.transport.getTicksAtTime(time) / (this.transport.PPQ / 4));
+    const step = idx % 16;
+    const bar = Math.floor(idx / 16);
+    const barInCycle = bar % 8;
+    const cycle = Math.floor(bar / 8);
+
+    if (step === 0) {
+      this.wantedLevel = LEVEL_FOR(bar - this.startBar, this.combo);
+      const rising = this.wantedLevel > this.level;
+      this.level = this.wantedLevel;
+      // Crash-Becken bei jedem neuen 8-Takt-Zyklus und beim Hochschalten
+      if ((barInCycle === 0 && this.level >= 2) || (rising && this.level >= 3)) this.crashCym.triggerAttackRelease('2n', time, 0.8);
+    }
+    const L = this.level;
+    const chord = s.chords[barInCycle];
+    const root = s.roots[barInCycle];
+    const lastBar = barInCycle === 7;
+
+    // --- Schlagzeug ---
+    if (step % 4 === 0) {
+      this.kick.triggerAttackRelease('F1', '8n', time, step === 0 ? 1 : 0.92);
+      // Sidechain: Synths ducken auf jedem Kick
+      this.duck.gain.cancelScheduledValues(time);
+      this.duck.gain.setValueAtTime(0.42, time);
+      this.duck.gain.linearRampToValueAtTime(1, time + 0.19);
+    }
+    if (L >= 1) {
+      if (step % 4 === 2) this.hat.triggerAttackRelease('32n', time, 0.9);
+      if (L >= 4 && step % 2 === 1) this.hat.triggerAttackRelease('32n', time, 0.45);
+      if (L >= 3 && step === 14) this.openHat.triggerAttackRelease('8n', time, 0.6);
+    }
+    if (L >= 2) {
+      if (step === 4 || step === 12) {
+        this.snare.triggerAttackRelease('8n', time, 1);
+        this.snareBody.triggerAttackRelease('G2', '16n', time, 0.8);
+      }
+      // Fill im letzten Takt des Zyklus
+      if (lastBar && step >= 13) this.snare.triggerAttackRelease('16n', time, 0.5 + (step - 12) * 0.15);
+    }
+
+    // --- Bass ---
+    if (L >= 1) {
+      const a = s.bassA[step];
+      if (a) this.bassA.triggerAttackRelease(this.bassNote(root, a), '16n', time, 0.9);
+      const b = s.bassB[step];
+      if (b) this.bassB.triggerAttackRelease(this.bassNote(root, b), '16n', time, 0.85);
+    }
+
+    // --- Pad (immer, liegt den ganzen Takt) ---
+    if (step === 0) {
+      this.padA.triggerAttackRelease(chord, '1m', time, 0.6);
+      this.padB.triggerAttackRelease(chord.map((n) => transpose(n, 12)), '1m', time, 0.5);
+    }
+
+    // --- Akkorde: A Orgel-Stabs, B Glockenspiel-Arpeggio ---
+    if (L >= 2) {
+      const len = s.stabs[step];
+      if (len) this.organA.triggerAttackRelease(chord.map((n) => transpose(n, 12)), len, time, step === 0 ? 0.9 : 0.7);
+      if (step % 2 === 0) {
+        const tones = [...chord.map((n) => transpose(n, 24)), transpose(chord[0], 36)];
+        const order = [0, 1, 2, 3, 2, 1, 0, 1];
+        this.glockB.triggerAttackRelease(tones[order[(step / 2) % 8]], '8n', time, 0.55);
+      }
+    }
+
+    // --- Arpeggio ---
+    if (L >= 3) {
+      const tonesA = [...chord.map((n) => transpose(n, 12)), transpose(chord[0], 24)];
+      this.arpA.triggerAttackRelease(tonesA[[0, 1, 2, 3, 2, 1, 2, 3][step % 8]], '16n', time, 0.7);
+      // Chiptune-Arpeggio: schnelle Dreiklang-Schleife
+      const tonesB = chord.map((n) => transpose(n, 24));
+      this.arpB.triggerAttackRelease(tonesB[step % 3], '32n', time, 0.6);
+    }
+
+    // --- Melodie (wechselt pro 8-Takt-Zyklus zwischen Strophe und Variation) ---
+    if (L >= 4) {
+      const events = this.leads[cycle % this.leads.length];
+      const cycStep = barInCycle * 16 + step;
+      for (const e of events) {
+        if (e.step !== cycStep) continue;
+        const dur = e.len * (60 / s.bpm / 4) * 0.92;
+        this.leadA.triggerAttackRelease(e.note, dur, time, 0.85);
+        this.leadB.triggerAttackRelease(e.note, dur, time, 0.8);
+        // Glockenspiel verdoppelt die Melodie eine Oktave höher (B)
+        this.glockB.triggerAttackRelease(transpose(e.note, 12), '8n', time, 0.35);
+      }
+    }
+  }
+
+  private bassNote(root: string, sym: string): string {
+    if (sym === 'O') return transpose(root, 12);
+    if (sym === 'F') return transpose(root, 7);
+    return root;
+  }
+}

@@ -37,23 +37,23 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 
 ## M3 – Chunks & Kollaps
 
-- [ ] Chunk-Format, `ChunkLibrary`, `Spawner` mit Beat-Platzierung
-- [ ] Fairness-Test laut TECH.md (Build schlägt bei unfairen Chunks fehl)
-- [ ] 12 Chunks für die Kürbis-Nacht (Stufe 1–4) als Graubox
-- [ ] Schwierigkeitskurve
+- [x] Chunk-Format, `ChunkLibrary`, `Spawner` mit Beat-Platzierung
+- [x] Fairness-Test laut TECH.md (Build schlägt bei unfairen Chunks fehl)
+- [x] 12 Chunks für die Kürbis-Nacht (Stufe 1–4) als Graubox
+- [x] Schwierigkeitskurve
 - [x] Kollaps: Abstandsleiste, Erholung, Crash-Strafe, Kollaps-Wand sichtbar
 - [x] Game-Over-Screen mit „Nochmal“ (1 Tipp), Rekord speichern
-- [ ] Debug-Parameter `chunk`, `god`, `speed`, `slow`
-- [ ] Mehr Hindernis-Vielfalt: `mover`, Rampen/Kicker für große Sprünge, Kombinationen über mehrere Beats (Wunsch nach Handy-Test)
+- [x] Debug-Parameter `chunk`, `god`, `speed`, `slow`
+- [ ] Mehr Hindernis-Vielfalt: `mover` (✓), Rampen/Kicker für große Sprünge, Kombinationen über mehrere Beats (Wunsch nach Handy-Test)
 
 **Fertig, wenn:** Ein kompletter Run läuft endlos, fühlt sich fair an, und man drückt freiwillig „Nochmal“.
 
 ## M4 – Musik, Beat & Boost
 
-- [ ] `BeatClock` als Zeitquelle für Spawner und Perfect-Fenster
-- [ ] Song der Kürbis-Nacht in Version A und B, Crossfade beim Sprung
-- [ ] Riser vor Riss-Wänden
-- [ ] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Grind, Splitter, Kollaps)
+- [x] `BeatClock` als Zeitquelle für Spawner und Perfect-Fenster
+- [x] Song der Kürbis-Nacht in Version A und B, Crossfade beim Sprung
+- [x] Riser vor Riss-Wänden
+- [ ] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Kollaps ✓; Grind, Splitter folgen mit Rails/Splittern)
 - [ ] Kombo-System (✓ vorgezogen in M3), Boost-Leiste, Boost zünden (Wischen runter)
 - [ ] Tricks in der Luft, Grind auf Rails, Near Miss – mehrere Trick-Varianten, die richtig cool aussehen (Salto, Schraube, Grab)
 
@@ -62,7 +62,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 ## M5 – Look der Kürbis-Nacht (Vertical Slice)
 
 - [ ] Figur + Board aus Primitiven im Comic-Stil, Outline
-- [ ] Kürbis-Nacht A und Bonbon-Welt B: Hindernis-Skins, Deko, Fahrbahn
+- [ ] Kürbis-Nacht A und Bonbon-Welt B: Hindernis-Skins (je Dimension eigenes Design, Hitbox identisch – Nutzerwunsch), Deko, Fahrbahn
 - [ ] Bloom, nasse Fahrbahn, Radial-Blur beim Boost, Farbsaum beim Sprung
 - [ ] Parallax-Backdrops (Platzhalter, dann Bilder des Nutzers)
 - [ ] Tentakel-Twist mit Schatten-Ankündigung
@@ -124,12 +124,21 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Zeitlupe bei Kollision nur, wenn die andere Dimension dort frei ist (sonst sofort Crash) – sonst wäre die Zeitlupe eine Falle.
 - 19.12.2026: Rettung in letzter Sekunde ignoriert den Cooldown.
 - 19.12.2026: Bonbon-Welt B ist hell (Himmelblau/Rosa), Kürbis-Nacht A dunkel – maximaler Kontrast beim Sprung.
-- 19.12.2026: Debug: `dim=B` (Start-Dimension), `rift=1` (nur Riss-Wände zum Üben).
+- 19.12.2026: Debug: `dim=B` (Start-Dimension), `rift=1` (nur Riss-Wände zum Üben; mit den Chunks in M3 wieder entfernt, stattdessen `chunk=<id>`).
 - 19.12.2026: Bildsprache nach Handy-Test: Hindernisse, die man per Dimensionswechsel umgeht, haben Risse im Licht der Zieldimension (Cyan in A, Orange in B). Ohne Risse = in beiden Dimensionen, nur ausweichen. Riss-Licht pulsiert im Beat.
 - 19.12.2026: „Jetzt tippen“-Signal: Bildrand glüht ab 1 s vor einem Zwang in der Zielfarbe, pulsiert im Perfect-Fenster. Keine Pfeile, passt zu „Signale ohne HUD-Pfeile“.
 - 19.12.2026: Löcher als Abgrund mit leuchtenden Rändern und Licht der Zieldimension an der hinteren Innenkante.
 - 19.12.2026: Kollaps, Score (Distanz + Style × Kombo), Kombo, Game Over mit „Nochmal“ und Rekord aus M3/M4 vorgezogen – Wunsch nach mehr Sog („direkt nochmal spielen“).
 - 19.12.2026: Style-Punkte vorerst: Perfect 100, Rettung 50 (× Kombo). In `tuning.ts`.
+- 19.12.2026: Mindestabstand zwischen Hindernissen je Stufe (Stufe 1: 4 Beats … Stufe 5: 1 Beat), im Fairness-Test geprüft – nach Handy-Test „kaum Zeit nach dem Wechsel“.
+- 19.12.2026: Riss-Wände sind halbtransparent (Membran mit Leuchtrahmen), damit man dahinter vorausschauen kann.
+- 19.12.2026: Löcher bekommen Stachelkanten und blinkende Winkel davor, damit Bodengefahren früh erkennbar sind.
+- 19.12.2026: `mover` = Wand, die mit blinkendem Pfeil angekündigt mindestens 1,5 Beats vorher in die Nachbarspur rutscht.
+- 19.12.2026: Chunk-Tempo und Kombo-Bonus werden beim Einplanen festgelegt, damit Hindernisse exakt auf dem Beat ankommen. Erster Chunk ab Beat 8, Stufe 1 als Intro.
+- 19.12.2026: Beat-Uhr folgt der hörbaren Musikzeit (springt bei > 0,25 s Abweichung, sonst sanftes Nachziehen).
+- 19.12.2026: Song „Mitternachts-Kurier“ (d-Moll, 150 BPM): A = dunkler Orgel-/Säge-Sound, B = helles Glockenspiel/Chip. Beide laufen gleichzeitig, Sprung blendet in 80 ms um. Musik baut sich über die ersten 16 Takte und mit der Kombo auf; Kick duckt die Musik (Sidechain).
+- 19.12.2026: Soundeffekte ohne Vorlaufzeit (sofort beim Tippen); Perfect-Glocke steigt mit der Kombo. Tone.js wird nachgeladen (eigene Datei, ~80 KB gezippt) – Spiel startet auch ohne Ton.
+- 19.12.2026: Hall per Faltung (`Tone.Reverb`, läuft nativ) statt `Freeverb` (JavaScript) – schont den iPhone-Prozessor. Audiofehler werden abgefangen und können das Spiel nie anhalten.
 
 ## Offene Fragen
 

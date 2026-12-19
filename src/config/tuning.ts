@@ -63,11 +63,18 @@ export const TUNING = {
     riftHeight: 4.2,
     riftDepth: 0.8,
   },
-  testSpawner: {
-    spawnDistance: 130, // m vor dem Spieler
-    minBeats: 2, // Abstand zwischen Mustern in Beats
-    maxBeats: 4,
-    startDelay: 2, // s ruhige Fahrt am Anfang
+  spawner: {
+    spawnDistance: 130, // m vor dem Spieler (max.)
+    maxLookaheadBeats: 16,
+    firstChunkBeat: 8, // 2 Takte Anlauf vor dem ersten Chunk
+    /** Schwierigkeitsbereich je Chunk-Nummer in der Welt: [ab Chunk, min, max]. */
+    curve: [
+      [0, 1, 1],
+      [1, 1, 2],
+      [3, 2, 3],
+      [6, 3, 4],
+    ] as const,
+    moverSlideTime: 0.25, // s
   },
   fx: {
     speedLineCount: 60,

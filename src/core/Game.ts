@@ -11,8 +11,12 @@ import { PlayerModel } from '../player/PlayerModel';
 import { Player } from '../player/Player';
 import { Track } from '../world/Track';
 import { ObstacleField, type Obstacle } from '../world/ObstacleField';
-import { TestSpawner } from '../world/TestSpawner';
-import { collides, isFree, otherDim, type PlayerProbe } from '../world/Collision';
+import { Spawner } from '../world/Spawner';
+import { ChunkLibrary } from '../world/ChunkLibrary';
+import type { ChunkItem } from '../world/Chunk';
+import { BeatClock } from '../audio/BeatClock';
+import { AudioEngine } from '../audio/AudioEngine';
+import { collides, isFree, obstacleLength, otherDim, type PlayerProbe } from '../world/Collision';
 import { PUMPKIN } from '../world/worlds/pumpkin';
 import type { WorldConfig } from '../world/worlds/WorldConfig';
 import { DimensionSystem, forcingThreat, isPerfectTime } from '../dimension/DimensionSystem';
@@ -28,7 +32,6 @@ import { Collapse } from '../world/Collapse';
 export type GameState = 'boot' | 'title' | 'run' | 'dying' | 'gameover';
 
 const RAD = Math.PI / 180;
-const CHUNK_SECONDS = TUNING.chunk.beats * SECONDS_PER_BEAT;
 const DT = TUNING.dimension;
 const hex = (n: number): string => '#' + n.toString(16).padStart(6, '0');
 
@@ -46,7 +49,10 @@ export class Game {
   private readonly wave = new DimensionWave();
   private readonly track: Track;
   private readonly obstacles: ObstacleField;
-  private readonly spawner: TestSpawner;
+  private readonly spawner: Spawner;
+  private readonly clock = new BeatClock();
+  private readonly audio = new AudioEngine();
+  private audioTick = 0;
   private readonly rig: CameraRig;
   private readonly speedLines = new SpeedLines();
   private readonly jets = new JetParticles();
@@ -89,17 +95,13 @@ export class Game {
     this.debug = DEBUG.debug ? new DebugOverlay(root) : null;
     this.track = new Track(this.world);
     this.obstacles = new ObstacleField(this.world);
-    this.spawner = new TestSpawner((type, lanes, dim, length, offsetBeats) =>
-      this.obstacles.spawn(
-        type,
-        lanes,
-        dim,
-        length,
-        -TUNING.testSpawner.spawnDistance - offsetBeats * SECONDS_PER_BEAT * this.speed,
-        this.dim.active,
-      ),
+    this.spawner = new Spawner(
+      new ChunkLibrary(this.world.id),
+      (item, beatsAhead, speed) => this.spawnItem(item, beatsAhead, speed),
+      (index) => this.chunkSpeed(index),
+      Math.random,
+      DEBUG.chunk,
     );
-    this.spawner.riftOnly = DEBUG.rift;
 
     const scene = this.gfx.scene;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 1.2);
@@ -127,6 +129,16 @@ export class Game {
     scene.add(this.track.root, this.obstacles.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh);
     this.applyDimInstant('A');
 
+    // Audio: Tone.js im Hintergrund vorladen, bei jeder Berührung (Capture) freischalten/fortsetzen
+    setTimeout(() => this.audio.preload(), 300);
+    root.addEventListener('pointerdown', () => this.audio.unlock(), { capture: true });
+    this.audio.setVolumes(this.save.data.settings.music, this.save.data.settings.sfx);
+    this.clock.setSource(() => this.audio.music?.time() ?? null);
+    this.audio.onReady = () => {
+      // Erster Run: Musik setzt an der aktuellen Stelle ein
+      if (this.state === 'run') this.audio.music!.start(this.dim.active, this.clock.time);
+    };
+
     const gestures = new Gestures(this.onGesture);
     gestures.attach(root);
     window.addEventListener('keydown', (e) => {
@@ -136,8 +148,13 @@ export class Game {
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.loop.stop();
-      else this.loop.start();
+      if (document.hidden) {
+        this.loop.stop();
+        this.audio.suspend();
+      } else {
+        this.audio.resume();
+        this.loop.start();
+      }
     });
   }
 
@@ -155,6 +172,8 @@ export class Game {
       this.loop.timeScale = 1;
       this.dim.reset('A');
       this.applyDimInstant('A');
+      this.audio.sfx?.setJet(0, false);
+      this.audio.sfx?.setCollapse(100, false);
       this.screens.showTitle(this.save.data.bestScore, () => this.setState('run'));
     } else if (s === 'run') {
       this.screens.hideAll();
@@ -163,18 +182,29 @@ export class Game {
       // Der Kollaps verschluckt dich
       this.dying = TUNING.collapse.swallowTime;
       this.screens.showSwallow();
+      this.audio.sfx?.gameOver();
+      this.audio.sfx?.stopRiser();
+      this.audio.sfx?.setJet(0, false);
+      this.audio.music?.stop();
       this.hud.setCue(0, '#fff');
       this.hud.setHint(false, '#fff');
     } else if (s === 'gameover') {
       this.loop.timeScale = 1;
+      this.audio.sfx?.setCollapse(100, false);
       this.hud.show(false);
       const score = this.score;
       const prevBest = this.save.data.bestScore;
       const record = this.save.submitRun(score, this.distance, 0);
       this.screens.showGameOver(
         { score, distance: this.distance, world: this.world.name, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo },
-        () => this.setState('run'),
-        () => this.setState('title'),
+        () => {
+          this.audio.sfx?.uiClick();
+          this.setState('run');
+        },
+        () => {
+          this.audio.sfx?.uiClick();
+          this.setState('title');
+        },
       );
     }
   }
@@ -185,6 +215,7 @@ export class Game {
     this.applyDimInstant(DEBUG.dim);
     this.obstacles.clear();
     this.spawner.reset();
+    this.clock.reset();
     this.runTime = this.distance = this.crashes = this.perfects = this.style = 0;
     this.combo = this.maxCombo = 1;
     this.collapse.reset();
@@ -194,6 +225,7 @@ export class Game {
     this.model.body.rotation.set(0, 0, 0);
     this.flip = 0;
     this.hud.show(true);
+    this.audio.music?.start(this.dim.active, 0);
   }
 
   // ---------- Eingabe ----------
@@ -201,10 +233,16 @@ export class Game {
   private onGesture = (g: Gesture): void => {
     if (this.state !== 'run') return;
     const p = this.player;
-    if (g === 'swipeL') p.move(-1);
-    else if (g === 'swipeR') p.move(1);
-    else if (g === 'swipeUp') p.jump();
-    else if (g === 'swipeDown') p.down();
+    const sfx = this.audio.sfx;
+    if (g === 'swipeL' || g === 'swipeR') {
+      const air = p.airborne;
+      if (p.move(g === 'swipeL' ? -1 : 1)) {
+        if (air) sfx?.trick();
+        else sfx?.lane();
+      }
+    } else if (g === 'swipeUp') {
+      if (p.jump()) sfx?.jump();
+    } else if (g === 'swipeDown') p.down();
     else if (g === 'tap') this.onTap();
   };
 
@@ -217,6 +255,7 @@ export class Game {
         this.loop.timeScale = 1;
         this.onShifted(false);
         this.style += TUNING.score.rescue * this.combo;
+        this.audio.sfx?.rescue();
         this.hud.popup('GERETTET!', 'rescue');
       }
       return;
@@ -236,6 +275,7 @@ export class Game {
       this.perfects++;
       this.style += TUNING.score.perfect * this.combo;
       this.collapse.perfect();
+      this.audio.sfx?.perfect(this.combo);
       this.perfectSlowmo = DT.perfectSlowmo;
       this.rig.kick();
       this.hud.popup('PERFECT!', 'perfect');
@@ -252,6 +292,9 @@ export class Game {
     this.startColorBlend(otherDim(d), d);
     this.hud.flashShift(hex(this.world[d].jet), strong);
     this.jetFlicker = 0;
+    this.audio.sfx?.shift(d === 'B');
+    this.audio.sfx?.stopRiser();
+    this.audio.music?.setDimension(d);
     this.events.emit('shift', { to: d });
   }
 
@@ -293,11 +336,29 @@ export class Game {
 
   // ---------- Spielschleife ----------
 
-  /** Grundtempo nach Spielzeit (in M3 pro Chunk). */
-  private baseSpeed(): number {
+  /** Tempo eines Chunks: steigt pro Chunk, Kombo-Bonus wird beim Einplanen festgelegt (bleibt im Takt). */
+  private chunkSpeed(index: number): number {
     if (DEBUG.speed !== null) return DEBUG.speed;
     const s = TUNING.speed;
-    return Math.min(s.max, s.start + (this.runTime / CHUNK_SECONDS) * s.perChunk);
+    const comboBonus = 1 + ((this.combo - 1) / (TUNING.combo.max - 1)) * TUNING.combo.maxSpeedBonus;
+    return Math.min(s.max, s.start + index * s.perChunk) * comboBonus;
+  }
+
+  /** Grundtempo = Tempo des Chunks unter dem Spieler. */
+  private baseSpeed(): number {
+    const cur = this.spawner.current(this.clock.beat);
+    return cur ? cur.speed : this.chunkSpeed(0);
+  }
+
+  /** Chunk-Item in die Welt setzen: Vorderkante erreicht das Board genau auf dem Beat. */
+  private spawnItem(item: ChunkItem, beatsAhead: number, speed: number): void {
+    const m = SECONDS_PER_BEAT * speed;
+    const lanes = item.type === 'riftwall' ? 7 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
+    const len = item.type === 'gap' ? (item.length ?? 1) * m : obstacleLength(item.type);
+    const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;
+    const moveTo = item.type === 'mover' ? item.to![0] : -1;
+    const moveDist = item.type === 'mover' ? (item.beat - item.moveBeat!) * m : 0;
+    this.obstacles.spawn(item.type, lanes, item.dim, len, z, this.dim.active, moveTo, moveDist);
   }
 
   private get score(): number {
@@ -309,7 +370,8 @@ export class Game {
     if (this.state === 'run') this.updateRun(dt, realDt);
     else if (this.state === 'dying') this.updateDying(dt, realDt);
     else if (this.state === 'title') this.updateTitle(dt);
-    this.obstacles.pulse((this.t % SECONDS_PER_BEAT) / SECONDS_PER_BEAT);
+    // Riss-Licht und Warnpfeile pulsieren im Beat der Musik
+    this.obstacles.pulse(this.state === 'run' ? this.clock.beat % 1 : (this.t / SECONDS_PER_BEAT) % 1);
 
     this.wave.update(dt);
     this.blendColors(this.wave.progress);
@@ -325,6 +387,10 @@ export class Game {
       this.debug.set('Dim', this.dim.active);
       this.debug.set('Threat', th === null ? '-' : th.toFixed(2));
       this.debug.set('Perfect', this.perfects);
+      const cur = this.spawner.current(this.clock.beat);
+      this.debug.set('Chunk', cur ? `${cur.index} ${cur.def.id}` : '-');
+      this.debug.set('Beat', this.clock.beat.toFixed(1));
+      this.debug.set('Kollaps', this.collapse.value.toFixed(0));
       this.debug.update(realDt, { calls: info.calls, triangles: info.triangles, pixelRatio: this.gfx.quality.pixelRatio });
     }
   };
@@ -356,6 +422,8 @@ export class Game {
     this.collapse.crash();
     this.combo = 1;
     this.hud.setCombo(1);
+    this.audio.sfx?.crash();
+    this.audio.music?.dip();
     this.events.emit('crash', undefined);
   }
 
@@ -365,7 +433,7 @@ export class Game {
     this.dying -= realDt;
     const dz = this.speed * dt;
     this.track.advance(dz);
-    this.obstacles.advance(dz);
+    this.obstacles.advance(dz, dt);
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
     this.rig.update(dt, this.player.x, this.player.y, this.speed);
@@ -384,15 +452,18 @@ export class Game {
 
     this.runTime += dt;
     p.update(dt);
-    const comboBonus = 1 + ((this.combo - 1) / (TUNING.combo.max - 1)) * TUNING.combo.maxSpeedBonus;
-    this.speed = this.baseSpeed() * p.speedFactor * comboBonus;
+    // Beat-Uhr läuft in Echtzeit (wie die Musik), nur Debug-Zeitlupe bremst sie
+    this.clock.update(realDt * this.loop.baseScale);
+    this.speed = this.baseSpeed() * p.speedFactor;
     const dz = this.speed * dt;
     this.distance += dz;
 
     this.track.advance(dz);
-    this.obstacles.advance(dz);
+    this.obstacles.advance(dz, dt);
     this.obstacles.updateSwitches(this.t, this.dim.active);
-    this.spawner.update(dt, this.speed);
+    const base = this.baseSpeed();
+    const lookahead = Math.min(TUNING.spawner.maxLookaheadBeats, TUNING.spawner.spawnDistance / (SECONDS_PER_BEAT * base));
+    this.spawner.update(this.clock.beat, lookahead);
 
     // Kollision (gilt sofort in der aktiven Dimension)
     this.updateProbe();
@@ -415,6 +486,14 @@ export class Game {
     this.speedLines.update(dt, this.speed);
     this.rig.update(dt, p.x, p.y, this.speed);
     this.hud.setStats(this.score, this.distance, this.collapse.value);
+    // Audio-Parameter ~10× pro Sekunde
+    this.audioTick -= realDt;
+    if (this.audioTick <= 0 && this.audio.sfx) {
+      this.audioTick = 0.1;
+      this.audio.sfx.setJet(this.speed, true);
+      this.audio.sfx.setCollapse(this.collapse.value, true);
+      this.audio.music?.setCombo(this.combo);
+    }
     if (this.collapse.swallowed) this.setState('dying');
   }
 
@@ -424,7 +503,7 @@ export class Game {
     const target = hex(this.world[otherDim(this.dim.active)].jet);
     let k = 0;
     if (th !== null && th < DT.cueFrom && this.dim.cooldown <= 0) {
-      const beat = (this.runTime % SECONDS_PER_BEAT) / SECONDS_PER_BEAT;
+      const beat = this.clock.beat % 1;
       k = isPerfectTime(th) ? 0.75 + 0.25 * Math.cos(beat * Math.PI * 2) : 0.1 + 0.45 * (1 - th / DT.cueFrom);
     }
     this.hud.setCue(k, target);
@@ -435,7 +514,7 @@ export class Game {
   /** Risse auf der Fahrbahn vor Riss-Wände der aktiven Dimension, Düsen-Flackern. */
   private updateWarnings(list: readonly Obstacle[]): void {
     const hl = TUNING.player.halfLength;
-    const beatPulse = 0.5 + 0.5 * Math.cos(((this.runTime % SECONDS_PER_BEAT) / SECONDS_PER_BEAT) * Math.PI * 2);
+    const beatPulse = 0.5 + 0.5 * Math.cos((this.clock.beat % 1) * Math.PI * 2);
     for (const o of list) {
       if (!o.crack) continue;
       const dist = -(o.z + o.length / 2) - hl;
@@ -446,6 +525,7 @@ export class Game {
       if (!o.warned) {
         o.warned = true;
         this.jetFlicker = DT.jetFlicker;
+        this.audio.sfx?.riser(t);
       }
       const k = 1 - t / DT.crackWarn;
       o.crack.scale.z = Math.max(0.01, Math.min(dist, k * dist * 1.1));
@@ -469,6 +549,7 @@ export class Game {
       this.flip = 0;
     }
     if (p.justLanded) {
+      this.audio.sfx?.land();
       this.model.land();
       this.jets.burst(p.x, 0.1, 0.3, 18, this.speed);
       this.rig.land();

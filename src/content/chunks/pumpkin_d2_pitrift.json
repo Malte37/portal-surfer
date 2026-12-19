@@ -1,0 +1,7 @@
+{ "id": "pumpkin_d2_pitrift", "world": "pumpkin", "difficulty": 2, "beats": 16, "items": [
+  { "beat": 3, "type": "gap", "dim": "A", "lanes": [0, 1, 2], "length": 2 },
+  { "beat": 3, "type": "low", "dim": "B", "lanes": [1] },
+  { "beat": 8, "type": "riftwall", "dim": "B" },
+  { "beat": 12, "type": "wall", "dim": "both", "lanes": [0] },
+  { "beat": 12, "type": "low", "dim": "A", "lanes": [2] }
+] }

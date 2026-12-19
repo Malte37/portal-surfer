@@ -1,0 +1,7 @@
+{ "id": "pumpkin_d3_double", "world": "pumpkin", "difficulty": 3, "beats": 16, "items": [
+  { "beat": 3, "type": "riftwall", "dim": "A" },
+  { "beat": 5, "type": "riftwall", "dim": "B" },
+  { "beat": 8, "type": "wall", "dim": "both", "lanes": [1] },
+  { "beat": 10, "type": "gap", "dim": "both", "lanes": [0, 2], "length": 1 },
+  { "beat": 13, "type": "riftwall", "dim": "A" }
+] }

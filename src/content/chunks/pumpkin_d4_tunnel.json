@@ -1,0 +1,10 @@
+{ "id": "pumpkin_d4_tunnel", "world": "pumpkin", "difficulty": 4, "beats": 16, "items": [
+  { "beat": 2, "type": "gap", "dim": "A", "lanes": [0, 1, 2], "length": 3 },
+  { "beat": 3, "type": "wall", "dim": "B", "lanes": [0, 2] },
+  { "beat": 6.5, "type": "riftwall", "dim": "B" },
+  { "beat": 8, "type": "wall", "dim": "A", "lanes": [1] },
+  { "beat": 8, "type": "gap", "dim": "A", "lanes": [0], "length": 1 },
+  { "beat": 10.5, "type": "riftwall", "dim": "A" },
+  { "beat": 12, "type": "gap", "dim": "B", "lanes": [0, 1, 2], "length": 1 },
+  { "beat": 14.5, "type": "riftwall", "dim": "B" }
+] }

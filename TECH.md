@@ -177,9 +177,8 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `debug=1` | FPS, Draw Calls, aktueller Chunk, Beat, Kollaps-Wert |
 | `god=1` | keine Crashs |
 | `world=<id>` | Start in dieser Welt |
-| `chunk=<id>` | spielt nur diesen Chunk in Schleife |
+| `chunk=<id>` | spielt nur diesen Chunk in Schleife (z. B. `chunk=pumpkin_d4_movers`) |
 | `speed=<m/s>` | festes Tempo |
 | `slow=0.5` | ganze Spielzeit verlangsamt |
 | `skipTutorial=1` | Tutorial überspringen |
 | `dim=B` | Start in Dimension B |
-| `rift=1` | nur Riss-Wände (Dimensionssprung üben) |

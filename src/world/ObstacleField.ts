@@ -10,7 +10,7 @@ import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
 import type { WorldConfig } from './worlds/WorldConfig';
 
-type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall';
+type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn';
 
 export interface Obstacle extends ObstacleData {
   hit: boolean;
@@ -24,6 +24,11 @@ export interface Obstacle extends ObstacleData {
   crack: THREE.Mesh | null;
   /** Düsen-Flackern schon ausgelöst. */
   warned: boolean;
+  /** mover: Zielspur, Abstand (m) der Vorderkante, ab dem er wechselt, Fortschritt. */
+  moveTo: number;
+  moveDist: number;
+  slideT: number;
+  fromX: number;
 }
 
 const LANES = TUNING.lanes.x;
@@ -56,6 +61,8 @@ export class ObstacleField {
   private readonly riftMats: Record<Dim, THREE.MeshBasicMaterial>;
   private readonly riftBase: Record<Dim, THREE.Color>;
   private readonly gapWallMats: Record<DimTag, THREE.MeshBasicMaterial>;
+  /** Blinkt im Beat: Warnpfeile, Mover-Pfeil. */
+  private readonly blinkMat: THREE.MeshBasicMaterial;
 
   constructor(world: WorldConfig) {
     this.ghostMats = { A: ghostMaterial(world.A.ghost), B: ghostMaterial(world.B.ghost) };
@@ -85,6 +92,16 @@ export class ObstacleField {
       fog: false,
     });
     const glowMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
+    this.blinkMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
+    // Riss-Wand: durchscheinende Energie-Membran – man sieht, was dahinter kommt
+    const membraneMat = new THREE.MeshBasicMaterial({
+      color: PALETTE.danger,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+      fog: false,
+      side: THREE.DoubleSide,
+    });
 
     // --- Geometrien ---
     const lowGeo = new THREE.BoxGeometry(O.width, O.lowHeight, O.lowDepth);
@@ -108,10 +125,18 @@ export class ObstacleField {
       ...zigzag([[0.6, 0.3, wz], [0.35, 0.9, wz], [0.7, 1.5, wz]], 0.1),
     ]);
 
-    const riftGeo = new THREE.BoxGeometry(RIFT_W, O.riftHeight, O.riftDepth);
+    const riftGeo = new THREE.BoxGeometry(RIFT_W, O.riftHeight, 0.12);
     riftGeo.translate(0, O.riftHeight / 2, 0);
-    const zf = O.riftDepth / 2 + 0.03;
-    const riftSpikes = mergeSimple(spikes(RIFT_W, O.riftHeight, 9, 0.6));
+    const zf = 0.09;
+    // Leuchtender Rahmen (Pfosten + Querbalken) mit Zacken
+    const post = (x: number): THREE.BufferGeometry => {
+      const g = new THREE.BoxGeometry(0.28, O.riftHeight, 0.3);
+      g.translate(x, O.riftHeight / 2, 0);
+      return g;
+    };
+    const topBar = new THREE.BoxGeometry(RIFT_W + 0.28, 0.24, 0.3);
+    topBar.translate(0, O.riftHeight, 0);
+    const riftSpikes = mergeSimple([post(-RIFT_W / 2), post(RIFT_W / 2), topBar, ...spikes(RIFT_W, O.riftHeight + 0.1, 9, 0.6)]);
     const riftRift = mergeSimple([
       ...zigzag([[-3.2, 0.2, zf], [-2.4, 1.4, zf], [-2.9, 2.3, zf], [-1.8, 3.4, zf], [-2.2, 4.1, zf]], 0.22),
       ...zigzag([[0.2, 0.1, zf], [-0.5, 1.2, zf], [0.6, 2.1, zf], [-0.2, 3.2, zf], [0.4, 4.1, zf]], 0.3),
@@ -127,7 +152,16 @@ export class ObstacleField {
     const gapWallGeo = gradientPlane(LANE_W, 1, (_u, v) => (v > 0.5 ? 0xffffff : 0x000000));
     gapWallGeo.scale(1, 1, 1.6);
     gapWallGeo.translate(0, 0.025, 0);
-    const edgeGeo = new THREE.BoxGeometry(LANE_W, 0.08, 0.14);
+    // Kante mit kleinen Zacken: Gefahr auch an der Form erkennbar
+    const edgeGeo = mergeSimple([new THREE.BoxGeometry(LANE_W, 0.08, 0.14), ...spikes(LANE_W, 0.04, 5, 0.32)]);
+    // Warnpfeile vor dem Loch (zeigen nach vorn)
+    const warnGeo = mergeSimple([0, 1.4].flatMap((dz) => zigzag([[-0.7, 0.03, dz + 0.5], [0, 0.03, dz - 0.3], [0.7, 0.03, dz + 0.5]], 0.22, true)));
+    // Mover: Wand + Pfeil oben, der die Richtung zeigt (Grundform zeigt nach +x)
+    const arrowGeo = mergeSimple([
+      ...zigzag([[-0.5, 0, 0], [0.5, 0, 0]], 0.16),
+      ...zigzag([[0.15, 0.35, 0], [0.55, 0, 0], [0.15, -0.35, 0]], 0.16),
+    ]);
+    arrowGeo.translate(0, O.wallHeight + 0.9, 0);
     const sideGeo = new THREE.BoxGeometry(0.1, 0.08, 1);
 
     // Risse auf der Fahrbahn: Einheitslänge in +z, wird skaliert
@@ -159,13 +193,25 @@ export class ObstacleField {
     };
     this.pools = {
       low: new Pool(mk(lowGeo, dangerMat, undefined, lowRift), 12),
+      mover: new Pool(() => {
+        const m = mk(wallGeo, darkMat, wallSpikes, wallRift)();
+        const arrow = new THREE.Mesh(arrowGeo, this.blinkMat);
+        m.add(arrow);
+        m.userData.arrow = arrow;
+        return m;
+      }, 6),
+      gapWarn: new Pool(() => {
+        const m = mk(warnGeo, this.blinkMat)();
+        m.userData.hideWhenGhost = true;
+        return m;
+      }, 8),
       wall: new Pool(mk(wallGeo, darkMat, wallSpikes, wallRift), 12),
       gap: new Pool(mk(gapGeo, new THREE.MeshBasicMaterial({ vertexColors: true })), 8),
       gapEdge: new Pool(mk(edgeGeo, glowMat), 16),
       gapSide: new Pool(mk(sideGeo, glowMat), 16),
       gapWall: new Pool(mk(gapWallGeo, this.gapWallMats.both), 8),
       riftwall: new Pool(() => {
-        const m = mk(riftGeo, darkMat, riftSpikes, riftRift)();
+        const m = mk(riftGeo, membraneMat, riftSpikes, riftRift)();
         const crack = new THREE.Mesh(
           crackGeo,
           new THREE.MeshBasicMaterial({
@@ -186,10 +232,14 @@ export class ObstacleField {
     };
   }
 
-  spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim): void {
+  spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0): void {
     const o: Obstacle = this.free.pop() ?? {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
+      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0,
     };
+    o.moveTo = moveTo;
+    o.moveDist = moveDist;
+    o.slideT = moveTo >= 0 ? -1 : 1; // −1 = wartet auf den Wechsel
     o.type = type;
     o.lanes = type === 'riftwall' ? 7 : lanes;
     o.dim = dim;
@@ -224,13 +274,20 @@ export class ObstacleField {
           const half = o.length / 2;
           add('gap', x, 0, 0, o.length);
           add('gapWall', x, 0, -half + 0.8);
+          add('gapWarn', x, 0, half + 2.2);
           add('gapEdge', x, 0.04, -half);
           add('gapEdge', x, 0.04, half);
           // Seitenkanten nur an Spuren ohne Nachbar-Lücke
           if (l === 0 || (o.lanes & (1 << (l - 1))) === 0) add('gapSide', x - LANE_W / 2, 0.04, 0, o.length);
           if (l === 2 || (o.lanes & (1 << (l + 1))) === 0) add('gapSide', x + LANE_W / 2, 0.04, 0, o.length);
         } else {
-          add(type, x, 0, 0);
+          const m = add(type, x, 0, 0);
+          if (type === 'mover') {
+            const arrow = m.userData.arrow as THREE.Mesh;
+            arrow.visible = true;
+            arrow.scale.x = moveTo > l ? 1 : -1;
+            o.fromX = x;
+          }
         }
       }
     }
@@ -248,12 +305,16 @@ export class ObstacleField {
       const r = m.userData.rift as THREE.Mesh | undefined;
       if (s) s.visible = !ghost;
       if (r) r.visible = !ghost && o.dim !== 'both';
+      if (m.userData.hideWhenGhost) m.visible = !ghost;
+      const arrow = m.userData.arrow as THREE.Mesh | undefined;
+      if (arrow) arrow.visible = !ghost && o.slideT < 0;
     }
     if (o.crack && ghost) o.crack.visible = false;
   }
 
   /** Riss-Licht pulsieren lassen (beat: 0..1 Phase im Beat). */
   pulse(beat: number): void {
+    this.blinkMat.color.setHex(beat < 0.5 ? PALETTE.danger : 0x4a0a1c);
     const k = 0.8 + 0.6 * Math.pow(1 - beat, 3);
     this.riftMats.A.color.copy(this.riftBase.A).multiplyScalar(k);
     this.riftMats.B.color.copy(this.riftBase.B).multiplyScalar(k);
@@ -282,10 +343,11 @@ export class ObstacleField {
     for (const m of o.pieces) m.position.z = o.z + (m.userData.offset as number);
   }
 
-  advance(dz: number): void {
+  advance(dz: number, dt: number): void {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const o = this.active[i];
       o.z += dz;
+      if (o.moveTo >= 0) this.updateMover(o, dt);
       if (o.z - o.length / 2 > 12) {
         this.recycle(o);
         this.active[i] = this.active[this.active.length - 1];
@@ -294,6 +356,21 @@ export class ObstacleField {
         this.place(o);
       }
     }
+  }
+
+  /** Mover wechselt angekündigt die Spur, sobald er nah genug ist. */
+  private updateMover(o: Obstacle, dt: number): void {
+    const m = o.pieces[0];
+    if (o.slideT < 0) {
+      if (-(o.z + o.length / 2) > o.moveDist) return;
+      o.slideT = 0;
+      o.lanes = 1 << o.moveTo; // Kollision gilt sofort in der neuen Spur
+      (m.userData.arrow as THREE.Mesh).visible = false;
+    }
+    if (o.slideT >= 1) return;
+    o.slideT = Math.min(1, o.slideT + dt / TUNING.spawner.moverSlideTime);
+    const k = o.slideT * o.slideT * (3 - 2 * o.slideT);
+    m.position.x = o.fromX + (LANES[o.moveTo] - o.fromX) * k;
   }
 
   clear(): void {
