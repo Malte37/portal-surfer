@@ -1,0 +1,184 @@
+# Portal Surfer – Game Design
+
+Stand: 19.12.2026 · Alle Zahlen sind Startwerte fürs Balancing und liegen in `src/config/tuning.ts`.
+
+## 1. Pitch
+
+Du rast auf einem Jet-Board durch absurde Paralleluniversen. Jede Welt existiert doppelt – Dimension A und Dimension B –, und du musst ständig zwischen beiden springen, um zu überleben. Hinter dir zerfällt das Multiversum. Ein Run dauert 1–5 Minuten: perfekt für zwischendurch.
+
+**Designsäulen** (jede Idee muss mindestens eine stärken):
+
+1. **Speed fühlt sich brutal an** – Düsen, Kamera, Sound, Effekte.
+2. **Jede Welt ist ein Konzept** – eine Idee pro Universum, sofort verständlich.
+3. **Nur zwei Mechaniken** – Surfen + Dimensionssprung, perfekt verzahnt.
+4. **Mit einem Daumen spielbar** – Hochformat, in der Bahn, in der Pause.
+
+## 2. Plattform
+
+- iPhone, **Hochformat**, Web-App (PWA) – zum Homescreen hinzufügbar, startet im Vollbild.
+- Später optional als echte App im App Store (siehe ROADMAP „Später“).
+
+## 3. Steuerung (ein Daumen)
+
+| Geste | Aktion |
+| --- | --- |
+| Wischen links / rechts | Spur wechseln (3 Spuren) |
+| Wischen hoch | Sprung |
+| Wischen runter | Boost zünden (wenn Leiste voll) · in der Luft: schnelle Landung |
+| **Tippen** (irgendwo) | **Dimensionssprung** |
+| Wischen links/rechts in der Luft | Trick (Drehung) |
+
+Grinden passiert automatisch, wenn man auf einer Rail landet oder in ihre Spur wechselt.
+
+Warum Spuren statt freiem Lenken: Auf dem Handy mit einem Daumen präziser, fairer, und Chunks lassen sich exakt designen und automatisch prüfen. Das Board gleitet trotzdem weich mit Schräglage zwischen den Spuren („carven“), damit es sich nach Surfen anfühlt.
+
+## 4. Mechanik 1: Surfen
+
+- **Tempo:** Start 20 m/s, steigt pro Chunk um 0,6 m/s, Maximum 44 m/s. Pro Welt steigt das Basistempo um 2 m/s.
+- **Spurwechsel:** 0,15 s, Board neigt sich bis 25°.
+- **Sprung:** 0,7 s Luftzeit, überspringt niedrige Hindernisse und kurze Lücken (≤ 1 Beat).
+- **Tricks:** jede Drehung in der Luft = +Style, +15 % Boost. Wer bei der Landung noch dreht, crasht nicht, verliert aber den Trick-Bonus.
+- **Grinden:** auf Rails: +Style pro Sekunde, Funken, Tempo +5 %.
+- **Near Miss:** knapp an einem Hindernis in der Nachbarspur vorbei = +10 % Boost.
+- **Boost:** Leiste füllt sich durch Perfect Shifts (+20 %), Tricks (+15 %), Near Misses (+10 %). Voll → Wischen runter: 3 s, Tempo ×1,35, Hindernisse werden durchbrochen, Kollaps-Abstand +15.
+- **Speed-Gefühl:** Sichtfeld 62° → 78° mit Tempo, leichtes Kamerazittern ab 35 m/s, Speedlines am Rand, Düsenton steigt mit Tempo.
+
+## 5. Mechanik 2: Dimensionssprung
+
+### Grundregel
+
+Jeder Streckenabschnitt existiert in Dimension A (warm) und B (kalt) – gleiche Fahrbahn, andere Hindernisse. **Keine Dimension ist dauerhaft sicher:** Die Gefahr wechselt ständig, wer nicht springt, crasht nach wenigen Sekunden. An jeder einzelnen Stelle ist aber mindestens eine Kombination aus Spur + Dimension frei und rechtzeitig angekündigt.
+
+Erzwungen wird das durch **Riss-Wände**: Hindernisse über alle 3 Spuren, die nur in einer Dimension existieren. Jeder Chunk ab Schwierigkeit 2 enthält mindestens eine.
+
+### Farbidentität
+
+- Dimension A = warm (Orange, Violett, Magenta), Düsen orange.
+- Dimension B = kalt (Cyan, Eisblau, Pastell), Düsen cyan.
+- Weltübergreifend fest: **Gefahr = pink-rot #FF2E63**, **Boost/Pickups = Lime #B6FF00**, **Rails = Gelb #FFE600**.
+
+### Signale (ohne HUD-Pfeile)
+
+| Abstand | Signal |
+| --- | --- |
+| Fern (ab ~3 s) | Hindernis der aktuellen Dimension leuchtet pink-rot. Hindernisse der anderen Dimension sind als durchsichtiger Geist-Umriss in deren Farbe sichtbar. |
+| Mittel (~1,5 s) | Risse laufen über die Fahrbahn auf das Hindernis zu, Riser in der Musik, Düsen flackern kurz in der anderen Farbe. |
+| Nah (Perfect-Fenster) | Der Riss pulsiert hell im Beat. |
+
+### Timing
+
+- **Cooldown** zwischen zwei Sprüngen: 0,25 s.
+- **Perfect Shift:** Sprung, wenn das nächste Hindernis, das den Wechsel erzwingt, in 0,05–0,40 s erreicht wäre. Belohnung: +20 % Boost, Kombo +1, Kollaps-Abstand +4, Mini-Zeitlupe 0,05 s, Kamera-Ruck.
+- **Rettung in letzter Sekunde:** Bei einer Kollision läuft 0,10 s Zeitlupe (Faktor 0,3). Tippt man in dieser Zeit und die andere Dimension ist an der Stelle frei, ist man gerettet (kein Perfect, Kombo bleibt).
+- Der Sprung ändert **nie** Position, Tempo oder Spur.
+
+### Effekt beim Sprung
+
+1. Logik wechselt sofort (Kollision gilt ab dem Tippen).
+2. Eine Welle breitet sich in 0,2 s vom Board bis zum Horizont aus; innerhalb der Welle sind Farben und Hindernisse schon in der neuen Dimension.
+3. Düsenfarbe wechselt, Whoosh-Sound, Musik blendet in 80 ms auf die andere Version um (gleiche Stelle im Song).
+
+### Kombo
+
+Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert Style-Punkte und hebt das Tempo um bis zu +10 %. Ein Crash oder ein normaler (nicht perfekter) Sprung bei Erzwingung setzt sie zurück; freiwillige Sprünge ohne Hindernis lassen sie unverändert.
+
+## 6. Der Kollaps (Scheitern)
+
+- Hinter dem Spieler zerfällt das Multiversum als Wand aus Glitch und Schwärze. Sichtbar im Rückspiegel-Effekt am unteren Bildrand und als **Abstandsleiste** oben.
+- Abstand startet bei 60 (max. 100).
+- Erholt sich um +3 pro Sekunde fehlerfreier Fahrt (ab Welt 3: +2, im Nexus: +1,5).
+- **Crash:** −40, Tumble 0,6 s, Tempo auf 50 %, in 1,5 s zurück auf Normal, 1,2 s Unverwundbarkeit (Board blinkt).
+- Perfect Shift +4, Boost +15.
+- Abstand 0 → der Kollaps verschluckt dich → Run vorbei.
+- Faustregel: zwei Crashs kurz hintereinander überlebt man knapp, drei nicht.
+
+## 7. Run-Ablauf
+
+1. **Start:** Kürbis-Nacht, langsames Tempo, ein ruhiger Einstiegs-Chunk.
+2. **Pro Welt** ~60 s (ca. 9 Chunks). Schwierigkeit steigt innerhalb der Welt.
+3. **Weltwechsel:** Ein riesiges Portal (z. B. als Monsterschlund) taucht auf; Durchfahrt = 1,5 s Tunnel-Sequenz, Musikwechsel, dann ein leichter „Atempause“-Chunk in der neuen Welt.
+4. **Reihenfolge** im ersten Durchgang fest: Kürbis-Nacht → Pixel-Reich → Kipp-Wüste. Danach **Nexus**: jede weitere Welt zufällig, Tempo und Schwierigkeit weiter steigend.
+5. **Boss-Jagd** (ab Meilenstein 6): einmal pro Welt verfolgt dich zusätzlich die Kreatur der Welt für 1 Chunk.
+
+## 8. Strecke aus Chunks
+
+- Die Strecke besteht aus handgebauten **Chunks** à 16 Beats (bei 150 BPM = 6,4 s).
+- Hindernisse werden in **Beats** platziert, nicht in Metern → Erzwingungen und Perfect Shifts landen automatisch im Takt.
+- Schwierigkeit 1–5. Auswahl folgt einer Kurve: Weltanfang 1–2, Weltende 3–4, Nexus 3–5. Nie zwei Chunks der Stufe ≥ 4 nacheinander.
+- Jeder Chunk muss den automatischen **Fairness-Test** bestehen (siehe TECH.md).
+- Zielmenge Version 1: 12 Chunks pro Welt + 10 weltneutrale.
+
+### Hindernis-Baukasten
+
+| Typ | Wirkung | Lösung |
+| --- | --- | --- |
+| `low` | niedrige Barriere, 1 Spur | springen, Spur wechseln oder Dimension wechseln |
+| `wall` | hohe Wand, 1 Spur | Spur oder Dimension wechseln |
+| `riftwall` | Riss-Wand über alle 3 Spuren | **nur** Dimension wechseln |
+| `gap` | Loch in der Fahrbahn, 1–3 Spuren, 1–3 Beats lang | springen (≤ 1 Beat), Spur oder Dimension |
+| `mover` | Hindernis, das die Spur wechselt (angekündigt) | Timing |
+| `rail` | Grind-Rail (kein Hindernis) | Bonus |
+| `shard` | Splitter (Sammelobjekt) | einsammeln |
+| `boostring` | Boost-Ring | +10 % Boost |
+
+Kombinationen, die Spaß machen: Riss-Wand A → Riss-Wand B direkt dahinter (Doppelwechsel) · Lücke in A über alle Spuren, Rail in B (Luftwechsel) · Boost-Ringe abwechselnd in A und B im Beat · Splitter nur in der gefährlicheren Kombination.
+
+## 9. Welten (Version 1)
+
+| Welt | Dimension A | Dimension B | Twist |
+| --- | --- | --- | --- |
+| **Kürbis-Nacht** | Halloween-Stadt bei Nacht: Riesenkürbisse, schiefe Burgen, Tentakel. Violett #2A0F4A / Orange #FF7B00 | dieselbe Stadt als Bonbon-Welt: Zuckerstangen-Türme, Zuckerguss. Rosa #FFD6F0 / Cyan #7EE8FA | Tentakel schlagen auf eine Spur – vorher wandert ihr Schatten über die Fahrbahn |
+| **Pixel-Reich** | bunte Voxel-Welt, Strecke baut sich Block für Block vor dir auf. Grün #3BCE5B / Blau #2D6BFF | zerfallende Glitch-Version, RGB-Versatz, Schwarz/Magenta | Spuren entstehen erst 1 s vor dir bzw. zerfallen hinter dir |
+| **Kipp-Wüste** | surreale Wüste, Dünen an Wänden und Decke, riesige Sonne. Orange #FF8A3D / Magenta #E83F9B | dieselbe Wüste geflutet: Lichtstrahlen, Riesenquallen, Blasen. Tiefblau #0B3D91 / Türkis #2EE6D6 | Strecke rollt wie eine Schraube (Kamera rollt mit, Spuren bleiben gleich) |
+| **Nexus** | Fragmente aller Welten | – | jeder Sprung kann in einer anderen Welt landen (nur Optik) |
+
+Später: Riesenküche (Lava-Zwilling), Neon-Beat-City (stumme Schwarz-Weiß-Version).
+
+## 10. Grafikstil
+
+Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
+
+- Low-Poly-Modelle mit Toon-Shading (2–3 Lichtstufen) und dunkler Outline.
+- Leuchtende (emissive) Materialien + Bloom für Düsen, Portale, Hindernisse, Markierungen.
+- Nasse, glänzende Fahrbahn (gefakte Spiegelung: gespiegelte, unscharfe Lichtstreifen).
+- **Fern-Kulissen als gemalte 2D-Ebenen** (Riesenmonster, Burgen, Himmel) mit Parallax – hier kommen KI-Bilder des Nutzers zum Einsatz.
+- Partikel: Düsenstrahl, Funken beim Grinden, Glitch-Splitter beim Kollaps.
+- Speedlines, Radial-Blur beim Boost, Farbsaum beim Dimensionssprung.
+- Figur: eigener Charakter (multiversaler Kurier mit Brille und zu großem Hoodie), Comic-Stil.
+
+## 11. Musik & Sound
+
+- Schnelle elektronische Musik, **150 BPM**, prozedural mit Tone.js erzeugt (keine Lizenzprobleme, perfekt synchron).
+- Jede Welt hat einen Song in **zwei Versionen** (A/B): gleiche Akkorde und Rhythmus, andere Instrumente. Beispiel Kürbis-Nacht: A = verzerrte Orgel + harter Kick, B = Glockenspiel + Chiptune-Bass.
+- Beim Sprung blendet die Musik in 80 ms um, ohne aus dem Takt zu kommen.
+- Riser vor Riss-Wänden, Drop bei Chaos-Abschnitten.
+- Soundeffekte (ebenfalls synthetisch): Düse (Tonhöhe = Tempo), Sprung, Dimensionssprung-Whoosh, Perfect-„Ping“, Crash, Grind-Kratzen, Splitter, Portal, Kollaps-Grollen (lauter, je näher).
+
+## 12. Punkte & Fortschritt
+
+- **Score** = Distanz (m) + Style (Tricks, Grinds, Near Misses, Perfect Shifts) × Kombo.
+- **Rekorde:** bester Score, weiteste Distanz, weiteste Welt – lokal gespeichert.
+- **Splitter:** Sammelwährung, nur für Optik: 6 Boards in der Garage (Form, Düsenfarbe, Spur-Effekt). Preise 0 / 300 / 800 / 1500 / 3000 / 6000.
+- Neue Welten erscheinen im Startbildschirm, sobald man sie einmal erreicht hat (Anzeige „entdeckt“).
+
+## 13. Screens
+
+| Screen | Inhalt |
+| --- | --- |
+| Start | Figur auf schwebendem Board vor dem Nexus-Portal, groß „Tippen zum Starten“, Rekord, Buttons Garage / Einstellungen |
+| Tutorial (nur erster Run) | 3 Mini-Abschnitte mit Zeitlupe: wischen (Spur), tippen (Dimension), wischen hoch (Sprung). Läuft im echten Spiel, kein separates Menü |
+| HUD | oben: Kollaps-Leiste + Distanz · rechts: Kombo · unten: Boost-Leiste. Safe Areas beachten |
+| Pause | bei App-Wechsel automatisch; Weiter / Neustart / Startbildschirm |
+| Game Over | erscheint < 1 s nach dem Kollaps: Score, Distanz, Welt, Splitter, neuer Rekord? · **großer „Nochmal“-Button** (1 Tipp → sofort neuer Run) |
+| Garage | Boards ansehen, kaufen, auswählen |
+| Einstellungen | Musik / Effekte Lautstärke, Lichtblitze reduzieren, Kamerazittern aus, Grafikqualität (Auto / Hoch / Spar) |
+
+## 14. Barrierearm & angenehm
+
+- „Lichtblitze reduzieren“ dämpft Welle, Farbsaum und Perfect-Blitz.
+- „Kamerazittern aus“ für Leute, denen schnell übel wird.
+- Gefahr ist nicht nur Farbe, sondern auch Form (Zacken, Pulsieren) – farbenblindfreundlich.
+
+## 15. Nicht in Version 1
+
+Multiplayer, Online-Bestenliste, Accounts, Werbung, In-App-Käufe, Story-Zwischensequenzen, freies Lenken, Controller-Support.

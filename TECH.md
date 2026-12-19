@@ -1,0 +1,183 @@
+# Portal Surfer – Technik
+
+## Stack
+
+| Teil | Wahl | Warum |
+| --- | --- | --- |
+| Sprache | TypeScript (strict) | Fehler fallen beim Build auf, nicht erst auf dem Handy |
+| 3D | Three.js | läuft in Safari auf dem iPhone, alles im Code baubar |
+| Build | Vite | schnell, einfache Konfiguration |
+| Musik/Sound | Tone.js | prozedurale, taktgenaue Musik und Effekte |
+| Tests | Vitest | Logik und Fairness-Prüfung ohne Browser |
+| App | vite-plugin-pwa | Homescreen-Icon, Vollbild, Offline |
+| Hosting | GitHub Pages über GitHub Actions | jeder Push auf `main` ist in ~1 Min. live |
+
+Warum keine Game-Engine (Godot/Unity): Der Nutzer arbeitet nur am iPhone über Claude Code. Eine Web-App lässt sich ohne Editor bauen, automatisch veröffentlichen und sofort auf dem Handy testen.
+
+## Ordnerstruktur
+
+```
+src/
+  main.ts                 Einstieg, startet Game
+  config/
+    tuning.ts             ALLE Spielwerte (Tempo, Fenster, Kollaps …)
+    palette.ts            feste Farben (Gefahr, Boost, Rail)
+  core/
+    Game.ts               Zustandsmaschine: boot → title → tutorial → run → gameover
+    Loop.ts               requestAnimationFrame, Delta-Time, Zeitlupe (timeScale)
+    Events.ts             kleiner Event-Bus (crash, shift, perfect, worldChange …)
+    Pool.ts               Object-Pools
+  input/
+    Gestures.ts           Touch → tap / swipeL / swipeR / swipeUp / swipeDown
+  player/
+    Player.ts             Spur, Sprung, Trick, Grind, Crash, Unverwundbarkeit
+    PlayerModel.ts        Figur + Board aus Primitiven
+  world/
+    Track.ts              Fahrbahn-Segmente, Recycling, Kurven/Roll
+    Spawner.ts            Chunks auswählen, Items in Welt setzen
+    ChunkLibrary.ts       lädt und indiziert alle Chunks
+    Collapse.ts           Kollaps-Abstand und Kollaps-Wand
+    Collision.ts          Spur/Dimension/Höhe-Prüfung
+    worlds/
+      WorldConfig.ts      Typ-Definition
+      pumpkin.ts pixel.ts desert.ts nexus.ts
+  dimension/
+    DimensionSystem.ts    aktive Dimension, Cooldown, Perfect, Rettung, Welle
+  render/
+    Renderer.ts           WebGLRenderer, Kamera, Auto-Qualität
+    materials.ts          Toon-Material + Dimensions-Shader-Patch, Ghost-Material
+    PostFX.ts             Bloom (halbe Auflösung), Radial-Blur, Farbsaum
+    Backdrop.ts           gemalte Parallax-Ebenen
+    Particles.ts          Düsen, Funken, Glitch
+  audio/
+    BeatClock.ts          Tone.Transport, aktueller Beat, Zeit bis Beat X
+    Music.ts              Songs A/B pro Welt, Crossfade
+    Sfx.ts                synthetische Effekte
+  ui/
+    ui.css  Hud.ts  Screens.ts   HTML-Overlay über dem Canvas
+  save/
+    Save.ts               localStorage: Rekorde, Splitter, Boards, Einstellungen
+  debug/
+    Debug.ts              URL-Parameter, FPS-Anzeige
+  content/
+    chunks/*.json         alle Chunks
+public/
+  backdrops/<welt>/*.png  gemalte Hintergrund-Ebenen (vom Nutzer, KI-generiert)
+  icons/                  PWA-Icons
+tests/
+  fairness.test.ts  gestures.test.ts  collapse.test.ts  dimension.test.ts
+```
+
+## Koordinaten & Bewegung
+
+- Der Spieler steht fest nahe dem Ursprung (z = 0), die **Welt bewegt sich** auf ihn zu (+z). Verhindert Ungenauigkeit bei langen Runs.
+- Spuren: x = −2,2 / 0 / +2,2 m. Fahrbahn y = 0.
+- Sichtweite 140 m, Nebel ab 90 m verdeckt das Erscheinen.
+- Track-Segmente à 20 m werden recycelt. Roll/Kurven (Kipp-Wüste) als reine Optik: Welt-Container wird um die Fahrtachse gedreht, Spurlogik bleibt gerade.
+
+## Chunk-Format
+
+```json
+{
+  "id": "pumpkin_d2_riftdouble",
+  "world": "pumpkin",
+  "difficulty": 2,
+  "beats": 16,
+  "items": [
+    { "beat": 3,  "type": "riftwall", "dim": "A" },
+    { "beat": 5,  "type": "wall",     "dim": "B", "lanes": [0, 1] },
+    { "beat": 7,  "type": "riftwall", "dim": "B" },
+    { "beat": 8,  "type": "shard",    "dim": "A", "lanes": [2] },
+    { "beat": 10, "type": "gap",      "dim": "A", "lanes": [0, 1, 2], "length": 2 },
+    { "beat": 10, "type": "rail",     "dim": "B", "lanes": [1], "length": 4 }
+  ]
+}
+```
+
+- `world`: Welt-ID oder `"any"`. `dim`: `"A"`, `"B"` oder `"both"`. `lanes`: fehlt bei `riftwall` (immer alle). `beat` darf halbe Werte haben (z. B. 6.5).
+- Position beim Spawnen: `z = −(beatOffset × secondsPerBeat × currentSpeed)`. Das Tempo ändert sich nur an Chunk-Grenzen, damit die Abstände im Takt bleiben.
+- Welt-Skins entscheiden, wie ein Typ aussieht (`wall` in der Kürbis-Nacht = Grabstein-Mauer, im Pixel-Reich = Block-Turm).
+
+## Fairness-Prüfung (`tests/fairness.test.ts`)
+
+Für jeden Chunk, simuliert bei **maximalem Tempo** und in Halb-Beat-Schritten:
+
+1. Zustand = (Spur, Dimension, in der Luft?). Start: jeder Zustand erlaubt.
+2. Übergänge pro Schritt: Spurwechsel (±1, kostet 0,15 s), Dimensionssprung (Cooldown 0,25 s), Sprung (0,7 s Luft). Aktionen brauchen zusammen ≥ 0,3 s Reaktionsabstand nach dem letzten Zwang.
+3. Breitensuche: Es muss mindestens einen Pfad vom Anfang bis zum Ende ohne Kollision geben – **egal in welchem Zustand der vorige Chunk endete** (prüft alle 6 Startzustände am Boden).
+4. Ab Schwierigkeit 2: mindestens eine `riftwall`.
+5. Beat 0–1: keine Hindernisse (Chunk-Übergang).
+6. Kein Zwang, der 2× innerhalb von 0,35 s einen Dimensionswechsel verlangt.
+
+Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
+
+## Dimensionssystem
+
+- `DimensionSystem.active: 'A' | 'B'` – gilt für Kollision **sofort** beim Tippen.
+- Welle rein optisch: globale Shader-Uniforms `uWaveOrigin` (Spielerposition), `uWaveRadius` (0 → 150 m in 0,2 s), `uFromDim`, `uToDim`.
+- `materials.ts` patcht Toon-Materialien über `onBeforeCompile`: Fragment wählt Palette A oder B je nach `distance(worldPos, uWaveOrigin) < uWaveRadius`. Kein zweites Rendern der Szene nötig.
+- Dimensionsgebundene Objekte haben ein Attribut/Uniform `dim`. Im Vertex-Shader skaliert/blendet sich das Objekt aus, wenn es in der Welle zur inaktiven Dimension gehört.
+- **Ghosts:** Objekte der inaktiven Dimension werden mit einem zweiten, additiven Fresnel-Material (Deckkraft 0,25, Farbe der anderen Dimension) gezeichnet – per `InstancedMesh`, ein Draw Call pro Hindernistyp.
+- Perfect-Erkennung: nächstes Item, das in der aktuellen Spur+Dimension kollidieren würde und in der anderen frei ist; Zeit bis Aufprall aus Abstand/Tempo.
+- Rettung: Kollision → `Loop.timeScale = 0.3` für 0,1 s Echtzeit; Tippen in dieser Zeit + freie andere Dimension = kein Crash.
+
+## Musik & Beat
+
+- `BeatClock` nutzt `Tone.Transport` (150 BPM) als einzige Zeitquelle für Beats. Spawner und Perfect-Fenster lesen von dort.
+- Pro Welt: zwei `Tone.Part`-Spuren mit identischem Pattern, unterschiedlichen Synths; beide laufen immer, `Tone.Gain`-Crossfade 80 ms.
+- iOS: Audio startet erst nach dem ersten Tippen (`Tone.start()` im Start-Tap). Wenn vorhanden, `navigator.audioSession.type = 'playback'`, damit der Lautlos-Schalter die Musik nicht stumm macht.
+
+## Eingabe
+
+- `touch-action: none` auf dem Canvas, kein Zoom/Scrollen.
+- Tipp: Berührung < 180 ms und < 12 px Bewegung.
+- Wisch: > 30 px in < 300 ms; Richtung = dominante Achse. Wisch wird schon **während** der Bewegung ausgelöst (sobald 30 px erreicht), nicht erst beim Loslassen.
+- Mehrere Finger: jeder Touch wird einzeln ausgewertet (z. B. Daumen wischt, zweiter Finger tippt).
+- Tests in `gestures.test.ts` mit synthetischen Touch-Folgen.
+
+## Rendering & Performance
+
+- `WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })`, `pixelRatio = min(devicePixelRatio, 2)`.
+- Auto-Qualität: gleitender FPS-Mittelwert < 50 für 2 s → Pixel-Ratio −0,25 (min. 1), dann Bloom aus, dann weniger Deko.
+- Outline per „Inverted Hull“ (zweites Mesh, Rückseiten, schwarz) nur für Figur, Board und große Hindernisse.
+- Wiederholte Deko (Kürbisse, Blöcke, Dünen) als `InstancedMesh`.
+- Keine Schatten; dunkler Blob-Decal unter dem Board.
+- Alle Modelle aus Three.js-Primitiven im Code (Kürbis = gerippte Kugel, Burg = Kegel + Zylinder …). Später austauschbar gegen `.glb`.
+- Backdrops: 2–3 Ebenen pro Dimension als PNG (max. 1024 px breit, WebP bevorzugt), auf Billboards in 300–600 m Entfernung mit leichtem Parallax. Bis echte Bilder da sind: prozedurale Farbverläufe + Silhouetten.
+
+## Speicher (localStorage, Schlüssel `portalSurfer.v1`)
+
+```ts
+{ bestScore, bestDistance, furthestWorld, shards, ownedBoards: string[],
+  selectedBoard, tutorialDone, settings: { music, sfx, reduceFlashes, noShake, quality } }
+```
+
+Versioniert; bei unbekannter Version Standardwerte.
+
+## iPhone-/PWA-Besonderheiten
+
+- `manifest`: `display: standalone`, `orientation: portrait`, dunkle `theme_color`.
+- Safe Areas: `env(safe-area-inset-*)` im HUD.
+- **Kein Vibrieren** im Web auf dem iPhone (Safari unterstützt die Vibration API nicht). Haptik erst mit nativer App (siehe ROADMAP „Später“).
+- `visibilitychange` → Pause + Musik stoppen.
+- Bei 120-Hz-Geräten nicht auf 60 begrenzen, aber Logik strikt über Delta-Time.
+
+## Deploy
+
+- `.github/workflows/deploy.yml`: bei Push auf `main` → `npm ci`, `npm test`, `npm run build`, Upload nach GitHub Pages.
+- `vite.config.ts`: `base: './'`.
+- Einmalig im Repo: Settings → Pages → Source „GitHub Actions“.
+
+## Debug
+
+URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
+
+| Parameter | Wirkung |
+| --- | --- |
+| `debug=1` | FPS, Draw Calls, aktueller Chunk, Beat, Kollaps-Wert |
+| `god=1` | keine Crashs |
+| `world=<id>` | Start in dieser Welt |
+| `chunk=<id>` | spielt nur diesen Chunk in Schleife |
+| `speed=<m/s>` | festes Tempo |
+| `slow=0.5` | ganze Spielzeit verlangsamt |
+| `skipTutorial=1` | Tutorial überspringen |
