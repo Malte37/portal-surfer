@@ -14,12 +14,12 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 
 ## M1 – Fahren
 
-- [ ] Endlose graue Fahrbahn mit Segment-Recycling, 3 Spuren
-- [ ] Gesten-Erkennung + Tests
-- [ ] Spurwechsel mit Schräglage, Sprung, schnelle Landung
-- [ ] Kamera: folgt, Sichtfeld wächst mit Tempo, Zittern ab 35 m/s
-- [ ] Tempo-Kurve, Speedlines, Platzhalter-Düsen-Partikel
-- [ ] Einfache Test-Hindernisse (`low`, `wall`, `gap`) + Kollision + Crash-Tumble
+- [x] Endlose graue Fahrbahn mit Segment-Recycling, 3 Spuren
+- [x] Gesten-Erkennung + Tests
+- [x] Spurwechsel mit Schräglage, Sprung, schnelle Landung
+- [x] Kamera: folgt, Sichtfeld wächst mit Tempo, Zittern ab 35 m/s
+- [x] Tempo-Kurve, Speedlines, Platzhalter-Düsen-Partikel
+- [x] Einfache Test-Hindernisse (`low`, `wall`, `gap`) + Kollision + Crash-Tumble
 
 **Fertig, wenn:** Fahren und Ausweichen macht schon ohne Grafik 2 Minuten lang Spaß.
 
@@ -111,9 +111,16 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: `@types/three` als Dev-Abhängigkeit ergänzt – nur Typen für TypeScript, kein Code im Download.
 - 19.12.2026: Platzhalter-Icons werden per `scripts/make-icons.mjs` im Code erzeugt (Portal-Ring orange→cyan).
 - 19.12.2026: Pause bei App-Wechsel (Loop stoppt) schon in M0 eingebaut, weil trivial.
+- 19.12.2026: Hochformat-Kamera: Sichtfeld öffnet sich automatisch so weit, dass alle 3 Spuren am Board sichtbar sind (`camera.minVisibleWidth`); 62°→78° gilt als Mindestwert + Tempo-Zuschlag.
+- 19.12.2026: M1 nutzt einen vorläufigen Zufalls-Spawner (`TestSpawner`), Tempo steigt bis M3 stufenlos (0,6 m/s pro 6,4 s). Wird in M3 durch Chunks ersetzt.
+- 19.12.2026: Wischen links/rechts in der Luft wechselt vorerst die Spur (Tricks kommen in M4).
+- 19.12.2026: Hindernisse ignorieren den Nebel, damit sie schon von Weitem pink-rot leuchten.
+- 19.12.2026: Pfeiltasten/Leertaste als Desktop-Ersatz für Gesten (nur zum Entwickeln).
+- 19.12.2026: Referenzbilder des Nutzers liegen in `docs/reference/` (nicht im Download).
 
 ## Offene Fragen
 
 - [ ] Name und Aussehen der Figur (Arbeitsidee: multiversaler Kurier mit Brille und Hoodie)
 - [ ] Endgültiger Spielname (Arbeitstitel „Portal Surfer“)
+- [ ] Tricks (M4): Wechselt Wischen in der Luft weiterhin die Spur und dreht zusätzlich, oder nur Drehung ohne Spurwechsel?
 - [ ] Backdrop-Bilder: erstellt der Nutzer mit ChatGPT/Gemini (2–3 Ebenen pro Dimension, freigestellt, Hochformat)

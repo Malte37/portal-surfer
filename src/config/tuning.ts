@@ -14,6 +14,8 @@ export const TUNING = {
   },
   jump: {
     airTime: 0.7, // s
+    height: 1.5, // m Scheitelhöhe
+    fastLandSpeed: 22, // m/s nach unten bei Wischen runter in der Luft
     maxGapBeats: 1, // springbare Lückenlänge
   },
   trick: {
@@ -36,6 +38,40 @@ export const TUNING = {
     fovMin: 62,
     fovMax: 78,
     shakeFromSpeed: 35, // m/s
+    shakeMax: 0.07, // m bei Höchsttempo
+    crashShake: 0.25, // m
+    height: 3.0, // m
+    distance: 5.2, // m hinter dem Board
+    lookAhead: 14, // m
+    lookHeight: 0.2, // m
+    followX: 0.55, // Anteil der Spieler-X, dem die Kamera folgt
+    followRate: 8, // 1/s
+    /** Hochformat: Sichtfeld so weit öffnen, dass diese Breite (m) am Board sichtbar bleibt. */
+    minVisibleWidth: 6.6,
+  },
+  player: {
+    halfLength: 0.7, // m Trefferzone vorne/hinten
+    gapLenience: 0.35, // m an jedem Lückenrand verziehen
+  },
+  obstacles: {
+    width: 1.9, // m pro Spur
+    lowHeight: 0.6,
+    lowDepth: 0.5,
+    wallHeight: 3.0,
+    wallDepth: 0.6,
+  },
+  testSpawner: {
+    spawnDistance: 130, // m vor dem Spieler
+    minBeats: 2, // Abstand zwischen Mustern in Beats
+    maxBeats: 4,
+    startDelay: 2, // s ruhige Fahrt am Anfang
+  },
+  fx: {
+    speedLineCount: 60,
+    speedLinesFrom: 24, // m/s ab hier sichtbar
+    jetParticles: 90,
+    jetRate: 140, // Partikel pro Sekunde
+    jetLife: 0.16, // s
   },
   dimension: {
     cooldown: 0.25, // s

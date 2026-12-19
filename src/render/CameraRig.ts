@@ -1,0 +1,55 @@
+// Kamera folgt dem Board, Sichtfeld wächst mit Tempo, Zittern ab 35 m/s.
+import * as THREE from 'three';
+import { TUNING } from '../config/tuning';
+
+const C = TUNING.camera;
+const RAD = Math.PI / 180;
+
+export class CameraRig {
+  private x = 0;
+  private shakeT = 0;
+  private crashShake = 0;
+  private readonly target = new THREE.Vector3();
+  noShake = false;
+
+  constructor(private readonly cam: THREE.PerspectiveCamera) {}
+
+  crash(): void {
+    this.crashShake = 1;
+  }
+
+  /** Sichtfeld fürs Hochformat: alle 3 Spuren am Board sichtbar halten. */
+  private baseFov(): number {
+    const d = Math.hypot(C.height, C.distance);
+    const halfH = Math.atan(C.minVisibleWidth / 2 / d);
+    const v = (2 * Math.atan(Math.tan(halfH) / this.cam.aspect)) / RAD;
+    return Math.max(C.fovMin, v);
+  }
+
+  update(dt: number, playerX: number, playerY: number, speed: number): void {
+    const k = 1 - Math.exp(-C.followRate * dt);
+    this.x += (playerX * C.followX - this.x) * k;
+
+    const sp = Math.min(1, Math.max(0, (speed - TUNING.speed.start) / (TUNING.speed.max - TUNING.speed.start)));
+    const fov = this.baseFov() + (C.fovMax - C.fovMin) * sp;
+    if (Math.abs(fov - this.cam.fov) > 0.01) {
+      this.cam.fov += (fov - this.cam.fov) * k;
+      this.cam.updateProjectionMatrix();
+    }
+
+    // Zittern
+    this.shakeT += dt;
+    this.crashShake = Math.max(0, this.crashShake - dt * 2.5);
+    let amp = 0;
+    if (!this.noShake) {
+      if (speed > C.shakeFromSpeed) amp += C.shakeMax * Math.min(1, (speed - C.shakeFromSpeed) / (TUNING.speed.max - C.shakeFromSpeed));
+      amp += C.crashShake * this.crashShake * this.crashShake;
+    }
+    const sx = amp * (Math.sin(this.shakeT * 53) + Math.sin(this.shakeT * 31)) * 0.5;
+    const sy = amp * (Math.sin(this.shakeT * 47 + 1) + Math.sin(this.shakeT * 29)) * 0.5;
+
+    this.cam.position.set(this.x + sx, C.height + playerY * 0.35 + sy, C.distance);
+    this.target.set(this.x * 0.8, C.lookHeight + playerY * 0.4, -C.lookAhead);
+    this.cam.lookAt(this.target);
+  }
+}
