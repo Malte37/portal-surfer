@@ -62,6 +62,35 @@ html, body {
 .popup.on { animation: popup 0.7s ease-out forwards; }
 .popup.perfect { color: #fff; text-shadow: 0 0 16px var(--boost), 3px 3px 0 #2a0f4a; }
 .popup.rescue { color: var(--boost); text-shadow: 0 0 16px var(--boost), 3px 3px 0 #2a0f4a; }
+.popup.trick { color: #ffe600; font-size: 34px; padding: 0 12px; text-shadow: 0 0 14px rgba(255, 230, 0, 0.8), 3px 3px 0 #2a0f4a; }
+.popup.boost { color: var(--boost); font-size: 56px; text-shadow: 0 0 22px var(--boost), 4px 4px 0 #2a0f4a; }
+.popup.near { color: #fff; font-size: 30px; top: 40%; text-shadow: 0 0 12px var(--boost), 2px 2px 0 #2a0f4a; }
+.popup.grind { color: #ffe600; font-size: 30px; top: 40%; text-shadow: 0 0 12px rgba(255, 230, 0, 0.8), 2px 2px 0 #2a0f4a; }
+.popup.sloppy { color: #b9a9d6; font-size: 28px; text-shadow: 2px 2px 0 #2a0f4a; }
+
+/* Boost-Leiste unten */
+.hud-boost {
+  position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 18px);
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.boost-bar {
+  width: 46vw; height: 9px; border-radius: 6px; overflow: hidden;
+  background: rgba(0, 0, 0, 0.55); box-shadow: 0 0 0 2px rgba(182, 255, 0, 0.35);
+}
+.boost-fill { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #6fd400, var(--boost)); transition: width 0.12s linear; }
+.boost-label { font-size: 11px; font-weight: 900; letter-spacing: 0.25em; color: var(--boost); opacity: 0.75; }
+.boost-hint { font-size: 18px; font-weight: 900; font-style: italic; color: var(--boost); opacity: 0; text-shadow: 0 0 10px var(--boost), 2px 2px 0 #2a0f4a; }
+.hud-boost.full .boost-bar { box-shadow: 0 0 0 2px var(--boost), 0 0 18px var(--boost); animation: boostFull 0.4s ease-in-out infinite alternate; }
+.hud-boost.full .boost-label { opacity: 1; }
+.hud-boost.hint .boost-hint { opacity: 1; animation: hintPulse 0.4s ease-in-out infinite alternate; }
+.hud-boost.active .boost-bar { box-shadow: 0 0 0 2px #fff, 0 0 24px var(--boost); }
+@keyframes boostFull { from { transform: scale(1); } to { transform: scale(1.08); } }
+.boost-edge {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s;
+  box-shadow: inset 0 0 70px 14px rgba(182, 255, 0, 0.55);
+}
+.boost-edge.on { opacity: 1; animation: boostEdge 0.2s ease-in-out infinite alternate; }
+@keyframes boostEdge { from { box-shadow: inset 0 0 60px 10px rgba(182, 255, 0, 0.45); } to { box-shadow: inset 0 0 90px 18px rgba(182, 255, 0, 0.7); } }
 @keyframes popup {
   0% { opacity: 0; transform: scale(1.8); }
   15% { opacity: 1; transform: scale(1); }

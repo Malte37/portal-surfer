@@ -10,6 +10,8 @@ export interface DebugFlags {
   skipTutorial: boolean;
   /** Start-Dimension. */
   dim: 'A' | 'B';
+  /** Boost-Leiste startet voll. */
+  boost: boolean;
 }
 
 export function parseDebugFlags(search: string): DebugFlags {
@@ -30,6 +32,7 @@ export function parseDebugFlags(search: string): DebugFlags {
     slow: slow !== null && slow > 0 ? Math.min(slow, 4) : 1,
     skipTutorial: p.get('skipTutorial') === '1',
     dim: p.get('dim')?.toUpperCase() === 'B' ? 'B' : 'A',
+    boost: p.get('boost') === '1',
   };
 }
 

@@ -44,7 +44,9 @@ export function collides(p: PlayerProbe, o: ObstacleData, d: Dim): boolean {
   const hl = TUNING.player.halfLength;
   if (o.z - half >= hl || o.z + half <= -hl) return false;
   if (o.type === 'low') return p.y < TUNING.obstacles.lowHeight;
-  return true;
+  // Rampensprung trägt über Wände hinweg
+  if (o.type === 'riftwall') return p.y < TUNING.obstacles.riftHeight;
+  return p.y < TUNING.obstacles.wallHeight;
 }
 
 /** Ist der Spieler an seiner jetzigen Stelle in Dimension d frei? */

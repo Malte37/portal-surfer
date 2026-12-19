@@ -29,6 +29,10 @@ export interface Obstacle extends ObstacleData {
   moveDist: number;
   slideT: number;
   fromX: number;
+  /** Schon am Spieler vorbei (Near-Miss-Prüfung erledigt). */
+  passed: boolean;
+  /** Vom Boost durchbrochen: Zeit seit dem Treffer (−1 = heil). */
+  smashT: number;
 }
 
 const LANES = TUNING.lanes.x;
@@ -235,8 +239,10 @@ export class ObstacleField {
   spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0): void {
     const o: Obstacle = this.free.pop() ?? {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
-      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0,
+      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1,
     };
+    o.passed = false;
+    o.smashT = -1;
     o.moveTo = moveTo;
     o.moveDist = moveDist;
     o.slideT = moveTo >= 0 ? -1 : 1; // −1 = wartet auf den Wechsel
@@ -254,6 +260,7 @@ export class ObstacleField {
       const m = this.pools[kind].acquire();
       m.visible = true;
       m.position.set(x, y, 0);
+      m.rotation.set(0, 0, 0);
       m.scale.set(1, 1, sz);
       m.userData.offset = offset;
       if (kind === 'gapWall') m.userData.solid = this.gapWallMats[dim];
@@ -348,6 +355,7 @@ export class ObstacleField {
       const o = this.active[i];
       o.z += dz;
       if (o.moveTo >= 0) this.updateMover(o, dt);
+      if (o.smashT >= 0) this.updateSmash(o, dt);
       if (o.z - o.length / 2 > 12) {
         this.recycle(o);
         this.active[i] = this.active[this.active.length - 1];
@@ -355,6 +363,28 @@ export class ObstacleField {
       } else {
         this.place(o);
       }
+    }
+  }
+
+  /** Boost: Hindernis zerbricht und fliegt weg. */
+  smash(o: Obstacle): void {
+    if (o.smashT >= 0) return;
+    o.smashT = 0;
+    if (o.crack) o.crack.visible = false;
+  }
+
+  private updateSmash(o: Obstacle, dt: number): void {
+    o.smashT += dt;
+    const k = o.smashT;
+    for (let i = 0; i < o.pieces.length; i++) {
+      const m = o.pieces[i];
+      m.position.y += dt * (9 - k * 20);
+      m.position.x += dt * (i % 2 ? 6 : -6);
+      m.rotation.x += dt * 9;
+      m.rotation.z += dt * (i % 2 ? 7 : -7);
+      const sc = Math.max(0.01, 1 - k * 2.2);
+      m.scale.set(sc, sc, sc * (o.kinds[i] === 'gap' || o.kinds[i] === 'gapSide' ? o.length : 1));
+      m.visible = k < 0.45;
     }
   }
 

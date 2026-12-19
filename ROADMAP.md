@@ -44,7 +44,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [x] Kollaps: Abstandsleiste, Erholung, Crash-Strafe, Kollaps-Wand sichtbar
 - [x] Game-Over-Screen mit „Nochmal“ (1 Tipp), Rekord speichern
 - [x] Debug-Parameter `chunk`, `god`, `speed`, `slow`
-- [ ] Mehr Hindernis-Vielfalt: `mover` (✓), Rampen/Kicker für große Sprünge, Kombinationen über mehrere Beats (Wunsch nach Handy-Test)
+- [x] Mehr Hindernis-Vielfalt: `mover`, Rampen/Kicker für große Sprünge, Rails, Ringe, Kombinationen über mehrere Beats (Wunsch nach Handy-Test) – 5 neue Chunks
 
 **Fertig, wenn:** Ein kompletter Run läuft endlos, fühlt sich fair an, und man drückt freiwillig „Nochmal“.
 
@@ -53,9 +53,9 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [x] `BeatClock` als Zeitquelle für Spawner und Perfect-Fenster
 - [x] Song der Kürbis-Nacht in Version A und B, Crossfade beim Sprung
 - [x] Riser vor Riss-Wänden
-- [ ] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Kollaps ✓; Grind, Splitter folgen mit Rails/Splittern)
-- [ ] Kombo-System (✓ vorgezogen in M3), Boost-Leiste, Boost zünden (Wischen runter)
-- [ ] Tricks in der Luft, Grind auf Rails, Near Miss – mehrere Trick-Varianten, die richtig cool aussehen (Salto, Schraube, Grab)
+- [ ] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Kollaps, Grind, Boost, Ringe, Tricks ✓; Splitter folgt mit den Splittern)
+- [x] Kombo-System (vorgezogen in M3), Boost-Leiste, Boost zünden (Wischen runter), Musik-Drop beim Boost
+- [x] Tricks in der Luft, Grind auf Rails, Near Miss – Trick-Varianten Schraube + Kickflip, Ketten, Rampen-Sprünge (Grab folgt mit der richtigen Figur in M5)
 
 **Fertig, wenn:** Gute Runs fühlen sich rhythmisch an – Sprünge landen von selbst auf dem Beat.
 
@@ -141,6 +141,11 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Hall per Faltung (`Tone.Reverb`, läuft nativ) statt `Freeverb` (JavaScript) – schont den iPhone-Prozessor. Audiofehler werden abgefangen und können das Spiel nie anhalten.
 - 19.12.2026: Musik lief auf dem iPhone nicht (Effekte schon) → eigener Taktgeber statt `Tone.Transport`: plant die Noten direkt auf der Audio-Uhr wie die Effekte, setzt nach App-Wechsel an der Spielzeit wieder ein. `?debug=1` zeigt jetzt „Audio …“ mit Zustand und gespielten Musikschritten.
 - 19.12.2026: Effekte nach Handy-Test neu: Dimensionswechsel als leises Schimmern (Zweiklang in d-Moll), Spurwechsel als kurzes Luft-„Fwip“ in Stereo zur Seite, Sprung als Düsenstoß mit tiefem Schub, Trick als Wirbel durchs Stereobild.
+- 19.12.2026: Wischen hoch in der Luft = Kickflip (zweite Trick-Art neben der Schraube). Brett dreht sich, Figur bleibt – wirkt mit der Platzhalter-Figur am besten; Grab kommt mit der echten Figur.
+- 19.12.2026: Rampen schicken automatisch in einen großen Sprung (eigene Schwerkraft, 1,3 s). Im Fairness-Test als 1,0 s Luft modelliert (konservativ); Wände blockieren dort weiterhin, obwohl man im Spiel drüberfliegt.
+- 19.12.2026: Near Miss nur, wenn man kurz vorher aus der Spur der Wand gewechselt ist – sonst gäbe es ihn für jede Wand nebenan.
+- 19.12.2026: Boost nur am Boden zündbar (Wischen runter in der Luft bleibt schnelle Landung). Nach dem Boost 0,5 s unverwundbar.
+- 19.12.2026: Musik bei Kollaps-Nähe (< 35): dumpfer Tiefpass, ohne Melodie/Arpeggien, Herzschlag-Kick. Beim Boost: Drop mit Offbeat-Bass, Akkord-Stichen, Becken.
 
 ## Offene Fragen
 

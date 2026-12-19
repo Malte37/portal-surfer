@@ -21,12 +21,33 @@ export const TUNING = {
   trick: {
     boostGain: 0.15,
     spinTime: 0.38, // s für eine 360°-Drehung beim Wischen in der Luft
+    flipTime: 0.42, // s für einen Kickflip (Wischen hoch in der Luft)
+    /** Fortschritt, ab dem eine Drehung bei der Landung als sauber gilt. */
+    cleanLanding: 0.8,
+    style: 60, // pro Trick, × Kombo
+    chainBonus: 0.5, // jeder weitere Trick im selben Sprung +50 %
+  },
+  ramp: {
+    length: 3.2, // m Rampe
+    height: 0.9, // m Kante
+    airTime: 1.3, // s großer Sprung
+    jumpHeight: 4.6, // m Scheitel über der Kante
   },
   grind: {
     speedBonus: 0.05,
+    railHeight: 0.32, // m – Board gleitet auf der Rail
+    stylePerSec: 50,
+  },
+  ring: {
+    height: 1.1, // m Ringmitte (Boden-Ring), hoher Ring +2,2 m
+    radius: 1.0,
+    style: 20,
   },
   nearMiss: {
     boostGain: 0.1,
+    /** Spurwechsel aus der Hindernis-Spur höchstens so lange vor dem Vorbeifahren (s). */
+    window: 0.45,
+    style: 30,
   },
   boost: {
     duration: 3, // s
@@ -34,6 +55,8 @@ export const TUNING = {
     collapseGain: 15,
     fromPerfect: 0.2,
     fromRing: 0.1,
+    smashStyle: 25, // durchbrochenes Hindernis
+    hintRuns: 3, // so oft erscheint „WISCH RUNTER“ bei voller Leiste
   },
   camera: {
     fovMin: 62,

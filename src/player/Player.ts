@@ -7,6 +7,10 @@ const H = TUNING.jump.height;
 /** Schwerkraft und Absprungtempo aus Luftzeit und Scheitelhöhe. */
 export const GRAVITY = (8 * H) / (T * T);
 const JUMP_V = (4 * H) / T;
+const R = TUNING.ramp;
+/** Großer Sprung von der Rampe: eigene Schwerkraft, damit er länger schwebt. */
+export const RAMP_GRAVITY = (8 * R.jumpHeight) / (R.airTime * R.airTime);
+const RAMP_V = (4 * R.jumpHeight) / R.airTime;
 
 export class Player {
   lane = 1;
@@ -22,6 +26,17 @@ export class Player {
   /** Trick-Drehung beim Wischen in der Luft: Fortschritt 0..1, Richtung. */
   spinT = 1;
   spinDir = 0;
+  /** Kickflip (Wischen hoch in der Luft): Fortschritt 0..1. */
+  flipT = 1;
+  /** Tricks im aktuellen Sprung. */
+  airTricks = 0;
+  /** Bei der Landung: waren alle Drehungen fertig? */
+  landedClean = true;
+  /** Sprung kam von einer Rampe. */
+  bigAir = false;
+  /** Bodenhöhe unter dem Board (Rampe), wird pro Frame vom Spiel gesetzt. */
+  groundY = 0;
+  private gravity = GRAVITY;
   /** true im Frame der Landung. */
   justLanded = false;
   tumble = 0; // verbleibende Tumble-Zeit
@@ -37,8 +52,13 @@ export class Player {
     this.y = this.vy = this.tilt = 0;
     this.airborne = this.fastLanding = this.justLanded = false;
     this.airT = 0;
-    this.spinT = 1;
+    this.spinT = this.flipT = 1;
     this.spinDir = 0;
+    this.airTricks = 0;
+    this.landedClean = true;
+    this.bigAir = false;
+    this.groundY = 0;
+    this.gravity = GRAVITY;
     this.tumble = this.invulnerable = this.recover = 0;
     this.laneT = 1;
     this.laneDir = 0;
@@ -76,20 +96,42 @@ export class Player {
       // In der Luft: Spurwechsel + Trick-Drehung
       this.spinT = 0;
       this.spinDir = dir;
+      this.airTricks++;
     }
     return true;
   }
 
   jump(): boolean {
     if (!this.canAct || this.airborne) return false;
-    this.airborne = true;
-    this.airT = 0;
-    this.fastLanding = false;
-    this.vy = JUMP_V;
+    this.takeOff(JUMP_V, GRAVITY, false);
     return true;
   }
 
-  /** Wischen runter: in der Luft schnelle Landung (am Boden später Boost). */
+  /** Abheben von der Rampenkante: großer Sprung. */
+  launch(): void {
+    if (this.airborne) return;
+    this.takeOff(RAMP_V, RAMP_GRAVITY, true);
+  }
+
+  private takeOff(v: number, g: number, big: boolean): void {
+    this.airborne = true;
+    this.airT = 0;
+    this.fastLanding = false;
+    this.vy = v;
+    this.gravity = g;
+    this.bigAir = big;
+    this.airTricks = 0;
+  }
+
+  /** Wischen hoch in der Luft: Kickflip (Board dreht sich unter der Figur). */
+  kickflip(): boolean {
+    if (!this.airborne || !this.canAct || this.flipT < 1 || this.fastLanding) return false;
+    this.flipT = 0;
+    this.airTricks++;
+    return true;
+  }
+
+  /** Wischen runter: in der Luft schnelle Landung (am Boden Boost, siehe Spiel). */
   down(): boolean {
     if (!this.airborne) return false;
     this.vy = Math.min(this.vy, -TUNING.jump.fastLandSpeed);
@@ -122,20 +164,32 @@ export class Player {
     this.justLanded = false;
     if (this.airborne) {
       this.airT += dt;
-      this.vy -= GRAVITY * dt;
+      this.vy -= this.gravity * dt;
       this.y += this.vy * dt;
-      if (this.y <= 0) {
-        this.y = 0;
+      if (this.y <= this.groundY && this.vy <= 0) {
+        this.y = this.groundY;
         this.vy = 0;
         this.airborne = false;
         this.fastLanding = false;
         this.justLanded = true;
+        // Wer bei der Landung noch dreht, crasht nicht – verliert aber den Trick-Bonus
+        const c = TUNING.trick.cleanLanding;
+        this.landedClean = this.spinT >= c && this.flipT >= c;
       }
+    } else if (this.groundY < this.y - 0.05) {
+      // Von der Rampe seitlich runter: kurz fallen statt springen
+      this.takeOff(0, GRAVITY, false);
+    } else {
+      this.y = this.groundY;
     }
     if (this.spinT < 1) {
       // Bei der Landung Drehung schnell zu Ende bringen
       const rate = this.airborne ? 1 / TUNING.trick.spinTime : 8;
       this.spinT = Math.min(1, this.spinT + dt * rate);
+    }
+    if (this.flipT < 1) {
+      const rate = this.airborne ? 1 / TUNING.trick.flipTime : 8;
+      this.flipT = Math.min(1, this.flipT + dt * rate);
     }
 
     if (this.tumble > 0) this.tumble = Math.max(0, this.tumble - dt);

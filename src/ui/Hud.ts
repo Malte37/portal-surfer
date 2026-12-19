@@ -11,7 +11,10 @@ export class Hud {
   private readonly cueEl: HTMLDivElement;
   private readonly hintEl: HTMLDivElement;
   private readonly glitchEl: HTMLDivElement;
-  private last = { score: -1, dist: -1, bar: -1, combo: -1, cue: -1, glitch: -1 };
+  private readonly boostEl: HTMLDivElement;
+  private readonly boostFill: HTMLDivElement;
+  private readonly boostEdge: HTMLDivElement;
+  private last = { score: -1, dist: -1, bar: -1, combo: -1, cue: -1, glitch: -1, boost: -1, bstate: '' };
 
   constructor(parent: HTMLElement) {
     this.glitchEl = div('collapse-glitch');
@@ -24,20 +27,25 @@ export class Hud {
         <div class="hud-score">0</div>
         <div class="hud-dist">0 m</div>
       </div>
-      <div class="hud-combo"></div>`;
+      <div class="hud-combo"></div>
+      <div class="hud-boost"><div class="boost-hint">WISCH RUNTER ↓</div><div class="boost-bar"><div class="boost-fill"></div></div><div class="boost-label">BOOST</div></div>`;
     this.scoreEl = this.el.querySelector('.hud-score')!;
     this.distEl = this.el.querySelector('.hud-dist')!;
     this.barFill = this.el.querySelector('.collapse-fill')!;
     this.comboEl = this.el.querySelector('.hud-combo')!;
+    this.boostEl = this.el.querySelector('.hud-boost')!;
+    this.boostFill = this.el.querySelector('.boost-fill')!;
+    this.boostEdge = div('boost-edge');
     this.hintEl = div('tap-hint-run');
     this.hintEl.textContent = 'TIPPEN!';
     this.popupEl = div('popup');
-    for (const e of [this.glitchEl, this.cueEl, this.flashEl, this.el, this.hintEl, this.popupEl]) parent.appendChild(e);
+    for (const e of [this.glitchEl, this.boostEdge, this.cueEl, this.flashEl, this.el, this.hintEl, this.popupEl]) parent.appendChild(e);
   }
 
   show(visible: boolean): void {
     this.el.classList.toggle('hidden', !visible);
     this.glitchEl.classList.toggle('hidden', !visible);
+    if (!visible) this.boostEdge.classList.remove('on');
     if (!visible) {
       this.setCue(0, '#fff');
       this.setHint(false, '#fff');
@@ -67,6 +75,21 @@ export class Hud {
       this.last.glitch = g;
       this.glitchEl.style.height = `${8 + g * 34}vh`;
       this.glitchEl.style.opacity = `${0.35 + g * 0.65}`;
+    }
+  }
+
+  /** Boost-Leiste unten: voll = pulsiert, aktiv = läuft leer, Bildrand glüht Lime. */
+  setBoost(value: number, active: boolean, hint: boolean): void {
+    const v = Math.round(value * 100);
+    if (v !== this.last.boost) {
+      this.last.boost = v;
+      this.boostFill.style.width = `${v}%`;
+    }
+    const st = active ? 'active' : v >= 100 ? (hint ? 'full hint' : 'full') : '';
+    if (st !== this.last.bstate) {
+      this.last.bstate = st;
+      this.boostEl.className = `hud-boost ${st}`;
+      this.boostEdge.classList.toggle('on', active);
     }
   }
 

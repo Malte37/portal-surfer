@@ -66,6 +66,14 @@ export class Music {
   private readonly arpB: ToneNS.Synth;
   private readonly leadB: ToneNS.Synth;
 
+  // Boost-Drop (für beide Dimensionen gleich)
+  private readonly dropBass: ToneNS.MonoSynth;
+  private readonly dropStab: ToneNS.PolySynth;
+  private readonly dangerFilter: ToneNS.Filter;
+  private boosting = false;
+  private dropHit = false;
+  private danger = 0;
+
   private readonly leads: NoteEvent[][];
   private level = 0;
   private wantedLevel = 0;
@@ -86,7 +94,9 @@ export class Music {
 
     // --- Busse ---
     this.out = new t.Gain(1).connect(destination);
-    this.filter = new t.Filter({ type: 'lowpass', frequency: this.openFreq, Q: 0.7 }).connect(this.out);
+    // Gefahr: alles wird dumpfer, je näher der Kollaps
+    this.dangerFilter = new t.Filter({ type: 'lowpass', frequency: this.openFreq, Q: 0.9 }).connect(this.out);
+    this.filter = new t.Filter({ type: 'lowpass', frequency: this.openFreq, Q: 0.7 }).connect(this.dangerFilter);
     this.duck = new t.Gain(1).connect(this.filter); // Sidechain-Pumpen auf allen Synths
     this.busA = new t.Gain(1).connect(this.duck);
     this.busB = new t.Gain(0).connect(this.duck);
@@ -187,6 +197,24 @@ export class Music {
     this.arpB = new t.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0.15, release: 0.02 }, volume: DB.arpB }).connect(this.busB);
     const leadBVib = new t.Vibrato({ frequency: 6, depth: 0.05 }).connect(this.busB);
     leadBVib.connect(delSendB);
+    // --- Boost-Drop: treibender Offbeat-Bass + breite Akkord-Stiche ---
+    const dropDist = new t.Distortion(0.3).connect(this.duck);
+    this.dropBass = new t.MonoSynth({
+      oscillator: { type: 'fatsawtooth', count: 2, spread: 20 },
+      filter: { Q: 2, type: 'lowpass', rolloff: -24 },
+      envelope: { attack: 0.003, decay: 0.18, sustain: 0.2, release: 0.06 },
+      filterEnvelope: { attack: 0.003, decay: 0.15, sustain: 0.2, release: 0.1, baseFrequency: 120, octaves: 3.6 },
+      volume: -12,
+    }).connect(dropDist);
+    const stabFilter = new t.Filter({ type: 'lowpass', frequency: 2800 }).connect(this.duck);
+    stabFilter.connect(revSend);
+    this.dropStab = new t.PolySynth(t.Synth, {
+      oscillator: { type: 'fatsawtooth', count: 3, spread: 30 },
+      envelope: { attack: 0.004, decay: 0.3, sustain: 0.1, release: 0.25 },
+      volume: -22,
+    }).connect(stabFilter);
+    this.dropStab.maxPolyphony = 10;
+
     this.leadB = new t.Synth({
       oscillator: { type: 'square' },
       envelope: { attack: 0.005, decay: 0.1, sustain: 0.5, release: 0.08 },
@@ -298,6 +326,23 @@ export class Music {
     this.busB.gain.linearRampToValueAtTime(dim === 'B' ? 1 : 0, now + Math.max(0.005, fade));
   }
 
+  /** Boost an: Drop mit Becken, Offbeat-Bass, Stichen, doppelten Hats. */
+  setBoost(on: boolean): void {
+    if (on === this.boosting) return;
+    this.boosting = on;
+    // Einschlag mit dem nächsten freien Sechzehntel (der Soundeffekt knallt sofort)
+    if (on) this.dropHit = true;
+  }
+
+  /** danger 0..1: Kollaps nah → dumpfer, ausgedünnt, Herzschlag-Kick. */
+  setDanger(k: number): void {
+    const d = Math.max(0, Math.min(1, k));
+    if (Math.abs(d - this.danger) < 0.02) return;
+    this.danger = d;
+    const f = this.openFreq * Math.pow(900 / this.openFreq, d);
+    this.dangerFilter.frequency.rampTo(f, 0.3, this.Tone.immediate());
+  }
+
   setCombo(combo: number): void {
     this.combo = combo;
   }
@@ -324,9 +369,14 @@ export class Music {
       const rising = this.wantedLevel > this.level;
       this.level = this.wantedLevel;
       // Crash-Becken bei jedem neuen 8-Takt-Zyklus und beim Hochschalten
-      if ((barInCycle === 0 && this.level >= 2) || (rising && this.level >= 3)) this.crashCym.triggerAttackRelease('2n', time, 0.8);
+      if (!this.dropHit && ((barInCycle === 0 && this.level >= 2) || (rising && this.level >= 3))) this.crashCym.triggerAttackRelease('2n', time, 0.8);
     }
-    const L = this.level;
+    // Boost gezündet: Becken auf dem nächsten Sechzehntel
+    if (this.dropHit) this.crashCym.triggerAttackRelease('1n', time, 1);
+    this.dropHit = false;
+    const B = this.boosting;
+    // Boost: volle Stufe; Gefahr: ausgedünnt (keine Melodie/Arpeggien)
+    const L = B ? 4 : this.danger > 0.6 ? Math.min(this.level, 2) : this.level;
     const chord = s.chords[barInCycle];
     const root = s.roots[barInCycle];
     const lastBar = barInCycle === 7;
@@ -336,13 +386,21 @@ export class Music {
       this.kick.triggerAttackRelease('F1', '8n', time, step === 0 ? 1 : 0.92);
       // Sidechain: Synths ducken auf jedem Kick
       this.duck.gain.cancelScheduledValues(time);
-      this.duck.gain.setValueAtTime(0.42, time);
+      this.duck.gain.setValueAtTime(B ? 0.25 : 0.42, time);
       this.duck.gain.linearRampToValueAtTime(1, time + 0.19);
+    }
+    // Herzschlag: Doppel-Kick, wenn der Kollaps nah ist
+    if (!B && this.danger > 0.4 && step % 8 === 3) this.kick.triggerAttackRelease('F1', '16n', time, 0.6);
+    if (B) {
+      // Drop: Offbeat-Bass, Hats auf jedem Sechzehntel, Stiche auf 1 und der „und“ der 2
+      if (step % 4 === 2) this.dropBass.triggerAttackRelease(this.bassNote(root, step % 8 === 6 ? 'O' : 'R'), '16n', time, 0.95);
+      if (step === 0 || step === 6 || step === 10) this.dropStab.triggerAttackRelease(chord.map((n) => transpose(n, 12)), step === 0 ? '8n' : '16n', time, 0.75);
+      if (step % 4 === 2) this.openHat.triggerAttackRelease('16n', time, 0.5);
     }
     if (L >= 1) {
       if (step % 4 === 2) this.hat.triggerAttackRelease('32n', time, 0.9);
       if (L >= 4 && step % 2 === 1) this.hat.triggerAttackRelease('32n', time, 0.45);
-      if (L >= 3 && step === 14) this.openHat.triggerAttackRelease('8n', time, 0.6);
+      if (L >= 3 && step === 14 && !B) this.openHat.triggerAttackRelease('8n', time, 0.6);
     }
     if (L >= 2) {
       if (step === 4 || step === 12) {

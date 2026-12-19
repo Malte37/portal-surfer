@@ -36,6 +36,21 @@ export class Sfx {
   private readonly spinPan: ToneNS.Panner;
   private readonly spin: ToneNS.NoiseSynth;
   private readonly boom: ToneNS.MembraneSynth;
+  // Boost, Grind, Bonus
+  private readonly grindGain: ToneNS.Gain;
+  private grindOn = false;
+  private readonly flick: ToneNS.Synth;
+  private readonly flickNoise: ToneNS.NoiseSynth;
+  private readonly boostFilter: ToneNS.Filter;
+  private readonly boostNoise: ToneNS.NoiseSynth;
+  private readonly boostSub: ToneNS.Synth;
+  private readonly boostChord: ToneNS.PolySynth;
+  private readonly nearFilter: ToneNS.Filter;
+  private readonly nearPan: ToneNS.Panner;
+  private readonly nearNoise: ToneNS.NoiseSynth;
+  private readonly shards: ToneNS.NoiseSynth;
+  private ringCount = 0;
+  private lastRing = -9;
   private readonly crunch: ToneNS.NoiseSynth;
   private readonly click: ToneNS.Synth;
   private jetOn = false;
@@ -111,6 +126,35 @@ export class Sfx {
     const crunchFilter = new t.Filter({ type: 'lowpass', frequency: 1400 }).connect(crunchDist);
     this.crunch = new t.NoiseSynth({ noise: { type: 'brown' }, envelope: { attack: 0.002, decay: 0.45, sustain: 0 }, volume: -6 }).connect(crunchFilter);
     this.boom = new t.MembraneSynth({ pitchDecay: 0.12, octaves: 5, envelope: { attack: 0.001, decay: 0.8, sustain: 0, release: 0.4 }, volume: -4 }).connect(this.out);
+    // Grind: metallisches Kratzen – zwei enge Bandpässe, schnell zitternde Lautstärke
+    this.grindGain = new t.Gain(0).connect(this.out);
+    const grindTrem = new t.Tremolo({ frequency: 22, depth: 0.55, spread: 0 }).connect(this.grindGain).start();
+    const g1 = new t.Filter({ type: 'bandpass', frequency: 2900, Q: 7 }).connect(grindTrem);
+    const g2 = new t.Filter({ type: 'bandpass', frequency: 5300, Q: 9 }).connect(grindTrem);
+    const grindNoise = new t.Noise('white').start();
+    grindNoise.connect(g1);
+    grindNoise.connect(g2);
+    // Kickflip: kurzes Holz-Klacken + Luftschnippen
+    this.flick = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.001, decay: 0.035, sustain: 0, release: 0.01 }, volume: -14 }).connect(this.out);
+    const flickFilter = new t.Filter({ type: 'highpass', frequency: 2500 }).connect(this.out);
+    this.flickNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.005, decay: 0.12, sustain: 0 }, volume: -12 }).connect(flickFilter);
+    // Boost: aufreißendes Rauschen, tiefer Absacker, heller Akkord-Stich (d-Moll)
+    this.boostFilter = new t.Filter({ type: 'lowpass', frequency: 300, Q: 2 }).connect(this.out);
+    this.boostNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.05, decay: 0.7, sustain: 0 }, volume: -8 }).connect(this.boostFilter);
+    this.boostSub = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.003, decay: 0.6, sustain: 0, release: 0.1 }, volume: -6 }).connect(this.out);
+    const chordFilter = new t.Filter({ type: 'lowpass', frequency: 3200 }).connect(this.out);
+    this.boostChord = new t.PolySynth(t.Synth, {
+      oscillator: { type: 'fatsawtooth', count: 2, spread: 25 },
+      envelope: { attack: 0.005, decay: 0.45, sustain: 0, release: 0.2 },
+      volume: -20,
+    }).connect(chordFilter);
+    // Knapp vorbei: Doppler-Fegen von einer Seite zur anderen
+    this.nearPan = new t.Panner(0).connect(this.out);
+    this.nearFilter = new t.Filter({ type: 'bandpass', frequency: 1800, Q: 1.5 }).connect(this.nearPan);
+    this.nearNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.02, decay: 0.2, sustain: 0 }, volume: 2 }).connect(this.nearFilter);
+    // Durchbrechen: Splittern
+    const shardFilter = new t.Filter({ type: 'highpass', frequency: 5000 }).connect(this.out);
+    this.shards = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.22, sustain: 0 }, volume: -14 }).connect(shardFilter);
     this.click = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0 }, volume: -14 }).connect(this.out);
   }
 
@@ -299,6 +343,114 @@ export class Sfx {
   uiClick(): void {
     this.safe(() => {
       this.click.triggerAttackRelease('A5', '32n', this.at(this.click, this.Tone.immediate()), 0.8);
+    });
+  }
+
+  /** Grind-Kratzen an/aus. */
+  setGrind(on: boolean): void {
+    this.safe(() => {
+      if (on === this.grindOn) return;
+      this.grindOn = on;
+      this.grindGain.gain.rampTo(on ? 0.36 : 0, on ? 0.03 : 0.08, this.Tone.immediate());
+    });
+  }
+
+  kickflip(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.flick.triggerAttackRelease(1250, 0.03, this.at(this.flick, now), 0.9);
+      this.flick.triggerAttackRelease(980, 0.03, this.at(this.flick, now + 0.09), 0.6);
+      this.flickNoise.triggerAttackRelease(0.12, this.at(this.flickNoise, now));
+    });
+  }
+
+  /** Rampenkante: großer Düsenstoß. */
+  ramp(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const f = this.jumpFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(300, now);
+      f.exponentialRampToValueAtTime(4200, now + 0.18);
+      f.exponentialRampToValueAtTime(600, now + 0.7);
+      this.jumpNoise.triggerAttackRelease(0.6, this.at(this.jumpNoise, now), 1);
+      const t = this.at(this.jumpSub, now);
+      this.jumpSub.triggerAttack(150, t);
+      this.jumpSub.frequency.exponentialRampToValueAtTime(48, t + 0.3);
+      this.jumpSub.triggerRelease(t + 0.32);
+    });
+  }
+
+  boost(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const f = this.boostFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(250, now);
+      f.exponentialRampToValueAtTime(9000, now + 0.35);
+      f.exponentialRampToValueAtTime(1200, now + 0.9);
+      this.boostNoise.triggerAttackRelease(0.8, this.at(this.boostNoise, now));
+      const t = this.at(this.boostSub, now);
+      this.boostSub.triggerAttack(90, t);
+      this.boostSub.frequency.exponentialRampToValueAtTime(38, t + 0.55);
+      this.boostSub.triggerRelease(t + 0.6);
+      this.boostChord.triggerAttackRelease(['D4', 'F4', 'A4', 'D5'], 0.4, this.at(this.boostChord, now + 0.02), 0.8);
+    });
+  }
+
+  smash(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.crunch.triggerAttackRelease(0.18, this.at(this.crunch, now), 0.35);
+      this.shards.triggerAttackRelease(0.22, this.at(this.shards, now + 0.01));
+    });
+  }
+
+  /** dir: Richtung, in die ausgewichen wurde. */
+  nearMiss(dir: number): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const p = this.nearPan.pan;
+      p.cancelScheduledValues(now);
+      p.setValueAtTime(-0.7 * dir, now);
+      p.linearRampToValueAtTime(0.2 * dir, now + 0.22);
+      const f = this.nearFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(2600, now);
+      f.exponentialRampToValueAtTime(700, now + 0.22);
+      this.nearNoise.triggerAttackRelease(0.22, this.at(this.nearNoise, now));
+    });
+  }
+
+  /** Ringe hintereinander steigen die Tonleiter hoch. */
+  ring(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.ringCount = now - this.lastRing < 1.6 ? this.ringCount + 1 : 0;
+      this.lastRing = now;
+      const notes = ['D6', 'F6', 'A6', 'C7', 'D7'];
+      const n = notes[Math.min(this.ringCount, notes.length - 1)];
+      this.bell.triggerAttackRelease(n, '16n', this.at(this.bell, now), 0.55);
+      this.sparkle.triggerAttackRelease(0.12, this.at(this.sparkle, now));
+    });
+  }
+
+  /** Sauber gelandet: kurzes Glocken-Motiv, länger je mehr Tricks. */
+  trickLanded(n: number): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const motif = ['A5', 'D6', 'F6', 'A6'];
+      const count = Math.min(motif.length, 1 + n);
+      for (let i = 0; i < count; i++) this.bell.triggerAttackRelease(motif[i], '16n', this.at(this.bell, now + i * 0.06), 0.6);
+    });
+  }
+
+  /** Noch gedreht bei der Landung: dumpfer Plumps. */
+  sloppy(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.landThump.triggerAttackRelease('E1', 0.15, this.at(this.landThump, now + 0.01), 0.55);
+      this.landSkid.triggerAttackRelease(0.25, this.at(this.landSkid, now + 0.02));
     });
   }
 }

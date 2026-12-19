@@ -11,12 +11,14 @@ import { PlayerModel } from '../player/PlayerModel';
 import { Player } from '../player/Player';
 import { Track } from '../world/Track';
 import { ObstacleField, type Obstacle } from '../world/ObstacleField';
+import { PickupField, interact, type PickupProbe } from '../world/PickupField';
+import { Boost } from '../player/Boost';
 import { Spawner } from '../world/Spawner';
 import { ChunkLibrary } from '../world/ChunkLibrary';
 import type { ChunkItem } from '../world/Chunk';
 import { BeatClock } from '../audio/BeatClock';
 import { AudioEngine } from '../audio/AudioEngine';
-import { collides, isFree, obstacleLength, otherDim, type PlayerProbe } from '../world/Collision';
+import { collides, inDim, isFree, obstacleLength, otherDim, type PlayerProbe } from '../world/Collision';
 import { PUMPKIN } from '../world/worlds/pumpkin';
 import type { WorldConfig } from '../world/worlds/WorldConfig';
 import { DimensionSystem, forcingThreat, isPerfectTime } from '../dimension/DimensionSystem';
@@ -49,6 +51,16 @@ export class Game {
   private readonly wave = new DimensionWave();
   private readonly track: Track;
   private readonly obstacles: ObstacleField;
+  private readonly pickups = new PickupField();
+  private readonly boost = new Boost();
+  private readonly pickProbe: PickupProbe = { lane: 1, y: 0, airborne: false };
+  /** Trick-Namen im aktuellen Sprung (für das Popup). */
+  private readonly tricks: string[] = [];
+  private lastLaneFrom = -1;
+  private lastLaneChange = -99;
+  private grinding = false;
+  private grindSpark = 0;
+  private boostHints = 0;
   private readonly spawner: Spawner;
   private readonly clock = new BeatClock();
   private readonly audio = new AudioEngine();
@@ -126,7 +138,7 @@ export class Game {
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.scale.set(0.8, 1.6, 1);
 
-    scene.add(this.track.root, this.obstacles.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh);
+    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh);
     this.applyDimInstant('A');
 
     // Audio: Tone.js im Hintergrund vorladen, bei jeder Berührung (Capture) freischalten/fortsetzen
@@ -170,6 +182,7 @@ export class Game {
       this.screens.hideAll();
       this.hud.show(false);
       this.obstacles.clear();
+      this.pickups.clear();
       this.loop.timeScale = 1;
       this.dim.reset('A');
       this.applyDimInstant('A');
@@ -186,7 +199,10 @@ export class Game {
       this.audio.sfx?.gameOver();
       this.audio.sfx?.stopRiser();
       this.audio.sfx?.setJet(0, false);
+      this.audio.sfx?.setGrind(false);
+      this.audio.music?.setBoost(false);
       this.audio.music?.stop();
+      this.boost.time = 0;
       this.hud.setCue(0, '#fff');
       this.hud.setHint(false, '#fff');
     } else if (s === 'gameover') {
@@ -215,6 +231,12 @@ export class Game {
     this.dim.reset(DEBUG.dim);
     this.applyDimInstant(DEBUG.dim);
     this.obstacles.clear();
+    this.pickups.clear();
+    this.boost.reset(DEBUG.boost);
+    this.tricks.length = 0;
+    this.lastLaneFrom = -1;
+    this.lastLaneChange = -99;
+    this.grinding = false;
     this.spawner.reset();
     this.clock.reset();
     this.runTime = this.distance = this.crashes = this.perfects = this.style = 0;
@@ -222,6 +244,7 @@ export class Game {
     this.collapse.reset();
     this.loop.timeScale = 1;
     this.hud.setCombo(1);
+    this.hud.setBoost(this.boost.value, false, false);
     this.speed = this.baseSpeed();
     this.model.body.rotation.set(0, 0, 0);
     this.flip = 0;
@@ -238,14 +261,27 @@ export class Game {
     if (g === 'swipeL' || g === 'swipeR') {
       const air = p.airborne;
       const dir = g === 'swipeL' ? -1 : 1;
+      const from = p.lane;
       if (p.move(dir)) {
-        if (air) sfx?.trick(dir);
-        else sfx?.lane(dir);
+        this.lastLaneFrom = from;
+        this.lastLaneChange = this.runTime;
+        if (air) {
+          sfx?.trick(dir);
+          this.tricks.push('SCHRAUBE');
+        } else sfx?.lane(dir);
       }
     } else if (g === 'swipeUp') {
-      if (p.jump()) sfx?.jump();
-    } else if (g === 'swipeDown') p.down();
-    else if (g === 'tap') this.onTap();
+      if (p.airborne) {
+        if (p.kickflip()) {
+          sfx?.kickflip();
+          this.tricks.push('KICKFLIP');
+        }
+      } else if (p.jump()) sfx?.jump();
+    } else if (g === 'swipeDown') {
+      // Am Boden mit voller Leiste: Boost zünden, sonst (Luft) schnelle Landung
+      if (!p.airborne && this.boost.full && p.canAct) this.igniteBoost();
+      else p.down();
+    } else if (g === 'tap') this.onTap();
   };
 
   private onTap(): void {
@@ -274,6 +310,7 @@ export class Game {
       this.hud.setCombo(this.combo);
     }
     if (perfect) {
+      this.boost.add(TUNING.boost.fromPerfect);
       this.perfects++;
       this.style += TUNING.score.perfect * this.combo;
       this.collapse.perfect();
@@ -291,6 +328,7 @@ export class Game {
     this.origin.set(this.player.x, 0, 0);
     this.wave.start(d, this.origin);
     this.obstacles.scheduleSwitch(this.t);
+    this.pickups.setDim(d);
     this.startColorBlend(otherDim(d), d);
     this.hud.flashShift(hex(this.world[d].jet), strong);
     this.jetFlicker = 0;
@@ -355,6 +393,23 @@ export class Game {
   /** Chunk-Item in die Welt setzen: Vorderkante erreicht das Board genau auf dem Beat. */
   private spawnItem(item: ChunkItem, beatsAhead: number, speed: number): void {
     const m = SECONDS_PER_BEAT * speed;
+    if (item.type === 'ramp' || item.type === 'rail' || item.type === 'ring') {
+      const lane = item.lanes![0];
+      const lanes = item.type === 'ramp' ? item.lanes! : [lane];
+      for (const l of lanes) {
+        if (item.type === 'ramp') {
+          // Kante (hinten) erreicht das Board genau auf dem Beat
+          const len = TUNING.ramp.length;
+          this.pickups.spawn('ramp', l, item.dim, len, -beatsAhead * m + len / 2, false, this.dim.active);
+        } else if (item.type === 'rail') {
+          const len = (item.length ?? 1) * m;
+          this.pickups.spawn('rail', l, item.dim, len, -beatsAhead * m - len / 2, false, this.dim.active);
+        } else {
+          this.pickups.spawn('ring', l, item.dim, 0.3, -beatsAhead * m, item.high === true, this.dim.active);
+        }
+      }
+      return;
+    }
     const lanes = item.type === 'riftwall' ? 7 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
     const len = item.type === 'gap' ? (item.length ?? 1) * m : obstacleLength(item.type);
     const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;
@@ -418,7 +473,8 @@ export class Game {
   }
 
   private crash(): void {
-    if (DEBUG.god || !this.player.crash()) return;
+    if (DEBUG.god || this.boost.active || !this.player.crash()) return;
+    this.tricks.length = 0;
     this.crashes++;
     this.rig.crash();
     this.hud.flashCrash();
@@ -426,6 +482,7 @@ export class Game {
     this.combo = 1;
     this.hud.setCombo(1);
     this.audio.sfx?.crash();
+    this.audio.sfx?.setGrind(false);
     this.audio.music?.dip();
     this.events.emit('crash', undefined);
   }
@@ -437,6 +494,7 @@ export class Game {
     const dz = this.speed * dt;
     this.track.advance(dz);
     this.obstacles.advance(dz, dt);
+    this.pickups.advance(dz);
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
     this.rig.update(dt, this.player.x, this.player.y, this.speed);
@@ -457,13 +515,18 @@ export class Game {
     p.update(dt);
     // Beat-Uhr läuft in Echtzeit (wie die Musik), nur Debug-Zeitlupe bremst sie
     this.clock.update(realDt * this.loop.baseScale);
-    this.speed = this.baseSpeed() * p.speedFactor;
+    if (this.boost.update(dt)) this.endBoost();
+    const grindBonus = this.grinding ? 1 + TUNING.grind.speedBonus : 1;
+    this.speed = this.baseSpeed() * p.speedFactor * this.boost.speedFactor * grindBonus;
     const dz = this.speed * dt;
     this.distance += dz;
 
     this.track.advance(dz);
     this.obstacles.advance(dz, dt);
     this.obstacles.updateSwitches(this.t, this.dim.active);
+    this.pickups.advance(dz);
+    this.pickups.update(dt, this.clock.beat % 1);
+    this.updatePickups(dt);
     const base = this.baseSpeed();
     const lookahead = Math.min(TUNING.spawner.maxLookaheadBeats, TUNING.spawner.spawnDistance / (SECONDS_PER_BEAT * base));
     this.spawner.update(this.clock.beat, lookahead);
@@ -472,8 +535,17 @@ export class Game {
     this.updateProbe();
     const list = this.obstacles.active;
     for (const o of list) {
+      if (!o.passed && o.z - o.length / 2 > 0) {
+        o.passed = true;
+        this.checkNearMiss(o);
+      }
       if (o.hit || !collides(this.probe, o, this.dim.active)) continue;
       o.hit = true;
+      if (this.boost.active) {
+        // Boost: durchbrechen statt crashen (über Lücken schwebt man)
+        if (o.type !== 'gap') this.smash(o);
+        continue;
+      }
       if (DEBUG.god || p.invulnerable > 0 || this.dim.rescuing) continue;
       if (o.dim !== 'both' && isFree(this.probe, list, otherDim(this.dim.active))) {
         this.dim.startRescue(); // Zeitlupe, Tippen rettet
@@ -489,6 +561,7 @@ export class Game {
     this.speedLines.update(dt, this.speed);
     this.rig.update(dt, p.x, p.y, this.speed);
     this.hud.setStats(this.score, this.distance, this.collapse.value);
+    this.hud.setBoost(this.boost.value, this.boost.active, this.boost.full && this.boostHints < TUNING.boost.hintRuns);
     // Audio-Parameter ~10× pro Sekunde
     this.audioTick -= realDt;
     if (this.audioTick <= 0 && this.audio.sfx) {
@@ -496,8 +569,113 @@ export class Game {
       this.audio.sfx.setJet(this.speed, true);
       this.audio.sfx.setCollapse(this.collapse.value, true);
       this.audio.music?.setCombo(this.combo);
+      this.audio.music?.setDanger(Math.max(0, (35 - this.collapse.value) / 35));
     }
     if (this.collapse.swallowed) this.setState('dying');
+  }
+
+  // ---------- Boost, Tricks, Bonus ----------
+
+  private igniteBoost(): void {
+    if (!this.boost.ignite()) return;
+    this.boostHints++;
+    this.collapse.boost();
+    this.rig.kick();
+    this.hud.popup('BOOST!', 'boost');
+    this.hud.flashShift(hex(PALETTE.boost), true);
+    this.audio.sfx?.boost();
+    this.audio.music?.setBoost(true);
+  }
+
+  private endBoost(): void {
+    this.audio.music?.setBoost(false);
+    // Kurz unverwundbar nach dem Boost, damit man nicht direkt in etwas kracht
+    this.player.invulnerable = Math.max(this.player.invulnerable, 0.5);
+  }
+
+  private smash(o: Obstacle): void {
+    this.obstacles.smash(o);
+    this.style += TUNING.boost.smashStyle * this.combo;
+    this.jets.burst(this.player.x, 1, -0.5, 24, this.speed);
+    this.rig.kick();
+    this.audio.sfx?.smash();
+  }
+
+  /** Knapp vorbei: kurz vorher aus der Spur des Hindernisses gewechselt. */
+  private checkNearMiss(o: Obstacle): void {
+    if (o.hit || o.smashT >= 0 || (o.type !== 'wall' && o.type !== 'mover')) return;
+    if (!inDim(o, this.dim.active) || this.state !== 'run') return;
+    const lane = this.player.occupiedLane;
+    const from = this.lastLaneFrom;
+    if (from < 0 || this.runTime - this.lastLaneChange > TUNING.nearMiss.window) return;
+    if ((o.lanes & (1 << from)) === 0 || (o.lanes & (1 << lane)) !== 0 || Math.abs(lane - from) !== 1) return;
+    this.lastLaneFrom = -1; // pro Ausweichen nur einmal
+    this.boost.add(TUNING.nearMiss.boostGain);
+    this.style += TUNING.nearMiss.style * this.combo;
+    this.hud.popup('KNAPP!', 'near');
+    this.audio.sfx?.nearMiss(lane < from ? -1 : 1);
+  }
+
+  /** Rampen, Rails, Ringe. */
+  private updatePickups(dt: number): void {
+    const p = this.player;
+    const pr = this.pickProbe;
+    pr.lane = p.occupiedLane;
+    pr.y = p.y;
+    pr.airborne = p.airborne;
+    const r = interact(this.pickups.active, pr, this.dim.active, this.pickups.result);
+    p.groundY = r.groundY;
+    if (r.launch && p.canAct) {
+      p.launch();
+      this.tricks.length = 0;
+      this.rig.kick();
+      this.audio.sfx?.ramp();
+    }
+    // Grinden
+    const grind = r.grinding && p.canAct && !p.airborne;
+    if (grind !== this.grinding) {
+      this.grinding = grind;
+      this.audio.sfx?.setGrind(grind);
+      if (grind) this.hud.popup('GRIND!', 'grind');
+    }
+    if (grind) {
+      this.style += TUNING.grind.stylePerSec * dt * this.combo;
+      this.grindSpark -= dt;
+      if (this.grindSpark <= 0) {
+        this.grindSpark = 0.05;
+        this.jets.burst(p.x, TUNING.grind.railHeight, 0.6, 3, this.speed);
+      }
+    }
+    // Ringe
+    for (let i = 0; i < r.rings; i++) {
+      this.boost.add(TUNING.boost.fromRing);
+      this.style += TUNING.ring.style * this.combo;
+      this.audio.sfx?.ring();
+      this.jets.burst(r.ringX, r.ringY, 0, 14, this.speed);
+    }
+  }
+
+  /** Landung: Tricks werten – sauber gelandet = Style + Boost, sonst nichts. */
+  private landTricks(): void {
+    const p = this.player;
+    const n = p.airTricks;
+    if (n > 0) {
+      if (p.landedClean) {
+        let mult = 0;
+        for (let i = 0; i < n; i++) mult += 1 + i * TUNING.trick.chainBonus;
+        this.style += TUNING.trick.style * mult * this.combo;
+        this.boost.add(TUNING.trick.boostGain * n);
+        const names = this.tricks;
+        const label = n === 1 ? names[0] ?? 'TRICK' : n === 2 ? `${names[0]} + ${names[1]}` : `${n}er TRICK-KETTE`;
+        this.hud.popup((p.bigAir && n >= 2 ? 'MEGA ' : '') + label + '!', 'trick');
+        this.audio.sfx?.trickLanded(n);
+      } else {
+        this.hud.popup('WACKLIG', 'sloppy');
+        this.audio.sfx?.sloppy();
+      }
+    }
+    this.tricks.length = 0;
+    p.airTricks = 0;
   }
 
   /** Bildrand glüht in der Zielfarbe, je näher der Zwang; im Perfect-Fenster pulsiert er. */
@@ -524,7 +702,10 @@ export class Game {
       const t = this.speed > 0 ? dist / this.speed : 99;
       const show = !o.ghost && t < DT.crackWarn && dist > 0;
       o.crack.visible = show;
-      if (!show) continue;
+      if (!show || o.smashT >= 0) {
+        o.crack.visible = false;
+        continue;
+      }
       if (!o.warned) {
         o.warned = true;
         this.jetFlicker = DT.jetFlicker;
@@ -542,15 +723,23 @@ export class Game {
   private updatePlayerVisuals(dt: number): void {
     const p = this.player;
     const hover = 0.35 + Math.sin(this.t * 6) * 0.03;
-    this.model.root.position.set(p.x, p.y + hover, 0);
+    // Auf der Rail gleitet das Board sichtbar höher, mit leichtem Wackeln
+    const lift = this.grinding ? TUNING.grind.railHeight - 0.2 : 0;
+    this.model.lift += (lift - this.model.lift) * Math.min(1, dt * 20);
+    this.model.root.position.set(p.x, p.y + hover + this.model.lift, 0);
+    // Kickflip: nur das Brett dreht sich um die Längsachse
+    const kf = p.flipT;
+    this.model.deck.rotation.z = kf < 1 ? (kf * kf * (3 - 2 * kf)) * Math.PI * 2 : 0;
+    this.model.boost += ((this.boost.active ? 1 : 0) - this.model.boost) * Math.min(1, dt * 8);
     const b = this.model.body;
     if (p.airborne) {
       // Salto: endet genau zur Landung, bei schneller Landung beschleunigt
-      const rate = p.fastLanding ? 6 : 1 / TUNING.jump.airTime;
+      const rate = p.fastLanding ? 6 : 1 / (p.bigAir ? TUNING.ramp.airTime : TUNING.jump.airTime);
       this.flip = Math.min(1, this.flip + dt * rate);
     } else {
       this.flip = 0;
     }
+    if (p.justLanded && this.state === 'run') this.landTricks();
     if (p.justLanded) {
       this.audio.sfx?.land();
       this.model.land();
@@ -574,7 +763,9 @@ export class Game {
 
     // Düsenfarbe = Dimension, flackert kurz in der anderen Farbe als Warnung
     const d = this.dim.active;
-    if (this.jetFlicker > 0) {
+    if (this.boost.active) {
+      this.setJetColor(PALETTE.boost);
+    } else if (this.jetFlicker > 0) {
       this.jetFlicker -= dt;
       const alt = Math.floor(this.t * 24) % 2 === 0;
       this.setJetColor(this.world[alt ? otherDim(d) : d].jet);

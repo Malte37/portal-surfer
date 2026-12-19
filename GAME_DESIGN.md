@@ -23,7 +23,7 @@ Du rast auf einem Jet-Board durch absurde Paralleluniversen. Jede Welt existiert
 | Geste | Aktion |
 | --- | --- |
 | Wischen links / rechts | Spur wechseln (3 Spuren) |
-| Wischen hoch | Sprung |
+| Wischen hoch | Sprung · in der Luft: **Kickflip** (Brett dreht sich unter der Figur) |
 | Wischen runter | Boost zünden (wenn Leiste voll) · in der Luft: schnelle Landung |
 | **Tippen** (irgendwo) | **Dimensionssprung** |
 | Wischen links/rechts in der Luft | Spurwechsel **und** Trick (Drehung) |
@@ -37,10 +37,11 @@ Warum Spuren statt freiem Lenken: Auf dem Handy mit einem Daumen präziser, fair
 - **Tempo:** Start 20 m/s, steigt pro Chunk um 0,6 m/s, Maximum 44 m/s. Pro Welt steigt das Basistempo um 2 m/s.
 - **Spurwechsel:** 0,15 s, Board neigt sich bis 25°.
 - **Sprung:** 0,7 s Luftzeit, 2,4 m hoch (knackig), mit Salto-Animation; überspringt niedrige Hindernisse und kurze Lücken (≤ 1 Beat). Landung mit Federn und Funken.
-- **Tricks:** jede Drehung in der Luft = +Style, +15 % Boost. Tricks müssen cool aussehen und an passenden Stellen kommen (Rampen/Kicker, lange Sprünge). Wer bei der Landung noch dreht, crasht nicht, verliert aber den Trick-Bonus.
+- **Tricks:** jede Drehung in der Luft (Schraube = Wischen links/rechts, Kickflip = Wischen hoch) = +Style, +15 % Boost. Mehrere Tricks in einem Sprung: jeder weitere +50 % Style. Tricks müssen cool aussehen und an passenden Stellen kommen (Rampen/Kicker, lange Sprünge). Wer bei der Landung noch dreht, crasht nicht, verliert aber den Trick-Bonus („WACKLIG“).
+- **Rampen (Kicker):** Lime-farbener Keil in einer Spur. Wer drüberfährt, hebt automatisch zum großen Sprung ab (1,3 s, 4,6 m) – Zeit für Trick-Ketten, überfliegt lange Lücken und sogar Wände.
 - **Grinden:** auf Rails: +Style pro Sekunde, Funken, Tempo +5 %.
-- **Near Miss:** knapp an einem Hindernis in der Nachbarspur vorbei = +10 % Boost.
-- **Boost:** Leiste füllt sich durch Perfect Shifts (+20 %), Tricks (+15 %), Near Misses (+10 %). Voll → Wischen runter: 3 s, Tempo ×1,35, Hindernisse werden durchbrochen, Kollaps-Abstand +15.
+- **Near Miss:** kurz vorher (≤ 0,45 s) aus der Spur einer Wand ausgewichen und knapp daneben vorbei = +10 % Boost („KNAPP!“).
+- **Boost:** Leiste füllt sich durch Perfect Shifts (+20 %), Tricks (+15 %), Near Misses (+10 %). Ringe +10 %. Voll → Wischen runter (am Boden): 3 s, Tempo ×1,35, Hindernisse werden durchbrochen, über Lücken schwebt man, Kollaps-Abstand +15. Die Musik „droppt“ während des Boosts.
 - **Speed-Gefühl:** Sichtfeld 62° → 78° mit Tempo, leichtes Kamerazittern ab 35 m/s, Speedlines am Rand, Düsenton steigt mit Tempo.
 
 ## 5. Mechanik 2: Dimensionssprung

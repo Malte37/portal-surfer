@@ -182,3 +182,4 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `slow=0.5` | ganze Spielzeit verlangsamt |
 | `skipTutorial=1` | Tutorial überspringen |
 | `dim=B` | Start in Dimension B |
+| `boost=1` | Boost-Leiste startet voll |

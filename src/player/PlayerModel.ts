@@ -10,6 +10,12 @@ export class PlayerModel {
   readonly body = new THREE.Group();
   /** Board mit Fahrer (Kind von body, nach unten versetzt). */
   readonly board = new THREE.Group();
+  /** Nur das Brett (ohne Fahrer) – dreht sich beim Kickflip. */
+  readonly deck = new THREE.Group();
+  /** Zusätzliche Höhe der Optik (Grind auf der Rail). */
+  lift = 0;
+  /** Boost: Flammen länger. */
+  boost = 0;
   private squash = 0;
   readonly nozzleWorld = [new THREE.Vector3(), new THREE.Vector3()];
   private readonly nozzleLocal = [new THREE.Vector3(-0.14, -0.08, 1.05), new THREE.Vector3(0.14, -0.08, 1.05)];
@@ -23,21 +29,24 @@ export class PlayerModel {
     this.body.position.y = PIVOT;
     this.body.add(this.board);
     this.board.position.y = -PIVOT;
+    this.board.add(this.deck);
+    // Drehachse des Kickflips etwa in Brettmitte
+    this.deck.position.y = 0;
     const deckMat = new THREE.MeshStandardMaterial({ color: 0x1b1030, roughness: 0.4, metalness: 0.3 });
     this.edgeMat = new THREE.MeshBasicMaterial({ color: PALETTE.jetA });
 
     // Deck: abgeflachte Kapsel
-    const deck = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.2, 4, 12), deckMat);
-    deck.rotation.x = Math.PI / 2;
-    deck.scale.set(1, 1, 0.22);
-    this.board.add(deck);
+    const deckMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.2, 4, 12), deckMat);
+    deckMesh.rotation.x = Math.PI / 2;
+    deckMesh.scale.set(1, 1, 0.22);
+    this.deck.add(deckMesh);
 
     // Leuchtende Kante
     const edge = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 1.22, 4, 12), this.edgeMat);
     edge.rotation.x = Math.PI / 2;
     edge.scale.set(1, 1, 0.08);
     edge.position.y = -0.03;
-    this.board.add(edge);
+    this.deck.add(edge);
 
     // Zwei Düsen hinten
     const nozzleGeo = new THREE.CylinderGeometry(0.09, 0.12, 0.3, 10);
@@ -48,11 +57,11 @@ export class PlayerModel {
       const n = new THREE.Mesh(nozzleGeo, nozzleMat);
       n.rotation.x = Math.PI / 2;
       n.position.set(x, -0.08, 0.85);
-      this.board.add(n);
+      this.deck.add(n);
       const f = new THREE.Mesh(flameGeo, this.flameMat);
       f.rotation.x = -Math.PI / 2;
       f.position.set(x, -0.08, 1.25);
-      this.board.add(f);
+      this.deck.add(f);
       this.flames.push(f);
     }
     this.addRider();
@@ -102,7 +111,7 @@ export class PlayerModel {
   /** Düsenpositionen in Weltkoordinaten aktualisieren. */
   updateNozzles(): void {
     this.root.updateMatrixWorld();
-    for (let i = 0; i < 2; i++) this.nozzleWorld[i].copy(this.nozzleLocal[i]).applyMatrix4(this.board.matrixWorld);
+    for (let i = 0; i < 2; i++) this.nozzleWorld[i].copy(this.nozzleLocal[i]).applyMatrix4(this.deck.matrixWorld);
   }
 
   /** Federn bei der Landung. */
@@ -117,8 +126,8 @@ export class PlayerModel {
     this.board.scale.set(1 + q * 0.5, 1 - q, 1 + q * 0.5);
     // Flackern der Flammen, Länge wächst mit Schub
     for (let i = 0; i < this.flames.length; i++) {
-      const s = (0.85 + Math.sin(this.t * 40 + i * 1.7) * 0.1 + Math.sin(this.t * 23 + i) * 0.05) * thrust;
-      this.flames[i].scale.set(1, s, 1);
+      const s = (0.85 + Math.sin(this.t * 40 + i * 1.7) * 0.1 + Math.sin(this.t * 23 + i) * 0.05) * thrust * (1 + this.boost * 1.6);
+      this.flames[i].scale.set(1 + this.boost * 0.6, s, 1 + this.boost * 0.6);
     }
   }
 }
