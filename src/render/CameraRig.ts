@@ -15,6 +15,13 @@ export class CameraRig {
   /** 0..1 im Tunnel: weiteres Sichtfeld, sanftes Pendeln. */
   tunnel = 0;
   private tt = 0;
+  private fovSmooth = 60;
+  /** Kurzer Sichtfeld-Stoß (Dimensionssprung), klingt von selbst ab. */
+  private punch = 0;
+
+  fovPunch(deg: number): void {
+    this.punch = Math.max(this.punch, deg);
+  }
 
   constructor(private readonly cam: THREE.PerspectiveCamera) {}
 
@@ -54,8 +61,11 @@ export class CameraRig {
 
     const sp = Math.min(1, Math.max(0, (speed - TUNING.speed.start) / (TUNING.speed.max - TUNING.speed.start)));
     const fov = this.baseFov() + (C.fovMax - C.fovMin) * sp + this.tunnel * TUNING.tunnel.fovBoost;
-    if (Math.abs(fov - this.cam.fov) > 0.01) {
-      this.cam.fov += (fov - this.cam.fov) * k;
+    this.fovSmooth += (fov - this.fovSmooth) * k;
+    this.punch -= this.punch * Math.min(1, dt * 7);
+    const f = this.fovSmooth + this.punch;
+    if (Math.abs(f - this.cam.fov) > 0.01) {
+      this.cam.fov = f;
       this.cam.updateProjectionMatrix();
     }
 

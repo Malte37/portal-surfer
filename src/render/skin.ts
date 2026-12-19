@@ -14,6 +14,8 @@ export const skinUniforms = {
   uAo: { value: TUNING.render.groundAo },
   uSpecA: { value: TUNING.render.specA },
   uSpecB: { value: TUNING.render.specB },
+  uCalmSat: { value: TUNING.render.scenerySat },
+  uCalmDim: { value: TUNING.render.sceneryDim },
 };
 
 export function setSkinRim(a: number, b: number): void {
@@ -147,7 +149,8 @@ function toonGradient(): THREE.DataTexture {
  */
 export type SkinMode = 'wave' | 'A' | 'B';
 
-export function skinMaterial(mode: SkinMode, opts: { fog?: boolean } = {}): THREE.MeshToonMaterial {
+/** calm: Kulisse – entsättigt und etwas dunkler, damit Strecke und Hindernisse hervorstechen. */
+export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boolean } = {}): THREE.MeshToonMaterial {
   const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), fog: opts.fog ?? true });
   const modeVal = mode === 'wave' ? -1 : mode === 'A' ? 0 : 1;
   mat.onBeforeCompile = (shader) => {
@@ -181,7 +184,7 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean } = {}): THRE
         '#include <common>',
         `#include <common>
         uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo; uniform float uMode;
-        uniform vec3 uRimA; uniform vec3 uRimB; uniform float uRim; uniform float uAo; uniform float uSpecA; uniform float uSpecB;
+        uniform vec3 uRimA; uniform vec3 uRimB; uniform float uRim; uniform float uAo; uniform float uSpecA; uniform float uSpecB; uniform float uCalmSat; uniform float uCalmDim;
         varying float vGlow; varying float vDim; varying vec3 vSkinWorld;`,
       )
       .replace(
@@ -216,11 +219,17 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean } = {}): THRE
           vec3 hv = normalize(normalize(vec3(-0.35, 0.8, 0.5)) + normalize(vViewPosition));
           float spec = smoothstep(0.9, 0.94, dot(normal, hv));
           outgoingLight += vec3(1.0) * spec * mix(uSpecA, uSpecB, dimT) * notOutline * solidPart;
+          #ifdef CALM
+          float lum = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+          float keep = 1.0 - solidPart * 0.8; // Leuchtteile bleiben fast so kräftig
+          outgoingLight = mix(mix(vec3(lum), outgoingLight, uCalmSat) * uCalmDim, outgoingLight, keep);
+          #endif
         }
         #include <opaque_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'skin' + mode + (opts.fog === false ? 'nf' : '');
+  if (opts.calm) mat.defines = { CALM: '' };
+  mat.customProgramCacheKey = () => 'skin' + mode + (opts.fog === false ? 'nf' : '') + (opts.calm ? 'calm' : '');
   markBent(mat);
   return mat;
 }

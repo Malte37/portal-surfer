@@ -49,10 +49,10 @@ html, body {
 
 .shift-flash {
   position: absolute; inset: 0; pointer-events: none; opacity: 0;
-  box-shadow: inset 0 0 60px 18px var(--flash, #fff);
+  box-shadow: inset 0 0 40px 8px var(--flash, #fff);
 }
-.shift-flash.on { animation: shiftFlash 0.22s ease-out forwards; }
-.shift-flash.strong { box-shadow: inset 0 0 120px 40px var(--flash, #fff); background: rgba(255, 255, 255, 0.18); }
+.shift-flash.on { animation: shiftFlash 0.18s ease-out forwards; }
+.shift-flash.strong { box-shadow: inset 0 0 70px 20px var(--flash, #fff); }
 @keyframes shiftFlash { from { opacity: 1; } to { opacity: 0; } }
 
 .popup {
@@ -105,7 +105,7 @@ html, body {
   display: flex; flex-direction: column; align-items: center;
 }
 .collapse-bar {
-  width: 58vw; height: 10px; border-radius: 6px; overflow: hidden;
+  width: 54vw; height: 8px; border-radius: 6px; overflow: hidden;
   background: rgba(0, 0, 0, 0.55); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
 }
 .collapse-fill {
@@ -116,21 +116,22 @@ html, body {
 .collapse-fill.danger { background: linear-gradient(90deg, #ff2e63, #ff7b00); animation: dangerBlink 0.4s steps(2) infinite; }
 @keyframes dangerBlink { 50% { opacity: 0.55; } }
 .hud-score {
-  margin-top: 6px; font-size: 34px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums;
+  margin-top: 4px; font-size: 30px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums;
   text-shadow: 0 0 10px rgba(138, 60, 255, 0.9), 2px 2px 0 #2a0f4a;
 }
-.hud-dist { font-size: 14px; font-weight: 700; opacity: 0.85; text-shadow: 1px 1px 0 #000; }
+.hud-dist { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.55; text-shadow: 1px 1px 0 #000; }
 .hud-score.bump { animation: scoreBump 0.25s ease-out; }
 @keyframes scoreBump { 0% { transform: scale(1.18); color: #ffe600; } 100% { transform: scale(1); } }
-.hud-gain { margin-top: 2px; font-size: 18px; font-weight: 900; font-style: italic; color: #ffe600; opacity: 0; text-shadow: 0 0 8px rgba(255, 230, 0, 0.7), 1px 1px 0 #2a0f4a; }
+.hud-gain { margin-top: 1px; font-size: 14px; font-weight: 900; font-style: italic; color: #ffe600; opacity: 0; text-shadow: 0 0 8px rgba(255, 230, 0, 0.7), 1px 1px 0 #2a0f4a; }
 .hud-gain.on { animation: gainFade 0.9s ease-out forwards; }
 @keyframes gainFade { 0% { opacity: 0; transform: translateY(6px) scale(1.3); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
-.popup.round { color: #fff; font-size: 54px; text-shadow: 0 0 24px #ff7b00, 0 0 40px #3fe8ff, 4px 4px 0 #2a0f4a; }
+.popup.round { top: 22%; color: #fff; font-size: 30px; letter-spacing: 0.18em; text-shadow: 0 0 14px #ff7b00, 0 0 24px #3fe8ff, 2px 2px 0 #2a0f4a; }
+.popup.round.on { animation: popup 0.55s ease-out forwards; }
 .popup.record { color: #ffe600; font-size: 38px; text-shadow: 0 0 18px rgba(255, 230, 0, 0.9), 3px 3px 0 #2a0f4a; }
 .hud-combo {
   position: absolute; right: calc(env(safe-area-inset-right) + 16px); top: 38%;
-  font-size: 42px; font-weight: 900; font-style: italic; color: var(--boost);
-  text-shadow: 0 0 14px rgba(182, 255, 0, 0.8), 3px 3px 0 #2a0f4a;
+  font-size: 30px; font-weight: 900; font-style: italic; color: var(--boost); opacity: 0.85;
+  text-shadow: 0 0 10px rgba(182, 255, 0, 0.6), 2px 2px 0 #2a0f4a;
 }
 .hud-combo.bump { animation: bump 0.3s ease-out; }
 @keyframes bump { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
@@ -199,8 +200,8 @@ html, body {
 /* Power-up-Anzeige oben rechts unter dem Score */
 .hud-power { position: absolute; top: calc(env(safe-area-inset-top) + 104px); right: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; opacity: 0; transform: translateX(20px); transition: opacity 0.2s, transform 0.2s; pointer-events: none; }
 .hud-power.on { opacity: 1; transform: none; }
-.power-name { font-size: 13px; font-weight: 900; font-style: italic; letter-spacing: 0.08em; color: var(--pw, #fff); text-shadow: 0 0 10px var(--pw, #fff), 2px 2px 0 #2a0f4a; }
-.power-bar { width: 96px; height: 6px; border-radius: 4px; background: rgba(20, 8, 40, 0.6); overflow: hidden; }
+.power-name { font-size: 11px; font-weight: 900; font-style: italic; letter-spacing: 0.08em; color: var(--pw, #fff); text-shadow: 0 0 10px var(--pw, #fff), 2px 2px 0 #2a0f4a; }
+.power-bar { width: 80px; height: 5px; border-radius: 4px; background: rgba(20, 8, 40, 0.6); overflow: hidden; }
 .power-fill { height: 100%; width: 0; background: var(--pw, #fff); box-shadow: 0 0 8px var(--pw, #fff); }
 
 .title-version { margin-top: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.45); }

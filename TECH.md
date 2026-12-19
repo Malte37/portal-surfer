@@ -192,6 +192,7 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `power=echo\|moon\|phase` | Start mit diesem Power-up, alle Kapseln sind dieses |
 | `tunnel=0` | Tunnel-Sequenz hinter dem Portal aus |
 | `autopause=0` | Keine Pause bei App-Wechsel |
+| `shiftfx=0` | Spektakulärer Dimensionssprung-Effekt (Riss-Kugel, Splitter, Schockwelle) aus |
 
 ## Run-Ablauf (`src/world/RunPlan.ts`)
 

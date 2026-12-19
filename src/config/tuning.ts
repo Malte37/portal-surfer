@@ -83,6 +83,7 @@ export const TUNING = {
     gapLenience: 0.35, // m an jedem Lückenrand verziehen
   },
   obstacles: {
+    shadowOpacity: 0.6, // weicher Bodenschatten unter Hindernissen
     width: 1.9, // m pro Spur
     lowHeight: 0.6,
     lowDepth: 0.5,
@@ -206,6 +207,16 @@ export const TUNING = {
     hueShift: 0.06, // Himmelsfarbe dreht sich pro Runde etwas weiter
     portalCollapseGain: 10,
   },
+  /** Dimensionssprung-Effekt: Riss-Kugel, Bodenwelle, Splitter, Bild-Schockwelle. */
+  shiftFx: {
+    duration: 0.45, // s 3D-Effekte
+    shockTime: 0.4, // s Bild-Schockwelle
+    sphereRadius: 14, // m
+    rippleRadius: 18, // m
+    shards: 36,
+    shardSpeed: 9, // m/s
+    fovPunch: 6, // Grad
+  },
   /** Tunnel hinter dem Portal (Weltwechsel-Sequenz). */
   tunnel: {
     radius: 4.6, // m
@@ -253,6 +264,8 @@ export const TUNING = {
     rim: 0.55,
     /** Helligkeit ganz unten am Boden (Abdunklung zum Boden hin). */
     groundAo: 0.55,
+    scenerySat: 0.6, // Kulisse entsättigt (1 = unverändert)
+    sceneryDim: 0.72, // Kulisse abgedunkelt
     /** Comic-Glanzpunkt: A (Nacht) dezent, B (Bonbon) glänzend. */
     specA: 0.22,
     specB: 0.4,

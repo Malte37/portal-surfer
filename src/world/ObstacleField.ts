@@ -167,10 +167,23 @@ export class ObstacleField {
     }
     const crackGeo = mergeSimple(crackParts);
 
+    // Weicher Bodenschatten unter Hindernissen (Höhe/Abstand besser einschätzbar)
+    const blobGeo = new THREE.PlaneGeometry(1, 1);
+    blobGeo.rotateX(-Math.PI / 2);
+    blobGeo.translate(0, 0.035, 0);
+    const blobMat = new THREE.MeshBasicMaterial({ map: softShadowTexture(), color: 0x000000, transparent: true, opacity: O.shadowOpacity, depthWrite: false });
+
     // --- Pools ---
-    const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, spike?: THREE.BufferGeometry, rift?: THREE.BufferGeometry) => () => {
+    const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, spike?: THREE.BufferGeometry, rift?: THREE.BufferGeometry, blob?: [number, number]) => () => {
       const m = new THREE.Mesh(geo, mat);
       m.userData.solid = mat;
+      if (blob) {
+        const b = new THREE.Mesh(blobGeo, blobMat);
+        b.scale.set(blob[0], 1, blob[1]);
+        b.renderOrder = -1;
+        m.add(b);
+        m.userData.blob = b;
+      }
       if (spike) {
         const s = new THREE.Mesh(spike, glowMat);
         m.add(s);
@@ -186,11 +199,11 @@ export class ObstacleField {
       return m;
     };
     this.pools = {
-      low: new Pool(mk(skins.low, this.skinMats.both, undefined, lowRift), 12),
+      low: new Pool(mk(skins.low, this.skinMats.both, undefined, lowRift, [LANE_W * 1.05, O.lowDepth + 1.6]), 12),
       tentacle: new Pool(mk(skins.tentacle, this.skinMats.both), 6),
       tentShadow: new Pool(mk(shadowGeo, shadowMat), 6),
       mover: new Pool(() => {
-        const m = mk(skins.mover, this.skinMats.both, undefined, wallRift)();
+        const m = mk(skins.mover, this.skinMats.both, undefined, wallRift, [LANE_W * 1.1, O.wallDepth + 2.2])();
         const arrow = new THREE.Mesh(arrowGeo, this.blinkMat);
         m.add(arrow);
         m.userData.arrow = arrow;
@@ -201,7 +214,7 @@ export class ObstacleField {
         m.userData.hideWhenGhost = true;
         return m;
       }, 8),
-      wall: new Pool(mk(skins.wall, this.skinMats.both, undefined, wallRift), 12),
+      wall: new Pool(mk(skins.wall, this.skinMats.both, undefined, wallRift, [LANE_W * 1.1, O.wallDepth + 2.2]), 12),
       gap: new Pool(mk(gapGeo, this.gapMats.both), 8),
       gapEdge: new Pool(mk(edgeGeo, glowMat), 16),
       gapSide: new Pool(mk(sideGeo, glowMat), 16),
@@ -334,6 +347,8 @@ export class ObstacleField {
       const s = m.userData.spikes as THREE.Mesh | undefined;
       const r = m.userData.rift as THREE.Mesh | undefined;
       if (s) s.visible = !ghost;
+      const blob = m.userData.blob as THREE.Mesh | undefined;
+      if (blob) blob.visible = !ghost;
       if (r) r.visible = !ghost && o.dim !== 'both';
       if (m.userData.hideWhenGhost) m.visible = !ghost;
       const arrow = m.userData.arrow as THREE.Mesh | undefined;
@@ -484,4 +499,26 @@ export class ObstacleField {
     o.crack = null;
     this.free.push(o);
   }
+}
+
+/** Weicher, runder Schatten (im Code erzeugt): Alpha fällt zum Rand weich ab. */
+let shadowTex: THREE.Texture | null = null;
+function softShadowTexture(): THREE.Texture {
+  if (shadowTex) return shadowTex;
+  const n = 64;
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const dx = ((x + 0.5) / n) * 2 - 1;
+      const dy = ((y + 0.5) / n) * 2 - 1;
+      const r = Math.min(1, Math.hypot(dx, dy));
+      const i = (y * n + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = 255;
+      data[i + 3] = Math.round(Math.pow(1 - r, 1.6) * 255);
+    }
+  }
+  shadowTex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  shadowTex.magFilter = shadowTex.minFilter = THREE.LinearFilter;
+  shadowTex.needsUpdate = true;
+  return shadowTex;
 }

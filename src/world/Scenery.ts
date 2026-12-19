@@ -14,7 +14,7 @@ export class Scenery {
   constructor() {
     const L = TUNING.scenery.blockLength;
     for (let i = 0; i < TUNING.scenery.variants; i++) this.geos.push(buildSceneryBlock(i + 1, L));
-    const mat = skinMaterial('wave');
+    const mat = skinMaterial('wave', { calm: true });
     const count = Math.ceil((TUNING.world.viewDistance + 20) / L) + 1;
     for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(this.geos[i % this.geos.length], mat);

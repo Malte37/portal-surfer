@@ -74,14 +74,33 @@ export class PostFX {
     this.comp = pass(
       `uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tWide;
       uniform float uStrength; uniform float uRadial; uniform float uChroma; uniform float uSat; uniform float uContrast; uniform vec3 uShadowTint; uniform float uGrain; uniform float uTime; uniform float uExposure; varying vec2 vUv;
+      uniform float uShock; uniform vec2 uShockC; uniform vec3 uShockCol; uniform float uAspect; uniform float uShockK;
       void main() {
         vec2 dir = vUv - vec2(0.5, 0.55);
+        vec2 uv = vUv;
+        // Dimensionssprung: Schockwelle vom Fahrer aus – Raum wird gestaucht, Farben brechen an der Front
+        float sband = 0.0;
+        float sinside = 0.0;
+        vec2 sdir = vec2(0.0);
+        if (uShock >= 0.0 && uShock < 1.0) {
+          vec2 sd = (vUv - uShockC) * vec2(uAspect, 1.0);
+          float sdist = length(sd);
+          float R = uShock * 1.6;
+          float w = 0.05 + uShock * 0.12;
+          float life = 1.0 - uShock;
+          sband = exp(-pow((sdist - R) / w, 2.0)) * life;
+          sinside = (1.0 - smoothstep(R - 0.05, R, sdist)) * life;
+          sdir = sd / max(sdist, 1e-4) / vec2(uAspect, 1.0);
+          float punch = sin(min(uShock * 3.0, 1.0) * 3.1416) * 0.04 * uShockK;
+          uv = uShockC + (uv - uShockC) * (1.0 - punch);
+          uv -= sdir * sband * 0.04 * uShockK;
+        }
         vec3 c;
-        if (uChroma > 0.0005) {
-          vec2 o = dir * uChroma * 2.0;
-          c = vec3(texture2D(tScene, vUv + o).r, texture2D(tScene, vUv).g, texture2D(tScene, vUv - o).b);
+        if (uChroma > 0.0005 || sband > 0.002) {
+          vec2 o = dir * uChroma * 2.0 + sdir * sband * 0.014 * uShockK;
+          c = vec3(texture2D(tScene, uv + o).r, texture2D(tScene, uv).g, texture2D(tScene, uv - o).b);
         } else {
-          c = texture2D(tScene, vUv).rgb;
+          c = texture2D(tScene, uv).rgb;
         }
         if (uRadial > 0.01) {
           // Radial-Blur: Rand verwischt in Richtung Bildmitte
@@ -89,6 +108,13 @@ export class PostFX {
           for (int i = 1; i < 6; i++) acc += texture2D(tScene, vUv - dir * float(i) * 0.012 * uRadial).rgb;
           float edge = smoothstep(0.08, 0.5, length(dir));
           c = mix(c, acc / 6.0, edge);
+        }
+        if (sband + sinside > 0.002) {
+          // Front: kurz invertiert und in der Zielfarbe aufgeladen; innen flimmern Phasen-Scanlines
+          c = mix(c, vec3(1.0) - c, sband * 0.28 * uShockK);
+          c += uShockCol * sband * 0.55;
+          c *= 1.0 - sinside * 0.14 * (0.5 + 0.5 * sin(vUv.y * 700.0 + uTime * 90.0));
+          c = mix(c, c * (0.6 + uShockCol * 0.9), sinside * 0.25);
         }
         c *= uExposure;
         c += (texture2D(tBloom, vUv).rgb + texture2D(tWide, vUv).rgb * 0.8) * uStrength;
@@ -118,6 +144,11 @@ export class PostFX {
         uExposure: { value: 1 },
         uRadial: { value: 0 },
         uChroma: { value: 0 },
+        uShock: { value: -1 },
+        uShockC: { value: new THREE.Vector2(0.5, 0.3) },
+        uShockCol: { value: new THREE.Color() },
+        uAspect: { value: 0.5 },
+        uShockK: { value: 1 },
       },
     );
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.comp);
@@ -144,7 +175,21 @@ export class PostFX {
     this.wideB.setSize(Math.max(1, qw >> 1), Math.max(1, qh >> 1));
   }
 
+  /** Schockwelle starten: Bildposition (0..1) des Fahrers, Zielfarbe, Stärke. */
+  shock(x: number, y: number, color: number, k: number): void {
+    const u = this.comp.uniforms;
+    u.uShock.value = 0;
+    (u.uShockC.value as THREE.Vector2).set(x, y);
+    (u.uShockCol.value as THREE.Color).setHex(color);
+    u.uShockK.value = k;
+  }
+
   update(dt: number): void {
+    const u = this.comp.uniforms;
+    if (u.uShock.value >= 0) {
+      u.uShock.value += dt / TUNING.shiftFx.shockTime;
+      if (u.uShock.value >= 1) u.uShock.value = -1;
+    }
     this.comp.uniforms.uTime.value = (this.comp.uniforms.uTime.value + dt) % 10;
     this.chroma = Math.max(0, this.chroma - (dt * TUNING.render.chroma) / TUNING.render.chromaTime);
   }
@@ -184,6 +229,7 @@ export class PostFX {
     // Zusammensetzen
     this.comp.uniforms.uRadial.value = this.radial * TUNING.render.boostBlur;
     this.comp.uniforms.uChroma.value = this.chroma;
+    this.comp.uniforms.uAspect.value = this.scene.width / Math.max(1, this.scene.height);
     const R = TUNING.render;
     this.comp.uniforms.uExposure.value = R.exposureDay + (1 - R.exposureDay) * this.night;
     this.comp.uniforms.uStrength.value = R.bloomStrength * (R.bloomDay + (1 - R.bloomDay) * this.night);

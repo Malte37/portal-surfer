@@ -20,6 +20,8 @@ export interface DebugFlags {
   bend: boolean;
   /** Tunnel-Sequenz hinter dem Portal (tunnel=0 aus). */
   tunnel: boolean;
+  /** Großer Dimensionssprung-Effekt (shiftfx=0 aus). */
+  shiftFx: boolean;
   /** Automatische Pause bei App-Wechsel (autopause=0 aus). */
   autoPause: boolean;
   /** Power-up beim Start und für alle Kapseln: 0 = Zweites Ich, 1 = Mondsprung, 2 = Phasenriss. */
@@ -49,6 +51,7 @@ export function parseDebugFlags(search: string): DebugFlags {
     fx: p.get('fx') !== '0',
     bend: p.get('bend') !== '0',
     tunnel: p.get('tunnel') !== '0',
+    shiftFx: p.get('shiftfx') !== '0',
     autoPause: p.get('autopause') !== '0',
     power: (({ echo: 0, moon: 1, phase: 2 }) as Record<string, 0 | 1 | 2>)[p.get('power') ?? ''] ?? null,
   };

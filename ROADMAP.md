@@ -182,6 +182,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Auto-Pause statt sofortigem Weiterlaufen nach App-Wechsel; Musik bleibt bis zum Ende des Countdowns stumm.
 - 19.12.2026: Surfen: Brett pendelt dezent von Kante zu Kante (Carven, Tempo-abhängig), Hüfte und Arme gehen mit, Kopf hält dagegen; im Tunnel lässige Show-Haltung (Arm raus wie an einer Welle).
 
+- 19.12.2026: Dimensionssprung spektakulär: Riss-Kugel (Waben-Gitter, Blitze), Boden-Welle, Splitter der alten Welt, Bildschirm-Schockwelle mit Farbumkehr, FOV-Stoß. Randblitz dafür dezenter.
+- 19.12.2026: Kulisse entsättigt/abgedunkelt (scenerySat 0.6, sceneryDim 0.72), Hindernisse bekommen weiche Bodenschatten – bessere Lesbarkeit.
+- 19.12.2026: Top-HUD ruhiger: Score/Kollaps bleiben prominent, Meter, Combo, Power-Anzeige und „RUNDE N“ kleiner.
+
 ## Offene Fragen
 
 - [ ] Name und Aussehen der Figur (Arbeitsidee: multiversaler Kurier mit Brille und Hoodie)

@@ -4,6 +4,7 @@ import { PALETTE } from '../config/palette';
 import { TUNING, SECONDS_PER_BEAT } from '../config/tuning';
 import { Renderer } from '../render/Renderer';
 import { Tunnel } from '../render/Tunnel';
+import { ShiftFX } from '../render/ShiftFX';
 import { CameraRig } from '../render/CameraRig';
 import { SpeedLines } from '../render/SpeedLines';
 import { JetParticles } from '../render/Particles';
@@ -125,6 +126,8 @@ export class Game {
   private readonly colFrom = { sky: new THREE.Color(), fog: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color() };
   private readonly colTo = { sky: new THREE.Color(), fog: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color() };
   private readonly tmpCol = new THREE.Color();
+  private readonly tmpV = new THREE.Vector3();
+  private readonly shiftFx = new ShiftFX();
   private readonly origin = new THREE.Vector3();
   private t = 0;
   private runTime = 0;
@@ -181,6 +184,7 @@ export class Game {
     scene.add(this.gate);
     this.tunnel.setColors(PALETTE.jetA, PALETTE.jetB);
     scene.add(this.tunnel.root);
+    scene.add(this.shiftFx.root);
 
     // Blob-Schatten statt Echtzeitschatten
     this.shadow = new THREE.Mesh(
@@ -498,6 +502,15 @@ export class Game {
     this.startColorBlend(otherDim(d), d);
     this.hud.flashShift(hex(this.world[d].jet), strong);
     this.gfx.fx.chroma = TUNING.render.chroma * (strong ? 1.7 : 1);
+    if (DEBUG.shiftFx) {
+      // Riss zwischen den Welten: Kugel, Bodenwelle, Splitter der alten Welt, Schockwelle im Bild
+      const p = this.player;
+      this.shiftFx.trigger(p.x, this.world[d].jet, this.world[otherDim(d)].jet, strong);
+      this.tmpV.set(p.x, p.y + 1, 0).project(this.gfx.camera);
+      this.gfx.fx.shock(this.tmpV.x * 0.5 + 0.5, this.tmpV.y * 0.5 + 0.5, this.world[d].jet, strong ? 1.4 : 1);
+      this.rig.fovPunch(TUNING.shiftFx.fovPunch * (strong ? 1.4 : 1));
+      this.jets.burst(p.x, p.y + 0.4, 0.2, strong ? 40 : 24, this.speed);
+    }
     this.jetFlicker = 0;
     this.audio.sfx?.shift(d === 'B');
     this.audio.sfx?.stopRiser();
@@ -758,6 +771,7 @@ export class Game {
     this.updatePickups(dt);
     this.updateGate(dz);
     this.tunnel.update(dz, dt);
+    this.shiftFx.update(dt, dz);
     if (this.tunnel.inside > 0.5 && !this.inTunnel) {
       this.inTunnel = true;
       this.audio.sfx?.tunnel();
