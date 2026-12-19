@@ -310,6 +310,15 @@ export class Sfx {
     });
   }
 
+  /** Tentakel schlägt auf die Fahrbahn: tiefer, weicher Schlag mit etwas Matsch. */
+  slam(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.landThump.triggerAttackRelease('D1', 0.25, this.at(this.landThump, now), 1);
+      this.crunch.triggerAttackRelease(0.12, this.at(this.crunch, now + 0.02), 0.15);
+    });
+  }
+
   /** dir: −1 links, +1 rechts. */
   lane(dir: number): void {
     this.safe(() => {

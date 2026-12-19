@@ -3,6 +3,8 @@ import { TUNING } from '../config/tuning';
 
 export class AutoQuality {
   pixelRatio: number;
+  /** Bloom an (fällt als Letztes weg, wenn die Pixel-Ratio schon unten ist). */
+  bloom = true;
   private avgFps = 60;
   private lowTime = 0;
 
@@ -24,6 +26,11 @@ export class AutoQuality {
         this.lowTime = 0;
         this.avgFps = 60; // neu messen
         return true;
+      }
+      if (this.lowTime >= TUNING.render.lowFpsDuration && this.bloom) {
+        this.bloom = false;
+        this.lowTime = 0;
+        this.avgFps = 60;
       }
     } else {
       this.lowTime = 0;

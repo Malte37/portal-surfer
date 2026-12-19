@@ -14,6 +14,10 @@ export interface DebugFlags {
   boost: boolean;
   /** Run startet kurz vor dieser Runde (0 = normal). */
   round: number;
+  /** Nachbearbeitung (Bloom, Blur, Farbsaum) an. */
+  fx: boolean;
+  /** Kurven/Hügel an. */
+  bend: boolean;
 }
 
 export function parseDebugFlags(search: string): DebugFlags {
@@ -36,6 +40,8 @@ export function parseDebugFlags(search: string): DebugFlags {
     dim: p.get('dim')?.toUpperCase() === 'B' ? 'B' : 'A',
     boost: p.get('boost') === '1',
     round: Math.max(0, Math.min(20, Math.floor(num('round') ?? 0))),
+    fx: p.get('fx') !== '0',
+    bend: p.get('bend') !== '0',
   };
 }
 

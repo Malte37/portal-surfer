@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
+import { bendMaterial } from '../render/bend';
 import { mergeSimple, zigzag } from '../render/geometry';
 import type { Dim, DimTag } from './Collision';
 
@@ -232,6 +233,11 @@ export class PickupField {
       }, 3),
       ring: new Pool(() => group([new THREE.Mesh(ringGeo, ringGlow), new THREE.Mesh(discGeo, ringInner)]), 6),
     };
+  }
+
+  /** Alle Materialien biegen (Kurven/Hügel). */
+  bend(): void {
+    for (const list of [...Object.values(this.solid), ...Object.values(this.ghost)]) list.forEach(bendMaterial);
   }
 
   spawn(type: PickupType, lane: number, dim: DimTag, length: number, z: number, high: boolean, active: Dim, onRail = false, spacing = 1): void {

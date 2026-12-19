@@ -1,0 +1,246 @@
+// Comic-Skins: viele Primitive mit Farbe, Leuchten und Dimension pro Vertex in EINE Geometrie
+// (1 Draw Call), Toon-Licht in 3 Stufen, Outline als „Inverted Hull“ in derselben Geometrie.
+// Dimension pro Vertex: 0 = nur A, 1 = nur B, 2 = beide. Das Material blendet je nach Welle aus.
+import * as THREE from 'three';
+import { waveUniforms } from './materials';
+import { bendUniforms, BEND_GLSL, markBent } from './bend';
+
+export type SkinDim = 0 | 1 | 2;
+
+export interface SkinPart {
+  color: number;
+  /** 0..1: leuchtet (ignoriert Licht, Bloom greift). */
+  glow?: number;
+  dim?: SkinDim;
+  /** Dicke der schwarzen Outline (m), 0 = keine. */
+  outline?: number;
+  /** 0..1: wackelt im Wind (Tentakel, Fahnen) – Stärke nach Höhe. */
+  sway?: number;
+}
+
+const OUTLINE_COLOR = 0x120818;
+
+/** Sammelt Teile und baut eine gemeinsame Geometrie. */
+export class SkinBuilder {
+  private pos: number[] = [];
+  private nor: number[] = [];
+  private col: number[] = [];
+  private glow: number[] = [];
+  private dim: number[] = [];
+  private sway: number[] = [];
+  private idx: number[] = [];
+  private readonly c = new THREE.Color();
+  private readonly v = new THREE.Vector3();
+  private readonly n = new THREE.Vector3();
+
+  get vertexCount(): number {
+    return this.pos.length / 3;
+  }
+
+  /** Geometrie (wird verbraucht) mit optionaler Transformation hinzufügen. */
+  add(geo: THREE.BufferGeometry, part: SkinPart, m?: THREE.Matrix4): this {
+    if (m) geo.applyMatrix4(m);
+    const g = geo;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    this.push(g, part, 0, false);
+    if (part.outline) this.push(g, { ...part, color: OUTLINE_COLOR, glow: 0 }, part.outline, true);
+    geo.dispose();
+    return this;
+  }
+
+  private push(g: THREE.BufferGeometry, part: SkinPart, grow: number, flip: boolean): void {
+    const p = g.attributes.position;
+    const nr = g.attributes.normal;
+    const base = this.vertexCount;
+    this.c.setHex(part.color).convertSRGBToLinear();
+    const glow = part.glow ?? 0;
+    const dim = part.dim ?? 2;
+    const sway = part.sway ?? 0;
+    // Outline: um die Mitte aufblasen (geschlossene Hülle auch bei harten Kanten)
+    let cx = 0, cy = 0, cz = 0, kx = 1, ky = 1, kz = 1;
+    if (grow) {
+      g.computeBoundingBox();
+      const b = g.boundingBox!;
+      cx = (b.min.x + b.max.x) / 2;
+      cy = (b.min.y + b.max.y) / 2;
+      cz = (b.min.z + b.max.z) / 2;
+      const hx = Math.max(1e-3, (b.max.x - b.min.x) / 2);
+      const hy = Math.max(1e-3, (b.max.y - b.min.y) / 2);
+      const hz = Math.max(1e-3, (b.max.z - b.min.z) / 2);
+      kx = (hx + grow) / hx;
+      ky = (hy + grow) / hy;
+      kz = (hz + grow) / hz;
+    }
+    for (let i = 0; i < p.count; i++) {
+      this.v.fromBufferAttribute(p, i);
+      this.n.fromBufferAttribute(nr, i);
+      if (grow) this.v.set(cx + (this.v.x - cx) * kx, cy + (this.v.y - cy) * ky, cz + (this.v.z - cz) * kz);
+      this.pos.push(this.v.x, this.v.y, this.v.z);
+      // Outline: Normale umgedreht, damit sie nicht beleuchtet wirkt
+      if (flip) this.nor.push(-this.n.x, -this.n.y, -this.n.z);
+      else this.nor.push(this.n.x, this.n.y, this.n.z);
+      this.col.push(this.c.r, this.c.g, this.c.b);
+      this.glow.push(glow);
+      this.dim.push(dim);
+      this.sway.push(sway);
+    }
+    if (g.index) {
+      const ia = g.index.array;
+      for (let i = 0; i < ia.length; i += 3) {
+        if (flip) this.idx.push(base + ia[i], base + ia[i + 2], base + ia[i + 1]);
+        else this.idx.push(base + ia[i], base + ia[i + 1], base + ia[i + 2]);
+      }
+    } else {
+      for (let i = 0; i < p.count; i += 3) {
+        if (flip) this.idx.push(base + i, base + i + 2, base + i + 1);
+        else this.idx.push(base + i, base + i + 1, base + i + 2);
+      }
+    }
+  }
+
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 1));
+    g.setAttribute('aDim', new THREE.Float32BufferAttribute(this.dim, 1));
+    g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
+    const n = this.vertexCount;
+    g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+    return g;
+  }
+}
+
+/** Stufen-Verlauf fürs Toon-Licht (3 Stufen). */
+let gradient: THREE.DataTexture | null = null;
+function toonGradient(): THREE.DataTexture {
+  if (gradient) return gradient;
+  const data = new Uint8Array([105, 105, 105, 255, 185, 185, 185, 255, 255, 255, 255, 255]);
+  gradient = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
+  gradient.needsUpdate = true;
+  return gradient;
+}
+
+/**
+ * Modus: 'wave' = Teile folgen der Dimensionswelle (Deko, Hindernisse in beiden Dimensionen),
+ * 'A'/'B' = nur die Teile dieser Dimension (Hindernis nur in A bzw. B).
+ */
+export type SkinMode = 'wave' | 'A' | 'B';
+
+export function skinMaterial(mode: SkinMode, opts: { fog?: boolean } = {}): THREE.MeshToonMaterial {
+  const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient(), fog: opts.fog ?? true });
+  const modeVal = mode === 'wave' ? -1 : mode === 'A' ? 0 : 1;
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, waveUniforms, bendUniforms, { uMode: { value: modeVal } });
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        ${BEND_GLSL}
+        attribute float aGlow; attribute float aDim; attribute float aSway;
+        varying float vGlow; varying float vDim; varying vec3 vSkinWorld;`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `vec4 bw = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          bw = instanceMatrix * bw;
+        #endif
+        bw = modelMatrix * bw;
+        // Wackeln: Stärke wächst mit der Höhe im Modell
+        bw.x += aSway * sin(uTime * 2.3 + bw.z * 0.15) * transformed.y * 0.12;
+        bw.z += aSway * cos(uTime * 1.7 + bw.x * 0.2) * transformed.y * 0.06;
+        vSkinWorld = bw.xyz;
+        bw = bendWorld(bw);
+        vec4 mvPosition = viewMatrix * bw;
+        gl_Position = projectionMatrix * mvPosition;
+        vGlow = aGlow; vDim = aDim;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo; uniform float uMode;
+        varying float vGlow; varying float vDim; varying vec3 vSkinWorld;`,
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        float wd = distance(vSkinWorld, uWaveOrigin);
+        float dimT = uMode < -0.5 ? (wd < uWaveRadius ? uTo : uFrom) : uMode;
+        if (vDim < 1.5 && abs(vDim - dimT) > 0.5) discard;
+        float front = uMode < -0.5 ? 1.0 - smoothstep(0.0, 3.0, abs(wd - uWaveRadius)) : 0.0;`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * vGlow * 1.6 + vec3(1.0, 0.9, 1.0) * front * 0.9;`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'skin' + mode + (opts.fog === false ? 'nf' : '');
+  markBent(mat);
+  return mat;
+}
+
+/** Geist-Umriss für Skins (zeigt nur die Teile einer Dimension). */
+/** dim 'any': für Geometrien ohne Dimensions-Attribut (zeigt alles). */
+export function skinGhostMaterial(color: number, dim: 'A' | 'B' | 'any'): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 0.08 }, uDimSel: { value: dim === 'A' ? 0 : dim === 'B' ? 1 : -1 }, ...bendUniforms },
+    vertexShader: `
+      ${BEND_GLSL}
+      attribute float aDim;
+      varying vec3 vN; varying vec3 vV; varying float vKeep;
+      void main() {
+        vec4 w = bendWorld(modelMatrix * vec4(position, 1.0));
+        vec4 mv = viewMatrix * w;
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        vKeep = aDim;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor; uniform float uOpacity; uniform float uDimSel;
+      varying vec3 vN; varying vec3 vV; varying float vKeep;
+      void main() {
+        if (uDimSel > -0.5 && vKeep < 1.5 && abs(vKeep - uDimSel) > 0.5) discard;
+        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.5);
+        gl_FragColor = vec4(uColor, uOpacity + rim * 0.8);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+}
+
+// ---------- Kleine Form-Helfer ----------
+
+const M = new THREE.Matrix4();
+const Q = new THREE.Quaternion();
+const E = new THREE.Euler();
+const S = new THREE.Vector3();
+const P = new THREE.Vector3();
+
+/** Transformationsmatrix aus Position, Drehung (Euler) und Skalierung. */
+export function tf(x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx): THREE.Matrix4 {
+  E.set(rx, ry, rz);
+  Q.setFromEuler(E);
+  P.set(x, y, z);
+  S.set(sx, sy, sz);
+  return M.clone().compose(P, Q, S);
+}
+
+/** Kleiner deterministischer Zufall (für reproduzierbare Deko). */
+export function rng(seed: number): () => number {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return ((s >>> 0) % 100000) / 100000;
+  };
+}

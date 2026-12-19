@@ -87,6 +87,25 @@ export const TUNING = {
     wallDepth: 0.6,
     riftHeight: 4.2,
     riftDepth: 0.8,
+    /** Tentakel liegt quer über der Spur – wie ein niedriges Hindernis (springen). */
+    tentacleDepth: 0.8,
+    /** Abstand (m), ab dem der Schatten erscheint, der Tentakel fällt, und wo er aufschlägt. */
+    tentacleShadowAt: 75,
+    tentacleFallAt: 42,
+    tentacleLandAt: 26,
+  },
+  /** Kurven und Hügel (nur Optik, Curved-World-Shader). Versatz = Faktor × Abstand². */
+  bend: {
+    side: 0.0016, // ~36 m seitlich am Horizont
+    hill: 0.0006, // ~13 m hoch/runter am Horizont
+    horizonDrop: 0.00012, // leichte Erdkrümmung
+    perRound: 0.25,
+    maxScale: 1.75,
+  },
+  /** Deko neben der Strecke. */
+  scenery: {
+    blockLength: 40, // m
+    variants: 4,
   },
   spawner: {
     spawnDistance: 130, // m vor dem Spieler (max.)
@@ -180,6 +199,13 @@ export const TUNING = {
     lowFps: 50,
     lowFpsDuration: 2, // s
     pixelRatioStep: 0.25,
+    bloomThreshold: 0.6,
+    bloomStrength: 0.85,
+    /** Radial-Blur beim Boost (0..1). */
+    boostBlur: 0.55,
+    /** Farbsaum beim Dimensionssprung: Stärke und Dauer (s). */
+    chroma: 0.012,
+    chromaTime: 0.3,
   },
   shards: {
     boardPrices: [0, 300, 800, 1500, 3000, 6000] as const,

@@ -1,0 +1,9 @@
+{ "id": "pumpkin_d3_tentacles", "world": "pumpkin", "difficulty": 3, "beats": 16, "items": [
+  { "beat": 3, "type": "tentacle", "dim": "both", "lanes": [0] },
+  { "beat": 5, "type": "tentacle", "dim": "both", "lanes": [2] },
+  { "beat": 5, "type": "wall", "dim": "both", "lanes": [1] },
+  { "beat": 8, "type": "riftwall", "dim": "A" },
+  { "beat": 10, "type": "tentacle", "dim": "B", "lanes": [1] },
+  { "beat": 12, "type": "wall", "dim": "B", "lanes": [0] },
+  { "beat": 14, "type": "riftwall", "dim": "B" }
+] }

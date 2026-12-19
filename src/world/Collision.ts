@@ -3,7 +3,7 @@ import { TUNING } from '../config/tuning';
 
 export type Dim = 'A' | 'B';
 export type DimTag = Dim | 'both';
-export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover';
+export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle';
 
 export interface ObstacleData {
   type: ObstacleType;
@@ -26,6 +26,7 @@ export const inDim = (o: ObstacleData, d: Dim): boolean => o.dim === 'both' || o
 
 export function obstacleLength(type: ObstacleType, gapLength = 0): number {
   if (type === 'low') return TUNING.obstacles.lowDepth;
+  if (type === 'tentacle') return TUNING.obstacles.tentacleDepth;
   if (type === 'wall' || type === 'mover') return TUNING.obstacles.wallDepth;
   if (type === 'riftwall') return TUNING.obstacles.riftDepth;
   return gapLength;
@@ -43,7 +44,7 @@ export function collides(p: PlayerProbe, o: ObstacleData, d: Dim): boolean {
   }
   const hl = TUNING.player.halfLength;
   if (o.z - half >= hl || o.z + half <= -hl) return false;
-  if (o.type === 'low') return p.y < TUNING.obstacles.lowHeight;
+  if (o.type === 'low' || o.type === 'tentacle') return p.y < TUNING.obstacles.lowHeight;
   // Rampensprung trägt über Wände hinweg
   if (o.type === 'riftwall') return p.y < TUNING.obstacles.riftHeight;
   return p.y < TUNING.obstacles.wallHeight;

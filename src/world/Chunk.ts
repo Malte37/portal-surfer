@@ -1,7 +1,7 @@
 // Chunk-Format, Prüfung des Formats und Fairness-Simulation (TECH.md → Fairness-Prüfung).
 import type { DimTag } from './Collision';
 
-export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'ramp' | 'rail' | 'ring' | 'portal';
+export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'ramp' | 'rail' | 'ring' | 'portal';
 /** Bonus-Elemente: keine Gefahr, zählen nicht als Hindernis-Ereignis. */
 export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'portal'];
 
@@ -31,7 +31,7 @@ export interface ChunkDef {
   items: ChunkItem[];
 }
 
-const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'ramp', 'rail', 'ring', 'portal'];
+const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'ramp', 'rail', 'ring', 'portal'];
 /** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
 export const MIN_GAP_BEATS: Record<number, number> = { 1: 4, 2: 3, 3: 2, 4: 1.5, 5: 1 };
 /** Mover muss so viele Beats vor dem Aufprall die Spur wechseln. */
@@ -72,7 +72,7 @@ export function validateChunk(c: ChunkDef): string[] {
       if (!isHalf(L) || L < 1 || L > 8) e.push(`${p}: rail length 1–8`);
       if (it.beat + L > c.beats) e.push(`${p}: Rail ragt über das Chunk-Ende`);
     }
-    if ((it.type === 'rail' || it.type === 'ring') && it.lanes?.length !== 1) e.push(`${p}: genau eine Spur`);
+    if ((it.type === 'rail' || it.type === 'ring' || it.type === 'tentacle') && it.lanes?.length !== 1) e.push(`${p}: genau eine Spur`);
     if (it.type === 'ramp' && it.beat < 3) e.push(`${p}: Rampe frühestens ab Beat 3 (Anlauf)`);
     if (it.type === 'mover') {
       if (it.lanes?.length !== 1) e.push(`${p}: mover hat genau eine Spur`);
@@ -107,7 +107,7 @@ export function blockedAt(c: ChunkDef, lane: number, d: 0 | 1, airborne: boolean
   for (const it of c.items) {
     if (!inDimTag(it.dim, d)) continue;
     if (BONUS_TYPES.includes(it.type)) continue;
-    if (onRail && (it.type === 'gap' || it.type === 'low')) continue;
+    if (onRail && (it.type === 'gap' || it.type === 'low' || it.type === 'tentacle')) continue;
     if (it.type === 'gap') {
       const L = it.length ?? 0;
       if (beat < it.beat - 1e-9 || beat >= it.beat + L - 1e-9) continue;
@@ -118,7 +118,7 @@ export function blockedAt(c: ChunkDef, lane: number, d: 0 | 1, airborne: boolean
     if (Math.abs(beat - it.beat) > 0.25 - 1e-9) continue;
     const lanes = it.type === 'riftwall' ? [0, 1, 2] : it.type === 'mover' ? it.to! : it.lanes!;
     if (!lanes.includes(lane)) continue;
-    if (it.type === 'low' && airborne) continue;
+    if ((it.type === 'low' || it.type === 'tentacle') && airborne) continue;
     return true;
   }
   return false;

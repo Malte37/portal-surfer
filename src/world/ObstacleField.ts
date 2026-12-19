@@ -5,12 +5,17 @@ import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
-import { ghostMaterial } from '../render/materials';
+import { skinGhostMaterial, skinMaterial } from '../render/skin';
+import { bendMaterial, bendTree } from '../render/bend';
+import { buildObstacleSkins } from './worlds/pumpkinArt';
 import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
 import type { WorldConfig } from './worlds/WorldConfig';
 
-type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn';
+type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow';
+
+/** Teile mit Comic-Skin (beide Dimensionen in einer Geometrie). */
+const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle']);
 
 export interface Obstacle extends ObstacleData {
   hit: boolean;
@@ -33,6 +38,8 @@ export interface Obstacle extends ObstacleData {
   passed: boolean;
   /** Vom Boost durchbrochen: Zeit seit dem Treffer (−1 = heil). */
   smashT: number;
+  /** Tentakel: schon aufgeschlagen. */
+  landed: boolean;
 }
 
 const LANES = TUNING.lanes.x;
@@ -61,6 +68,10 @@ export class ObstacleField {
   private readonly free: Obstacle[] = [];
   private readonly pools: Record<PieceKind, Pool<THREE.Mesh>>;
   private readonly ghostMats: Record<Dim, THREE.ShaderMaterial>;
+  private readonly skinGhost: Record<Dim, THREE.ShaderMaterial>;
+  private readonly skinMats: Record<DimTag, THREE.Material>;
+  /** Anzahl Tentakel-Aufschläge seit dem letzten Abholen (Kamera-Ruck, Sound). */
+  slams = 0;
   /** Riss-Licht: Hindernis in A zeigt B-Licht und umgekehrt. */
   private readonly riftMats: Record<Dim, THREE.MeshBasicMaterial>;
   private readonly riftBase: Record<Dim, THREE.Color>;
@@ -69,7 +80,10 @@ export class ObstacleField {
   private readonly blinkMat: THREE.MeshBasicMaterial;
 
   constructor(world: WorldConfig) {
-    this.ghostMats = { A: ghostMaterial(world.A.ghost), B: ghostMaterial(world.B.ghost) };
+    this.ghostMats = { A: skinGhostMaterial(world.A.ghost, 'any'), B: skinGhostMaterial(world.B.ghost, 'any') };
+    this.skinGhost = { A: skinGhostMaterial(world.A.ghost, 'A'), B: skinGhostMaterial(world.B.ghost, 'B') };
+    this.skinMats = { both: skinMaterial('wave', { fog: false }), A: skinMaterial('A', { fog: false }), B: skinMaterial('B', { fog: false }) };
+    const skins = buildObstacleSkins(O);
     this.riftBase = { A: new THREE.Color(world.B.ghost), B: new THREE.Color(world.A.ghost) };
     this.riftMats = {
       A: new THREE.MeshBasicMaterial({ color: world.B.ghost, fog: false }),
@@ -81,20 +95,6 @@ export class ObstacleField {
       both: new THREE.MeshBasicMaterial({ color: 0x6a3a8a, vertexColors: true }),
     };
 
-    const dangerMat = new THREE.MeshStandardMaterial({
-      color: PALETTE.danger,
-      emissive: PALETTE.danger,
-      emissiveIntensity: 0.55,
-      roughness: 0.5,
-      fog: false, // leuchtet schon von Weitem (Fern-Signal)
-    });
-    const darkMat = new THREE.MeshStandardMaterial({
-      color: 0x3a1030,
-      emissive: PALETTE.danger,
-      emissiveIntensity: 0.25,
-      roughness: 0.6,
-      fog: false,
-    });
     const glowMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
     this.blinkMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
     // Riss-Wand: durchscheinende Energie-Membran – man sieht, was dahinter kommt
@@ -108,22 +108,10 @@ export class ObstacleField {
     });
 
     // --- Geometrien ---
-    const lowGeo = new THREE.BoxGeometry(O.width, O.lowHeight, O.lowDepth);
-    lowGeo.translate(0, O.lowHeight / 2, 0);
-    const lz = O.lowDepth / 2 + 0.02;
+    const lz = O.lowDepth / 2 + 0.2;
     const lowRift = mergeSimple(zigzag([[-0.85, 0.3, lz], [-0.5, 0.14, lz], [-0.15, 0.46, lz], [0.2, 0.16, lz], [0.55, 0.44, lz], [0.85, 0.25, lz]], 0.1));
 
-    const wallGeo = new THREE.BoxGeometry(O.width, O.wallHeight, O.wallDepth);
-    wallGeo.translate(0, O.wallHeight / 2, 0);
-    const wallSpikes = mergeSimple([
-      ...spikes(O.width, O.wallHeight, 4, 0.45),
-      (() => {
-        const g = new THREE.BoxGeometry(O.width + 0.04, 0.2, O.wallDepth + 0.04);
-        g.translate(0, O.wallHeight - 0.25, 0);
-        return g;
-      })(),
-    ]);
-    const wz = O.wallDepth / 2 + 0.02;
+    const wz = O.wallDepth / 2 + 0.06;
     const wallRift = mergeSimple([
       ...zigzag([[-0.1, 0.1, wz], [-0.5, 0.8, wz], [0.15, 1.4, wz], [-0.35, 2.1, wz], [0.1, 2.6, wz]], 0.2),
       ...zigzag([[0.6, 0.3, wz], [0.35, 0.9, wz], [0.7, 1.5, wz]], 0.1),
@@ -132,15 +120,6 @@ export class ObstacleField {
     const riftGeo = new THREE.BoxGeometry(RIFT_W, O.riftHeight, 0.12);
     riftGeo.translate(0, O.riftHeight / 2, 0);
     const zf = 0.09;
-    // Leuchtender Rahmen (Pfosten + Querbalken) mit Zacken
-    const post = (x: number): THREE.BufferGeometry => {
-      const g = new THREE.BoxGeometry(0.28, O.riftHeight, 0.3);
-      g.translate(x, O.riftHeight / 2, 0);
-      return g;
-    };
-    const topBar = new THREE.BoxGeometry(RIFT_W + 0.28, 0.24, 0.3);
-    topBar.translate(0, O.riftHeight, 0);
-    const riftSpikes = mergeSimple([post(-RIFT_W / 2), post(RIFT_W / 2), topBar, ...spikes(RIFT_W, O.riftHeight + 0.1, 9, 0.6)]);
     const riftRift = mergeSimple([
       ...zigzag([[-3.2, 0.2, zf], [-2.4, 1.4, zf], [-2.9, 2.3, zf], [-1.8, 3.4, zf], [-2.2, 4.1, zf]], 0.22),
       ...zigzag([[0.2, 0.1, zf], [-0.5, 1.2, zf], [0.6, 2.1, zf], [-0.2, 3.2, zf], [0.4, 4.1, zf]], 0.3),
@@ -167,6 +146,12 @@ export class ObstacleField {
     ]);
     arrowGeo.translate(0, O.wallHeight + 0.9, 0);
     const sideGeo = new THREE.BoxGeometry(0.1, 0.08, 1);
+
+    // Tentakel-Schatten: dunkle Ellipse auf der Spur
+    const shadowGeo = new THREE.CircleGeometry(1, 20);
+    shadowGeo.rotateX(-Math.PI / 2);
+    shadowGeo.translate(0, 0.04, 0);
+    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false });
 
     // Risse auf der Fahrbahn: Einheitslänge in +z, wird skaliert
     const crackParts: THREE.BufferGeometry[] = [];
@@ -196,9 +181,11 @@ export class ObstacleField {
       return m;
     };
     this.pools = {
-      low: new Pool(mk(lowGeo, dangerMat, undefined, lowRift), 12),
+      low: new Pool(mk(skins.low, this.skinMats.both, undefined, lowRift), 12),
+      tentacle: new Pool(mk(skins.tentacle, this.skinMats.both), 6),
+      tentShadow: new Pool(mk(shadowGeo, shadowMat), 6),
       mover: new Pool(() => {
-        const m = mk(wallGeo, darkMat, wallSpikes, wallRift)();
+        const m = mk(skins.mover, this.skinMats.both, undefined, wallRift)();
         const arrow = new THREE.Mesh(arrowGeo, this.blinkMat);
         m.add(arrow);
         m.userData.arrow = arrow;
@@ -209,13 +196,16 @@ export class ObstacleField {
         m.userData.hideWhenGhost = true;
         return m;
       }, 8),
-      wall: new Pool(mk(wallGeo, darkMat, wallSpikes, wallRift), 12),
+      wall: new Pool(mk(skins.wall, this.skinMats.both, undefined, wallRift), 12),
       gap: new Pool(mk(gapGeo, new THREE.MeshBasicMaterial({ vertexColors: true })), 8),
       gapEdge: new Pool(mk(edgeGeo, glowMat), 16),
       gapSide: new Pool(mk(sideGeo, glowMat), 16),
       gapWall: new Pool(mk(gapWallGeo, this.gapWallMats.both), 8),
       riftwall: new Pool(() => {
-        const m = mk(riftGeo, membraneMat, riftSpikes, riftRift)();
+        const m = mk(skins.riftFrame, this.skinMats.both, undefined, riftRift)();
+        const membrane = new THREE.Mesh(riftGeo, membraneMat);
+        m.add(membrane);
+        m.userData.membrane = membrane;
         const crack = new THREE.Mesh(
           crackGeo,
           new THREE.MeshBasicMaterial({
@@ -239,8 +229,9 @@ export class ObstacleField {
   spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0): void {
     const o: Obstacle = this.free.pop() ?? {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
-      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1,
+      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false,
     };
+    o.landed = false;
     o.passed = false;
     o.smashT = -1;
     o.moveTo = moveTo;
@@ -264,6 +255,8 @@ export class ObstacleField {
       m.scale.set(1, 1, sz);
       m.userData.offset = offset;
       if (kind === 'gapWall') m.userData.solid = this.gapWallMats[dim];
+      if (SKINNED.has(kind)) m.userData.solid = this.skinMats[dim];
+      m.userData.skinned = SKINNED.has(kind);
       const rift = m.userData.rift as THREE.Mesh | undefined;
       if (rift && dim !== 'both') rift.material = this.riftMats[dim];
       o.pieces.push(m);
@@ -287,6 +280,15 @@ export class ObstacleField {
           // Seitenkanten nur an Spuren ohne Nachbar-Lücke
           if (l === 0 || (o.lanes & (1 << (l - 1))) === 0) add('gapSide', x - LANE_W / 2, 0.04, 0, o.length);
           if (l === 2 || (o.lanes & (1 << (l + 1))) === 0) add('gapSide', x + LANE_W / 2, 0.04, 0, o.length);
+        } else if (type === 'tentacle') {
+          // Kommt von der Seite des Abgrunds: linke Spur von links, rechte von rechts, Mitte zufällig
+          const fromRight = l === 2 || (l === 1 && Math.random() < 0.5);
+          const m = add('tentacle', x, 0, 0);
+          m.scale.x = fromRight ? -1 : 1;
+          m.userData.side = fromRight ? -1 : 1;
+          m.visible = false;
+          const sh = add('tentShadow', x, 0, 0);
+          sh.visible = false;
         } else {
           const m = add(type, x, 0, 0);
           if (type === 'mover') {
@@ -305,9 +307,11 @@ export class ObstacleField {
 
   private setGhost(o: Obstacle, ghost: boolean): void {
     o.ghost = ghost;
-    const gm = o.dim === 'both' ? null : this.ghostMats[o.dim];
     for (const m of o.pieces) {
+      const gm = o.dim === 'both' ? null : m.userData.skinned ? this.skinGhost[o.dim] : this.ghostMats[o.dim];
       m.material = ghost && gm ? gm : (m.userData.solid as THREE.Material);
+      const mem = m.userData.membrane as THREE.Mesh | undefined;
+      if (mem) mem.visible = !ghost;
       const s = m.userData.spikes as THREE.Mesh | undefined;
       const r = m.userData.rift as THREE.Mesh | undefined;
       if (s) s.visible = !ghost;
@@ -355,6 +359,7 @@ export class ObstacleField {
       const o = this.active[i];
       o.z += dz;
       if (o.moveTo >= 0) this.updateMover(o, dt);
+      if (o.type === 'tentacle' && o.smashT < 0) this.updateTentacle(o);
       if (o.smashT >= 0) this.updateSmash(o, dt);
       if (o.z - o.length / 2 > 12) {
         this.recycle(o);
@@ -363,6 +368,30 @@ export class ObstacleField {
       } else {
         this.place(o);
       }
+    }
+  }
+
+  /** Tentakel: Schatten wandert vor, dann schlägt er von oben auf die Spur. */
+  private updateTentacle(o: Obstacle): void {
+    const d = -o.z;
+    const m = o.pieces[0];
+    const sh = o.pieces[1];
+    const k = Math.min(1, Math.max(0, (O.tentacleShadowAt - d) / (O.tentacleShadowAt - O.tentacleLandAt)));
+    sh.visible = d < O.tentacleShadowAt && d > -2;
+    const s = 0.35 + k * 0.9;
+    sh.scale.set(s, 1, s * 0.6);
+    if (d > O.tentacleFallAt) {
+      m.visible = false;
+      return;
+    }
+    m.visible = true;
+    const t = Math.min(1, (O.tentacleFallAt - d) / (O.tentacleFallAt - O.tentacleLandAt));
+    const side = m.userData.side as number;
+    m.position.y = 14 * (1 - t) * (1 - t);
+    m.rotation.z = -side * (1 - t) * 1.3;
+    if (t >= 1 && !o.landed) {
+      o.landed = true;
+      if (!o.ghost) this.slams++;
     }
   }
 
@@ -401,6 +430,12 @@ export class ObstacleField {
     o.slideT = Math.min(1, o.slideT + dt / TUNING.spawner.moverSlideTime);
     const k = o.slideT * o.slideT * (3 - 2 * o.slideT);
     m.position.x = o.fromX + (LANES[o.moveTo] - o.fromX) * k;
+  }
+
+  /** Alle Materialien biegen (Kurven/Hügel). */
+  bend(): void {
+    bendTree(this.root);
+    for (const m of [...Object.values(this.gapWallMats), ...Object.values(this.riftMats), this.blinkMat, ...Object.values(this.skinMats)]) bendMaterial(m);
   }
 
   clear(): void {

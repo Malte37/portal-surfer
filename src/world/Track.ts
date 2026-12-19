@@ -3,9 +3,43 @@ import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
 import { dimMaterial } from '../render/materials';
 import { mergeSimple } from '../render/geometry';
-import type { WorldConfig } from './worlds/WorldConfig';
+import type { DimColors, WorldConfig } from './worlds/WorldConfig';
+import { bendUniforms } from '../render/bend';
 
 const ROAD_W = 7.8;
+
+/**
+ * Nasse Fahrbahn (gefakt): verschwommene Spiegelstreifen der leuchtenden Ränder und Spurlinien,
+ * leicht flimmernd wie Pfützen. Läuft im Shader, kostet keine zusätzlichen Draw Calls.
+ */
+function wetRoad(mat: THREE.MeshStandardMaterial, A: DimColors, B: DimColors): THREE.MeshStandardMaterial {
+  const prev = mat.onBeforeCompile.bind(mat);
+  const uEdgeA = { value: new THREE.Color(A.edge) };
+  const uEdgeB = { value: new THREE.Color(B.edge) };
+  const uLineA = { value: new THREE.Color(A.line) };
+  const uLineB = { value: new THREE.Color(B.line) };
+  mat.onBeforeCompile = (shader, r) => {
+    prev(shader, r);
+    Object.assign(shader.uniforms, { uEdgeA, uEdgeB, uLineA, uLineB, uWetTime: bendUniforms.uTime });
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uEdgeA; uniform vec3 uEdgeB; uniform vec3 uLineA; uniform vec3 uLineB; uniform float uWetTime;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          float ax = abs(vDimWorld.x);
+          float puddle = 0.55 + 0.45 * sin(vDimWorld.z * 0.37 + sin(vDimWorld.x * 1.7) * 2.0) * sin(vDimWorld.z * 0.11 - uWetTime * 0.4);
+          float edge = exp(-pow((ax - 3.55) / 0.45, 2.0));
+          float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(vDimWorld.z * 1.256));
+          vec3 ec = mix(uEdgeA, uEdgeB, dimT);
+          vec3 lc = mix(uLineA, uLineB, dimT);
+          totalEmissiveRadiance += (ec * edge * 0.55 + lc * line * 0.18) * puddle;
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'wetRoad';
+  return mat;
+}
 
 function buildSegmentGeometry(): { road: THREE.BufferGeometry; lines: THREE.BufferGeometry; edges: THREE.BufferGeometry } {
   const L = TUNING.world.segmentLength;
@@ -48,7 +82,7 @@ export class Track {
     const L = TUNING.world.segmentLength;
     const { road, lines, edges } = buildSegmentGeometry();
     const { A, B } = world;
-    const roadMat = dimMaterial(new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.15 }), A.road, B.road);
+    const roadMat = wetRoad(dimMaterial(new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.2 }), A.road, B.road), A, B);
     const lineMat = dimMaterial(new THREE.MeshBasicMaterial(), A.line, B.line);
     const edgeMat = dimMaterial(new THREE.MeshBasicMaterial(), A.edge, B.edge);
     const count = Math.ceil(TUNING.world.viewDistance / L) + 2;

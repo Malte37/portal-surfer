@@ -7,6 +7,9 @@ import { CameraRig } from '../render/CameraRig';
 import { SpeedLines } from '../render/SpeedLines';
 import { JetParticles } from '../render/Particles';
 import { DimensionWave } from '../render/materials';
+import { BendDriver, bendMaterial, bendTree, bendUniforms } from '../render/bend';
+import { Backdrop } from '../render/Backdrop';
+import { Scenery } from '../world/Scenery';
 import { PlayerModel } from '../player/PlayerModel';
 import { Player } from '../player/Player';
 import { Track } from '../world/Track';
@@ -85,7 +88,14 @@ export class Game {
   private readonly screens: Screens;
   private readonly hud: Hud;
   private readonly debug: DebugOverlay | null;
-  private readonly portal: THREE.Mesh;
+  private readonly scenery = new Scenery();
+  private readonly backdrop = new Backdrop();
+  private readonly bend = new BendDriver();
+  private nightFrom = 1;
+  private nightTo = 1;
+  private night = 1;
+  private airPose = 0;
+  private grabPose = 0;
   private readonly shadow: THREE.Mesh;
   private readonly hemi: THREE.HemisphereLight;
   private readonly fog: THREE.Fog;
@@ -136,14 +146,6 @@ export class Game {
     sun.position.set(3, 6, 4);
     scene.add(sun);
 
-    // Portal am Horizont
-    this.portal = new THREE.Mesh(
-      new THREE.TorusGeometry(30, 2, 12, 48),
-      new THREE.MeshBasicMaterial({ color: PALETTE.jetA, fog: false }),
-    );
-    this.portal.position.set(0, 18, -TUNING.world.viewDistance - 10);
-    scene.add(this.portal);
-
     // Portal-Tor am Rundenende: Ring über der Fahrbahn mit leuchtender Fläche
     this.gate = new THREE.Group();
     const gateRing = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.32, 10, 48), new THREE.MeshBasicMaterial({ color: PALETTE.jetA, fog: false }));
@@ -168,6 +170,14 @@ export class Game {
     this.sparks.setColor(0xffc23a);
     scene.add(this.sparks.mesh);
     scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh);
+    scene.add(this.backdrop.sky, this.backdrop.skyline, this.scenery.root);
+    // Kurven/Hügel: alle Welt-Materialien biegen (Figur, Partikel, Speedlines nicht – sie sind nah)
+    bendTree(this.track.root);
+    bendTree(this.gate);
+    bendMaterial(this.shadow.material as THREE.Material);
+    this.obstacles.bend();
+    this.pickups.bend();
+    this.bend.reset();
     this.applyDimInstant('A');
 
     // Audio: Tone.js im Hintergrund vorladen, bei jeder Berührung (Capture) freischalten/fortsetzen
@@ -376,6 +386,7 @@ export class Game {
     this.pickups.setDim(d);
     this.startColorBlend(otherDim(d), d);
     this.hud.flashShift(hex(this.world[d].jet), strong);
+    this.gfx.fx.chroma = TUNING.render.chroma * (strong ? 1.7 : 1);
     this.jetFlicker = 0;
     this.audio.sfx?.shift(d === 'B');
     this.audio.sfx?.stopRiser();
@@ -397,6 +408,8 @@ export class Game {
   private startColorBlend(from: 'A' | 'B', to: 'A' | 'B'): void {
     this.setCols(this.colFrom, from);
     this.setCols(this.colTo, to);
+    this.nightFrom = this.night;
+    this.nightTo = to === 'A' ? 1 : 0;
   }
 
   private applyDimInstant(d: 'A' | 'B'): void {
@@ -487,8 +500,12 @@ export class Game {
 
     this.wave.update(dt);
     this.blendColors(this.wave.progress);
-    (this.portal.material as THREE.MeshBasicMaterial).color.setHex(this.world[this.dim.active === 'A' ? 'B' : 'A'].jet);
-    this.portal.rotation.z += dt * 0.3;
+    this.night = this.nightFrom + (this.nightTo - this.nightFrom) * this.wave.progress;
+    this.backdrop.update(dt, this.tmpCol, this.fog.color, this.night, this.gfx.camera.aspect);
+    bendUniforms.uTime.value += dt;
+    this.bend.update(dt, this.state === 'title' ? 0 : this.round, this.state === 'title' ? 8 : this.speed);
+    this.gfx.fx.radial = this.model.boost;
+    this.gfx.fx.update(dt);
 
     this.gfx.render(realDt);
     if (this.debug) {
@@ -518,8 +535,8 @@ export class Game {
     this.jets.update(dt, 0, this.model.nozzleWorld, false);
     this.speedLines.update(dt, 0);
     const cam = this.gfx.camera;
-    cam.position.set(0, 2.2, 4.8);
-    cam.lookAt(0, 0.6, 0);
+    cam.position.set(0, 2.1, 5.6);
+    cam.lookAt(0, 1.55, 0);
   }
 
   private updateProbe(): void {
@@ -548,6 +565,7 @@ export class Game {
     this.dying -= realDt;
     const dz = this.speed * dt;
     this.track.advance(dz);
+    this.scenery.advance(dz);
     this.obstacles.advance(dz, dt);
     this.pickups.advance(dz);
     this.updatePlayerVisuals(dt);
@@ -578,8 +596,15 @@ export class Game {
     this.distance += dz;
 
     this.track.advance(dz);
+    this.scenery.advance(dz);
     this.obstacles.advance(dz, dt);
     this.obstacles.updateSwitches(this.t, this.dim.active);
+    if (this.obstacles.slams > 0) {
+      // Tentakel schlägt auf: Kamera-Ruck, dumpfer Aufprall
+      this.obstacles.slams = 0;
+      this.rig.land();
+      this.audio.sfx?.slam();
+    }
     this.pickups.advance(dz);
     this.pickups.update(dt, this.clock.beat % 1);
     this.updatePickups(dt);
@@ -882,6 +907,12 @@ export class Game {
       this.setJetColor(this.world[d].jet);
     }
 
+    // Haltung: in der Luft Arme hoch, beim großen Sprung ohne Trick greift die Hand ans Brett (Grab)
+    const k = Math.min(1, dt * 10);
+    this.airPose += ((p.airborne ? 1 : 0) - this.airPose) * k;
+    const grab = p.airborne && p.bigAir && p.spinT >= 1 && p.flipT >= 1 && p.y > 1.2 ? 1 : 0;
+    this.grabPose += (grab - this.grabPose) * k;
+    this.model.pose(this.airPose, this.grabPose, -p.tilt / 25);
     this.model.update(dt, 0.8 + (this.speed / TUNING.speed.max) * 0.8);
     this.model.updateNozzles();
     this.jets.update(dt, this.speed, this.model.nozzleWorld, true);

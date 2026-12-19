@@ -184,7 +184,18 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `dim=B` | Start in Dimension B |
 | `boost=1` | Boost-Leiste startet voll |
 | `round=N` | Einstieg zwei Takte vor Runde N+1 (inkl. Portal-Übergang, Song-Teil, Tonart) |
+| `fx=0` | ohne Nachbearbeitung (Bloom, Radial-Blur, Farbsaum) |
+| `bend=0` | ohne Kurven/Hügel |
 
 ## Run-Ablauf (`src/world/RunPlan.ts`)
 
 Eine Runde = 9 Chunks (8 + Portal-Chunk `any_portal`). Spawner (Schwierigkeit), Spiel (Tempo, Himmelsfarbe) und Musik (`arrangementAt` in `src/audio/levels.ts`: Song-Teil, Tonart, Stufe, Riser, Becken, Pause) rechnen alle aus derselben Einteilung: 2 Takte Vorlauf, dann 4 Takte pro Chunk. Schwierigkeitstabelle pro Runde in `TUNING.spawner.rounds`.
+
+## Look (M5)
+
+- `src/render/skin.ts`: `SkinBuilder` fügt Primitive mit Farbe, Leuchten (`aGlow`), Dimension (`aDim`: 0 = A, 1 = B, 2 = beide) und Wackeln (`aSway`) zu einer Geometrie zusammen; Outline als umgedrehte, aufgeblasene Kopie. `skinMaterial('wave'|'A'|'B')` = Toon-Material, das Teile der falschen Dimension verwirft (bei `wave` je nach Wellenfront).
+- `src/world/worlds/pumpkinArt.ts`: alle Formen der Kürbis-Nacht (Deko-Blöcke, Hindernis-Skins, Horizont).
+- `src/world/Scenery.ts`: 4 Deko-Varianten à 40 m, recycelt und gespiegelt.
+- `src/render/bend.ts`: Curved-World (Versatz = Faktor × Abstand²), `bendMaterial` patcht eingebaute Materialien.
+- `src/render/PostFX.ts`: Bloom, Radial-Blur (Boost), Farbsaum (Dimensionssprung), Vignette.
+- `src/render/Backdrop.ts`: Himmel als Vollbild-Verlauf (Sterne ↔ Wolken) + Horizont-Silhouetten.

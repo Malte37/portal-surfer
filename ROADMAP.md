@@ -64,13 +64,13 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 
 ## M5 – Look der Kürbis-Nacht (Vertical Slice)
 
-- [ ] Figur + Board aus Primitiven im Comic-Stil, Outline
-- [ ] Kürbis-Nacht A und Bonbon-Welt B: Hindernis-Skins (je Dimension eigenes Design, Hitbox identisch – Nutzerwunsch), Deko, Fahrbahn
-- [ ] Bloom, nasse Fahrbahn, Radial-Blur beim Boost, Farbsaum beim Sprung
-- [ ] Parallax-Backdrops (Platzhalter, dann Bilder des Nutzers)
-- [ ] Tentakel-Twist mit Schatten-Ankündigung
-- [ ] Strecke nicht nur geradeaus: Kurven und Hügel als Optik (Curved-World-Shader, Spurlogik bleibt gerade)
-- [ ] Auto-Qualität, Performance-Budget prüfen
+- [x] Figur + Board aus Primitiven im Comic-Stil, Outline (Kurier mit Hoodie, Leuchtbrille, Kuriertasche; Grab beim großen Sprung)
+- [x] Kürbis-Nacht A und Bonbon-Welt B: Hindernis-Skins (je Dimension eigenes Design, Hitbox identisch – Nutzerwunsch), Deko, Fahrbahn
+- [x] Bloom, nasse Fahrbahn, Radial-Blur beim Boost, Farbsaum beim Sprung
+- [x] Parallax-Backdrops (Platzhalter im Code: Burgen, Riesenkreatur, Mond mit Riss ↔ Bonbon-Berge, Gummi-Krake, Donut-Sonne; Bilder des Nutzers später)
+- [x] Tentakel-Twist mit Schatten-Ankündigung (3 neue Abschnitte)
+- [x] Strecke nicht nur geradeaus: Kurven und Hügel als Optik (Curved-World-Shader, Spurlogik bleibt gerade)
+- [ ] Auto-Qualität, Performance-Budget prüfen (Bloom fällt bei < 50 fps weg; im Test ~55 Draw Calls, ~95k Dreiecke – auf dem iPhone noch prüfen)
 
 **Fertig, wenn:** Ein Screenshot sieht nach dem Referenz-Reel aus, und es läuft flüssig auf dem iPhone. → **Freunde testen lassen.**
 
@@ -154,6 +154,11 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Song-Teile pro Runde (Strophe, Gebrochener Beat, Finale), ab Runde 4 abwechselnd in höherer Tonart (+2/+3/+5 Halbtöne). Musik-Intensität richtet sich nach dem Abschnitt im Run statt nur nach der Zeit; Kombo ≥ 4 hebt im Aufbau eine Stufe.
 - 19.12.2026: Rails sind jetzt 1,1 m hoch: nur durch Landung von oben (Fairness-Test kennt den Zustand „auf der Rail“, der Lücken und niedrige Hindernisse ignoriert). Grind-Klang neu als metallisches Singen + Klacken pro Pfosten im Achteltakt.
 - 19.12.2026: Debug-Schalter `round=N` springt direkt vor Runde N+1.
+- 19.12.2026: M5 in einem Block. Welt-Idee: dieselbe Stadt in zwei Dimensionen, jedes Objekt hat an derselben Stelle ein Gegenstück (Kürbis ↔ Gummibonbon, Grabstein ↔ Keks, Laterne ↔ Lolli, toter Baum ↔ Zuckerwatte, Hexenturm ↔ Zuckerstangen-Turm, Tentakel ↔ Gummiwurm). Die Welle verwandelt die Welt Stück für Stück (Shader blendet pro Pixel aus). Riss-Kristalle leuchten in der Farbe der anderen Dimension.
+- 19.12.2026: Hindernis-Skins: Kürbisreihe ↔ Zuckerstangen-Hürde, Grabmal ↔ Lebkuchen-Wand, Riesen-Kürbiskopf ↔ Donut (Mover), Spitzbogen-Tor ↔ Zuckerstangen-Tor mit Regenbogen. Gefahren-Sprache bleibt in beiden: pink-rote Leuchtzacken.
+- 19.12.2026: Technik Look: alle Deko-/Skin-Teile in einer Geometrie pro Block (Farbe, Leuchten, Dimension pro Vertex), Toon-Licht in 3 Stufen, Outline als Inverted Hull in derselben Geometrie (keine extra Draw Calls). Eigenes Bloom ohne Zusatzmodul (Viertel- + Achtel-Auflösung).
+- 19.12.2026: Tentakel = neuer Hindernistyp `tentacle` (eine Spur, wie `low`: springen oder ausweichen). Schatten ab 75 m, Fall ab 42 m, Aufschlag bei 26 m mit Kamera-Ruck und dumpfem Schlag.
+- 19.12.2026: Debug-Schalter `fx=0` (ohne Bloom/Blur) und `bend=0` (ohne Kurven).
 
 ## Offene Fragen
 

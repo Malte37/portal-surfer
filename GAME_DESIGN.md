@@ -121,6 +121,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 | `riftwall` | Riss-Wand über alle 3 Spuren | **nur** Dimension wechseln |
 | `gap` | Loch in der Fahrbahn, 1–3 Spuren, 1–3 Beats lang | springen (≤ 1 Beat), Spur oder Dimension |
 | `mover` | Hindernis, das die Spur wechselt (angekündigt) | Timing |
+| `tentacle` | Welt-Twist Kürbis-Nacht: Tentakel ↔ Gummiwurm schlägt quer auf eine Spur, sein Schatten wandert vorher über die Fahrbahn | springen, Spur oder Dimension |
 | `rail` | hohe Grind-Rail (kein Hindernis) | draufspringen – sicher über Lücken und niedrige Hindernisse |
 | `shard` | Splitter (Sammelobjekt) | einsammeln |
 | `boostring` | Boost-Ring | +10 % Boost |

@@ -3,15 +3,20 @@ import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { TUNING } from '../config/tuning';
 import { AutoQuality } from './AutoQuality';
+import { PostFX } from './PostFX';
+import { DEBUG } from '../debug/Debug';
 
 export class Renderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly quality: AutoQuality;
+  readonly fx = new PostFX();
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    // Statistik über alle Passes eines Frames (Szene + Nachbearbeitung)
+    this.renderer.info.autoReset = false;
     this.quality = new AutoQuality(window.devicePixelRatio || 1);
     this.renderer.setPixelRatio(this.quality.pixelRatio);
     this.renderer.setClearColor(PALETTE.background);
@@ -40,6 +45,8 @@ export class Renderer {
       this.renderer.setPixelRatio(this.quality.pixelRatio);
       this.resize();
     }
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.info.reset();
+    this.fx.enabled = this.quality.bloom && DEBUG.fx;
+    this.fx.render(this.renderer, this.scene, this.camera);
   }
 }
