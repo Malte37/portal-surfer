@@ -40,11 +40,14 @@ describe('Welten', () => {
     });
   }
 
-  test('Pixel-Reich leiht sich Abschnitte, hat aber eine eigene Atempause', () => {
-    const lib = new ChunkLibrary('pixel', ALL_CHUNKS, 'pumpkin');
-    expect(lib.chunks.some((c) => c.world === 'pumpkin')).toBe(true);
+  test('Pixel-Reich: 12 eigene Abschnitte für Runde 2 (Stufe 2–5), Waggon und Atempause', () => {
+    const lib = new ChunkLibrary('pixel', ALL_CHUNKS);
+    const own = lib.chunks.filter((c) => c.world === 'pixel' && !c.id.endsWith('_breather'));
+    expect(own.length).toBeGreaterThanOrEqual(12);
+    for (let d = 2; d <= 5; d++) expect(own.filter((c) => c.difficulty === d).length).toBeGreaterThanOrEqual(2);
+    expect(own.some((c) => c.difficulty <= 3 && c.items.some((i) => i.type === 'wagon'))).toBe(true);
     expect(lib.special('_breather')?.id).toBe('pixel_breather');
-    expect(lib.chunks.some((c) => c.id === 'pumpkin_breather')).toBe(false);
+    expect(lib.chunks.some((c) => c.world === 'pumpkin')).toBe(false);
     expect(lib.portal).toBeDefined();
   });
 

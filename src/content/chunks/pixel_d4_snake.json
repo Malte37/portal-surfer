@@ -1,0 +1,16 @@
+{ "id": "pixel_d4_snake", "world": "pixel", "difficulty": 4, "beats": 16, "items": [
+  {"beat": 2, "type": "tentacle", "dim": "both", "lanes": [0]},
+  {"beat": 3, "type": "tentacle", "dim": "both", "lanes": [2]},
+  {"beat": 4, "type": "wall", "dim": "both", "lanes": [1]},
+  {"beat": 5, "type": "riftwall", "dim": "A"},
+  {"beat": 7, "type": "mover", "dim": "both", "lanes": [0], "to": [1], "moveBeat": 5.5},
+  {"beat": 7, "type": "wall", "dim": "both", "lanes": [2]},
+  {"beat": 8.5, "type": "tentacle", "dim": "both", "lanes": [1]},
+  {"beat": 8.5, "type": "low", "dim": "both", "lanes": [0]},
+  {"beat": 9.5, "type": "riftwall", "dim": "B"},
+  {"beat": 11, "type": "wall", "dim": "both", "lanes": [0, 1]},
+  {"beat": 12, "type": "tentacle", "dim": "both", "lanes": [2]},
+  {"beat": 13, "type": "mover", "dim": "both", "lanes": [2], "to": [1], "moveBeat": 11.5},
+  {"beat": 13, "type": "wall", "dim": "both", "lanes": [0]},
+  {"beat": 14.5, "type": "low", "dim": "both", "lanes": [0, 1, 2]}
+] }

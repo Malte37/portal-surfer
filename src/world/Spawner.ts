@@ -86,6 +86,8 @@ export class Spawner {
     }
     const fresh = pool.filter((c) => !this.recent.includes(c.id));
     if (fresh.length) pool = fresh;
+    // Keine passende Stufe in dieser Welt: irgendein normaler Abschnitt (nie Portal/Atempause)
+    if (!pool.length) pool = lib.withDifficulty(1, 5).filter((c) => !c.id.endsWith('_intro') && !c.id.endsWith('_breather'));
     if (!pool.length) pool = lib.chunks;
     return pool[Math.floor(this.rnd() * pool.length) % pool.length];
   }

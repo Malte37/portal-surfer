@@ -1,0 +1,17 @@
+{ "id": "pixel_d5_crash", "world": "pixel", "difficulty": 5, "beats": 16, "items": [
+  {"beat": 2, "type": "riftwall", "dim": "B"},
+  {"beat": 3, "type": "riftwall", "dim": "A"},
+  {"beat": 4, "type": "low", "dim": "both", "lanes": [0, 1, 2]},
+  {"beat": 5, "type": "riftwall", "dim": "B"},
+  {"beat": 6, "type": "wall", "dim": "A", "lanes": [0, 1, 2]},
+  {"beat": 7, "type": "riftwall", "dim": "A"},
+  {"beat": 8, "type": "low", "dim": "B", "lanes": [0, 1, 2]},
+  {"beat": 9, "type": "riftwall", "dim": "B"},
+  {"beat": 10, "type": "wall", "dim": "both", "lanes": [0, 2]},
+  {"beat": 10, "type": "gap", "dim": "both", "lanes": [1], "length": 1},
+  {"beat": 12, "type": "riftwall", "dim": "A"},
+  {"beat": 13, "type": "wall", "dim": "B", "lanes": [1, 2]},
+  {"beat": 13, "type": "wall", "dim": "A", "lanes": [0]},
+  {"beat": 14, "type": "riftwall", "dim": "B"},
+  {"beat": 15, "type": "low", "dim": "both", "lanes": [0, 1, 2]}
+] }

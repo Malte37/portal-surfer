@@ -11,6 +11,8 @@ const GAP_DEPTH = 5.0;
 
 /** Stil der Welt (0 = Kürbis-Nacht, 1 = Pixel-Reich), für alle Gruben geteilt. */
 export const hazardStyle = { value: 0 };
+/** Pixel-Reich: Abstand (m), ab dem die Kacheln über einer Grube wegbrechen (Spiel setzt ihn je nach Tempo). */
+export const hazardCrumble = { value: 40 };
 
 /** mode: 'wave' = folgt der Dimensionswelle, 'A'/'B' = feste Optik. */
 export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
@@ -21,6 +23,7 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
       uMode: { value: mode === 'wave' ? -1 : mode === 'A' ? 0 : 1 },
       uDanger: { value: new THREE.Color(PALETTE.danger) },
       uStyle: hazardStyle,
+      uCrumble: hazardCrumble,
     },
     vertexShader: /* glsl */ `
       ${BEND_GLSL}
@@ -36,7 +39,7 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo;
-      uniform float uMode; uniform float uTime; uniform vec3 uDanger; uniform float uStyle;
+      uniform float uMode; uniform float uTime; uniform vec3 uDanger; uniform float uStyle; uniform float uCrumble;
       varying vec3 vLocal; varying vec3 vCam; varying vec2 vSize; varying vec3 vWorld;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
@@ -104,6 +107,21 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
         // Glühender Rand oben (Gefahr)
         float rim = smoothstep(0.12, 0.0, depth) * (bottom ? 0.0 : 1.0);
         col += uDanger * rim * 0.8;
+        if (uStyle > 0.5) {
+          // Bröckel-Kacheln: bis kurz vorher intakt mit pulsierenden Rissen, dann bricht Kachel für Kachel weg
+          vec2 tc = (o.xz + vec2(hx, hz)) / vec2(1.1143, 1.25);
+          vec2 cell = floor(tc);
+          float dist = -vWorld.z;
+          if (dist > uCrumble - hash(cell + 3.7) * 7.0) {
+            vec2 f = abs(fract(tc) - 0.5);
+            float seam = smoothstep(0.42, 0.48, max(f.x, f.y));
+            float crack = smoothstep(0.12, 0.0, abs(fract(tc.x * 1.7 + tc.y * 1.3 + hash(cell)) - 0.5));
+            float pulse = 0.5 + 0.5 * sin(uTime * 10.0 + hash(cell) * 6.0);
+            vec3 tA = vec3(0.16, 0.25, 0.52) * (0.85 + 0.2 * hash(cell));
+            vec3 tB = vec3(0.03, 0.02, 0.05) + vec3(0.9, 0.2, 1.0) * seam * 0.6;
+            col = mix(tA, tB, dimT) * (1.0 - seam * 0.4) + uDanger * (crack * 0.9 + seam * 0.45) * (0.45 + 0.55 * pulse);
+          }
+        }
         gl_FragColor = vec4(col, 1.0);
       }`,
   });

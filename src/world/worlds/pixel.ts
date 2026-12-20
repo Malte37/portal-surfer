@@ -7,7 +7,6 @@ export const PIXEL: WorldConfig = {
   name: 'Pixel-Reich',
   style: 1,
   art: { scenery: buildPixelScenery, obstacles: buildPixelObstacles, wagons: buildPixelWagons, backdrop: buildPixelBackdrop },
-  borrow: 'pumpkin',
   calm: { sat: 1.0, dim: 0.95 },
   A: {
     sky: 0x2d6bff,

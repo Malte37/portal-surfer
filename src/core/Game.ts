@@ -31,7 +31,7 @@ import { BeatClock } from '../audio/BeatClock';
 import { AudioEngine } from '../audio/AudioEngine';
 import { collides, inDim, isFree, obstacleLength, otherDim, type PlayerProbe } from '../world/Collision';
 import { worldForRound, WORLDS } from '../world/worlds';
-import { hazardStyle } from '../render/hazards';
+import { hazardCrumble, hazardStyle } from '../render/hazards';
 import type { WorldConfig } from '../world/worlds/WorldConfig';
 import { DimensionSystem, forcingThreat, isPerfectTime } from '../dimension/DimensionSystem';
 import { Gestures, type Gesture } from '../input/Gestures';
@@ -852,6 +852,7 @@ export class Game {
     const r = roundAtBeat(this.clock.beat);
     if (r > this.round) this.startRound(r);
     const base = this.baseSpeed();
+    hazardCrumble.value = Math.max(TUNING.pixel.crumbleMin, this.speed * TUNING.pixel.crumbleTime);
     const lookahead = Math.min(TUNING.spawner.maxLookaheadBeats, TUNING.spawner.spawnDistance / (SECONDS_PER_BEAT * base));
     this.spawner.update(this.clock.beat, lookahead);
 

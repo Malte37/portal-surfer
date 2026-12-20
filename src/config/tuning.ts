@@ -241,6 +241,8 @@ export const TUNING = {
     buildFar: 60, // m: ab hier beginnen die Kacheln aufzusteigen
     buildLength: 30, // m: Strecke, auf der sie hochkommen (pro Kachel versetzt)
     buildDrop: 7, // m: so tief starten sie
+    crumbleTime: 1.5, // s: so lange vorher brechen die Kacheln über einer Grube weg
+    crumbleMin: 30, // m: aber nie später als hier
   },
   world: {
     viewDistance: 140, // m
