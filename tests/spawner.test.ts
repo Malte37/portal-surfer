@@ -14,12 +14,13 @@ function seeded(seed: number): () => number {
 describe('Spawner', () => {
   it('Kurve: Rundenanfang leicht, Portal am Ende, spätere Runden schwerer', () => {
     expect(difficultyRange(0)).toEqual([1, 1]);
-    expect(difficultyRange(1)).toEqual([1, 2]);
-    expect(difficultyRange(7)).toEqual([3, 4]);
+    expect(difficultyRange(1)).toEqual([1, 1]);
+    expect(difficultyRange(7)).toEqual([2, 3]);
     expect(difficultyRange(8)).toEqual([0, 0]);
     expect(difficultyRange(9)[0]).toBeGreaterThan(difficultyRange(0)[0]);
-    expect(difficultyRange(9 + 7)[1]).toBe(5);
-    expect(difficultyRange(18 + 7)).toEqual(difficultyRange(27 + 7));
+    expect(difficultyRange(9 + 7)[1]).toBe(4);
+    expect(difficultyRange(27 + 7)).toEqual(difficultyRange(36 + 7));
+    expect(difficultyRange(27 + 7)[1]).toBe(5);
   });
 
   it('früh in jeder Runde kommt ein Waggon-Abschnitt', () => {

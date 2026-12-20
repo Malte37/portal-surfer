@@ -201,6 +201,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 20.12.2026: Pixel-Song „Letztes Leben“ (C-Dur mit Moll-Schatten): Teil 1 sehnsüchtig (Royal-Road-Refrain), Teil 2 dramatisch (andalusische Kadenz), Teil 3 Hymne. A = 8-Bit (Dreieck-Bass, Puls-Lead mit Echo), B = Glitch (verzerrte Säge, verstimmtes Lead mit Stottern).
 - 20.12.2026: Seitenwand: Fairness-Prüfung kennt das Wandfahren (an der Wand nur die Riss-Wand gefährlich; Abspringen landet sofort in der Randspur – konservativ). Wand-Ringe ohne Innenscheibe (Draw Calls). Hinweis „AN DIE WAND“ in den ersten Runs. Debug: `wallride=0`.
 - 20.12.2026: Nutzer wünscht drei weitere Welten zusätzlich zur Kipp-Wüste: Uhrwerk ↔ Rost, Spielzeugzimmer ↔ Monster, Dschungel-Tempel ↔ Goldschatz-Falle (in GAME_DESIGN.md eingetragen).
+- 20.12.2026: Balancing: Runde 1 nur Stufe 1–3 (vorher bis 4), Start-Tempo 18 statt 20 m/s, +4 m/s pro Runde. Neue Fairness-Regel „Luft nach der Riss-Wand“; 24 Abschnitte dafür automatisch umgestellt (Riss-Wand früher oder Hindernis dahinter später/in die alte Dimension), alle weiter lösbar und abwechslungsreich.
 
 ## Offene Fragen
 

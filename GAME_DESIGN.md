@@ -34,7 +34,7 @@ Warum Spuren statt freiem Lenken: Auf dem Handy mit einem Daumen präziser, fair
 
 ## 4. Mechanik 1: Surfen
 
-- **Tempo:** Start 20 m/s, steigt pro Chunk um 0,6 m/s, Maximum 44 m/s. Pro Welt steigt das Basistempo um 2 m/s.
+- **Tempo:** Start 18 m/s, steigt pro Chunk um 0,6 m/s und pro Runde um 4 m/s, Maximum 44 m/s.
 - **Spurwechsel:** 0,15 s, Board neigt sich bis 25°.
 - **Sprung:** 0,7 s Luftzeit, 2,4 m hoch (knackig), mit Salto-Animation; überspringt niedrige Hindernisse und kurze Lücken (≤ 1 Beat). Landung mit Federn und Funken.
 - **Tricks:** jede Drehung in der Luft (Schraube = Wischen links/rechts, Kickflip = Wischen hoch) = +Style, +15 % Boost. Mehrere Tricks in einem Sprung: jeder weitere +50 % Style. Tricks müssen cool aussehen und an passenden Stellen kommen (Rampen/Kicker, lange Sprünge). Wer bei der Landung noch dreht, crasht nicht, verliert aber den Trick-Bonus („WACKLIG“).
@@ -109,7 +109,8 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 
 - Die Strecke besteht aus handgebauten **Chunks** à 16 Beats (bei 150 BPM = 6,4 s).
 - Hindernisse werden in **Beats** platziert, nicht in Metern → Erzwingungen und Perfect Shifts landen automatisch im Takt.
-- Schwierigkeit 1–5. Auswahl folgt einer Kurve pro Runde: Runde 1 von 1 bis 4, Runde 2 von 2 bis 5, ab Runde 3 von 2–3 bis 5. Nie zwei sehr schwere Chunks nacheinander (Runde 1: Stufe ≥ 4, danach Stufe 5).
+- Schwierigkeit 1–5. Auswahl folgt einer Kurve pro Runde: Runde 1 von 1 bis 3 (Anfänger-freundlich), Runde 2 von 2 bis 4, Runde 3 von 2–3 bis 5, ab Runde 4 von 3 bis 5. Nie zwei sehr schwere Chunks nacheinander (Runde 1: Stufe ≥ 4, danach Stufe 5).
+- **Luft nach der Riss-Wand:** Nach einem erzwungenen Dimensionswechsel kommt eine Weile keine Gefahr, die in der neuen Dimension gilt (Stufe 1: 2,5 Beats, Stufe 2–3: 2 Beats, Stufe 4–5: 1,5 Beats). Gleichzeitig mit der Riss-Wand andere Hindernisse erst ab Stufe 4. Wird automatisch geprüft.
 - Jeder Chunk muss den automatischen **Fairness-Test** bestehen (siehe TECH.md).
 - Zielmenge Version 1: 12 Chunks pro Welt + 10 weltneutrale.
 

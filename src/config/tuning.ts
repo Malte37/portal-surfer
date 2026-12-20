@@ -2,7 +2,7 @@
 
 export const TUNING = {
   speed: {
-    start: 20, // m/s
+    start: 18, // m/s – etwas ruhiger für den Einstieg
     perChunk: 0.6,
     max: 44,
     perWorld: 2, // Basistempo +2 m/s pro Welt
@@ -160,9 +160,11 @@ export const TUNING = {
      * Platz 0 Einstieg · 1–3 Aufbau · 4–7 Höhepunkt. Letzte Zeile gilt für alle weiteren Runden.
      */
     rounds: [
-      [[1, 1], [1, 2], [1, 2], [2, 2], [2, 3], [2, 3], [3, 4], [3, 4]],
-      [[2, 2], [2, 3], [2, 3], [3, 3], [3, 4], [3, 4], [4, 4], [4, 5]],
-      [[2, 3], [3, 3], [3, 4], [3, 4], [4, 4], [4, 5], [4, 5], [4, 5]],
+      // Runde 1: sanfter Einstieg für Anfänger, erst am Ende Stufe 3
+      [[1, 1], [1, 1], [1, 2], [1, 2], [2, 2], [2, 2], [2, 3], [2, 3]],
+      [[2, 2], [2, 2], [2, 3], [2, 3], [3, 3], [3, 3], [3, 4], [3, 4]],
+      [[2, 3], [3, 3], [3, 3], [3, 4], [3, 4], [4, 4], [4, 5], [4, 5]],
+      [[3, 3], [3, 4], [3, 4], [4, 4], [4, 5], [4, 5], [4, 5], [4, 5]],
     ] as const,
     moverSlideTime: 0.25, // s
   },
@@ -218,7 +220,7 @@ export const TUNING = {
   run: {
     worldDuration: 60, // s
     chunksPerWorld: 9, // 8 Abschnitte + Portal-Atempause = eine Runde
-    speedPerRound: 3.5, // m/s Basistempo mehr pro Runde
+    speedPerRound: 4, // m/s Basistempo mehr pro Runde
     hueShift: 0.06, // Himmelsfarbe dreht sich pro Runde etwas weiter
     portalCollapseGain: 10,
   },

@@ -39,6 +39,11 @@ export interface ChunkDef {
 const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride'];
 /** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
 export const MIN_GAP_BEATS: Record<number, number> = { 1: 2, 2: 1.5, 3: 1.5, 4: 1, 5: 1 };
+/**
+ * Nach einer Riss-Wand (erzwungener Dimensionswechsel) Zeit zum Durchatmen: so viele Beats keine Gefahr,
+ * die in der neuen Dimension gilt. Gleichzeitig mit der Riss-Wand nur ab Schwierigkeit 4.
+ */
+export const RIFT_CLEAR_BEATS: Record<number, number> = { 1: 2.5, 2: 2, 3: 2, 4: 1.5, 5: 1.5 };
 /** Mover muss so viele Beats vor dem Aufprall die Spur wechseln. */
 export const MOVER_LEAD_BEATS = 1.5;
 /** Lücken bis zu dieser Länge (Beats) sind springbar. */
@@ -377,9 +382,29 @@ export function checkFairness(c: ChunkDef): string[] {
     const gap = spans[i][0] - spans[i - 1][1];
     if (gap < minGap - 1e-9) e.push(`Ereignisse bei Beat ${spans[i - 1][1]} und ${spans[i][0]} zu dicht (min. ${minGap} Beats)`);
   }
+  e.push(...checkRiftClearance(c));
   for (let lane = 0; lane < 3; lane++) {
     for (const d of [0, 1] as const) {
       if (!solvableFrom(c, lane, d)) e.push(`nicht lösbar ab Spur ${lane}, Dimension ${d === 0 ? 'A' : 'B'}`);
+    }
+  }
+  return e;
+}
+
+/** Nach einer Riss-Wand keine Gefahr der neuen Dimension zu dicht dahinter (leer = ok). */
+export function checkRiftClearance(c: ChunkDef): string[] {
+  const e: string[] = [];
+  const clear = RIFT_CLEAR_BEATS[c.difficulty] ?? 1.5;
+  for (const r of c.items) {
+    if (r.type !== 'riftwall') continue;
+    // Riss-Wand in X ist massiv in X → danach fährt man in der anderen Dimension
+    const after: DimTag = r.dim === 'A' ? 'B' : 'A';
+    for (const o of c.items) {
+      if (o === r || BONUS_TYPES.includes(o.type) || o.type === 'riftwall') continue;
+      if (o.dim !== 'both' && o.dim !== after) continue;
+      const end = o.type === 'gap' ? o.beat + (o.length ?? 0) : o.beat;
+      if (o.beat > r.beat + 1e-9 && o.beat < r.beat + clear - 1e-9) e.push(`${o.type}@${o.beat} zu dicht nach Riss-Wand@${r.beat} (min. ${clear} Beats)`);
+      else if (c.difficulty <= 3 && o.beat <= r.beat + 1e-9 && (Math.abs(o.beat - r.beat) < 1e-9 || end > r.beat + 1e-9)) e.push(`${o.type}@${o.beat} gleichzeitig mit Riss-Wand@${r.beat}`);
     }
   }
   return e;
