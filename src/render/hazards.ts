@@ -85,7 +85,7 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           cake *= 0.85 + 0.15 * smoothstep(0.0, 0.15, band) * smoothstep(1.0, 0.85, band);
           colB = cake + vec3(0.25, 0.1, 0.0) * step(0.9, hash(floor(vec2(along, y) * 9.0)));
         }
-        if (uStyle > 0.5) {
+        if (abs(uStyle - 1.0) < 0.5) {
           // Pixel-Reich: A = Erd- und Steinblöcke, unten tiefe Leere mit fallenden Pixeln;
           // B = schwarzer Schacht mit magenta Gitter (Drahtgitter-Glitch)
           vec2 wc = bottom ? h.xz : vec2(along, -h.y);
@@ -100,6 +100,35 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           float scan = 0.6 + 0.4 * sin(-h.y * 6.0 + uTime * 5.0);
           colB = vec3(0.02, 0.0, 0.04) + vec3(0.9, 0.2, 1.0) * edge * scan;
         }
+        if (uStyle > 1.5) {
+          // Uhrwerk: A = Eisenplatten mit Nieten, unten drehen sich Messing-Zahnräder vor Glut;
+          // B = Rostplatten mit Moos, unten stehendes grünes Wasser
+          vec2 wc = bottom ? h.xz : vec2(along, -h.y);
+          vec2 pq = wc * vec2(0.8, 1.2);
+          vec2 pc = floor(pq);
+          vec2 pf = fract(pq);
+          float pseam = smoothstep(0.05, 0.0, min(min(pf.x, 1.0 - pf.x), min(pf.y, 1.0 - pf.y)) - 0.01);
+          vec2 rv = abs(pf - 0.5);
+          float rivet = smoothstep(0.06, 0.03, length(rv - vec2(0.4, 0.38)));
+          float ph = hash(pc);
+          vec3 iron = mix(vec3(0.14, 0.18, 0.3), vec3(0.2, 0.25, 0.4), ph) * (1.0 - pseam * 0.6) + vec3(0.85, 0.62, 0.25) * rivet;
+          float band = step(fract(-h.y * 0.5), 0.12);
+          iron = mix(iron, vec3(0.75, 0.55, 0.22), band * 0.8);
+          vec2 gq = fract(h.xz * 0.45) - 0.5;
+          vec2 gi = floor(h.xz * 0.45);
+          float gdir = mod(gi.x + gi.y, 2.0) * 2.0 - 1.0;
+          float gr = length(gq);
+          float gang = atan(gq.y, gq.x) + gdir * (floor(uTime * 2.5) + smoothstep(0.0, 0.3, fract(uTime * 2.5))) * 0.2618;
+          float tooth = step(0.5, fract(gang * 1.9099));
+          float gear = step(gr, 0.36 + 0.07 * tooth) * step(0.12, gr) * (1.0 - step(0.2, gr) * step(gr, 0.27) * step(0.5, fract(gang * 0.6366 + 0.25)));
+          vec3 glowc = vec3(0.9, 0.35, 0.08) * (0.5 + 0.5 * noise(h.xz + uTime * 0.5));
+          colA = bottom ? mix(glowc * 0.5, vec3(0.85, 0.6, 0.22), gear) : iron;
+          float rustN = noise(wc * 2.5);
+          vec3 rustc = mix(vec3(0.42, 0.18, 0.07), vec3(0.62, 0.3, 0.12), rustN) * (1.0 - pseam * 0.5);
+          rustc = mix(rustc, vec3(0.28, 0.42, 0.18), smoothstep(0.55, 0.75, noise(wc * 1.3 + 7.0)) * smoothstep(1.6, 0.0, -h.y));
+          float rip = 0.5 + 0.5 * sin(length(h.xz) * 6.0 - uTime * 2.0);
+          colB = bottom ? vec3(0.08, 0.16, 0.08) + vec3(0.18, 0.3, 0.12) * rip * 0.4 : rustc;
+        }
         vec3 col = mix(colA, colB, dimT);
         // Tiefe: Wände werden nach unten dunkler, Boden glüht etwas
         if (!bottom) col *= mix(1.0, 0.18, pow(depth, 0.8));
@@ -107,7 +136,7 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
         // Glühender Rand oben (Gefahr)
         float rim = smoothstep(0.12, 0.0, depth) * (bottom ? 0.0 : 1.0);
         col += uDanger * rim * 0.8;
-        if (uStyle > 0.5) {
+        if (abs(uStyle - 1.0) < 0.5) {
           // Bröckel-Kacheln: bis kurz vorher intakt mit pulsierenden Rissen, dann bricht Kachel für Kachel weg
           vec2 tc = (o.xz + vec2(hx, hz)) / vec2(1.1143, 1.25);
           vec2 cell = floor(tc);

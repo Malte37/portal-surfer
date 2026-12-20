@@ -1,6 +1,6 @@
 // Endlose Fahrbahn aus recycelten 20-m-Segmenten, 3 Spuren. Zwei Bauarten je nach Welt:
 // Stil 0 = nasses Pflaster (Kürbis-Nacht), Stil 1 = Voxel-Kacheln, die vor dir aus der Tiefe
-// aufsteigen und hinter dir zerfallen (Pixel-Reich).
+// aufsteigen und hinter dir zerfallen (Pixel-Reich), Stil 2 = genietete Metallplatten (Uhrwerk).
 import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
 import { dimMaterial, waveUniforms } from '../render/materials';
@@ -40,7 +40,7 @@ function buildPatch(shader: THREE.WebGLProgramParametersWithUniforms): void {
       '#include <begin_vertex>',
       `#include <begin_vertex>
       vTileLocal = vec3(0.0); vTileRnd = 0.0;
-      if (uStyle > 0.5) {
+      if (abs(uStyle - 1.0) < 0.5) {
         vec3 c = vec3(aTile.x, 0.0, aTile.y);
         vTileLocal = transformed - c;
         vTileRnd = aTile.z;
@@ -110,6 +110,24 @@ function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMate
           seam = smoothstep(0.41, 0.48, max(tf.x, tf.y));
           stoneH = fract(sin(dot(floor(tc), vec2(12.9898, 78.233))) * 43758.5453);
           diffuseColor.rgb *= (0.82 + 0.3 * stoneH) * (1.0 - seam * 0.6);
+        } else if (uStyle > 1.5) {
+          // Uhrwerk: genietete Metallplatten (A glänzend) ↔ Rostplatten mit Moos in den Fugen (B)
+          vec2 pc = vec2(vDimWorld.x / ${(ROAD_W / 4).toFixed(4)}, rz / 2.5);
+          pc.x += step(1.0, mod(floor(pc.y), 2.0)) * 0.5;
+          vec2 pf = fract(pc);
+          vec2 pd = min(pf, 1.0 - pf);
+          seam = smoothstep(0.035, 0.0, min(pd.x * 1.95, pd.y * 2.5) - 0.005);
+          stoneH = fract(sin(dot(floor(pc), vec2(12.9898, 78.233))) * 43758.5453);
+          vec2 rv = abs(pf - 0.5) - vec2(0.42, 0.4);
+          float rivet = smoothstep(0.05, 0.02, length(rv * vec2(1.95, 2.5)));
+          float brush = 0.94 + 0.06 * sin(vDimWorld.x * 40.0 + stoneH * 9.0);
+          vec3 metal = diffuseColor.rgb * (0.85 + 0.25 * stoneH) * brush;
+          float rn = fract(sin(dot(floor(vec2(vDimWorld.x, rz) * 3.0), vec2(41.3, 17.9))) * 9137.1);
+          float rn2 = fract(sin(dot(floor(vec2(vDimWorld.x, rz) * 0.9), vec2(7.3, 91.7))) * 4371.7);
+          vec3 rusty = diffuseColor.rgb * (0.75 + 0.35 * rn * rn2 + 0.2 * stoneH);
+          rusty = mix(rusty, vec3(0.16, 0.26, 0.1), seam * 0.9);
+          diffuseColor.rgb = mix(metal * (1.0 - seam * 0.6), rusty, dimT);
+          diffuseColor.rgb += mix(vec3(0.5, 0.36, 0.12), vec3(0.12, 0.06, 0.02), dimT) * rivet;
         } else {
           // Voxel-Kachel: Kante, Glanz oben links, Schatten unten rechts, leichte Farbstreuung
           vec2 q = vTileLocal.xz / vec2(${(TILE_W / 2).toFixed(4)}, ${(TILE_L / 2).toFixed(4)});
@@ -126,14 +144,14 @@ function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMate
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         // Fugen matt, Steine nass glänzend; Voxel eher matt
-        roughnessFactor = uStyle < 0.5 ? mix(roughnessFactor * (0.7 + 0.5 * stoneH), 0.95, seam) : mix(0.55 + 0.2 * stoneH, 0.95, seam);`,
+        roughnessFactor = uStyle < 0.5 ? mix(roughnessFactor * (0.7 + 0.5 * stoneH), 0.95, seam) : uStyle > 1.5 ? mix(mix(0.3 + 0.2 * stoneH, 0.92, dimT), 0.95, seam) : mix(0.55 + 0.2 * stoneH, 0.95, seam);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         {
           float ax = abs(vDimWorld.x);
-          float wet = uStyle < 0.5 ? 1.0 : 0.35;
+          float wet = uStyle < 0.5 ? 1.0 : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
           float puddle = 0.55 + 0.45 * sin(rz * 0.349 + sin(vDimWorld.x * 1.7) * 2.0) * sin(rz * 0.1047 - uWetTime * 0.4);
           float edge = exp(-pow((ax - 3.55) / 0.45, 2.0));
           float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(rz * 1.2566));
@@ -145,7 +163,7 @@ function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMate
           float pool = exp(-pz * pz / 5.0) * exp(-pow(ax - 3.0, 2.0) / 1.6);
           totalEmissiveRadiance += mix(uPoolA, uPoolB, dimT) * pool * uRoadLight * (0.75 + 0.25 * puddle);
           // Glitch-Dimension: Raster glimmt, Lauflicht zieht über die Kacheln
-          if (uStyle > 0.5) {
+          if (abs(uStyle - 1.0) < 0.5) {
             float sweep = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(rz * 0.6981 + uWetTime * 3.0), 6.0);
             totalEmissiveRadiance += lc * seam * (1.0 - step(0.02, -vTileLocal.y)) * dimT * sweep * 0.6;
           }
@@ -304,8 +322,9 @@ export class Track {
     setDimColors(this.lineMat, A.line, B.line);
     setDimColors(this.edgeMat, A.edge, B.edge);
     roadUni.uStyle.value = world.style;
-    this.geos[world.style] ??= world.style === 1 ? buildPixelSegment() : buildSegmentGeometry();
-    const g = this.geos[world.style];
+    const gi = world.style === 1 ? 1 : 0;
+    this.geos[gi] ??= gi === 1 ? buildPixelSegment() : buildSegmentGeometry();
+    const g = this.geos[gi];
     for (const seg of this.segments) {
       const [r, l, e] = seg.children as THREE.Mesh[];
       r.geometry = g.road;
@@ -316,7 +335,7 @@ export class Track {
 
   /** Geometrie vorab bauen (Ladebildschirm statt Tunnel). */
   prepare(world: WorldConfig): void {
-    this.geos[world.style] ??= world.style === 1 ? buildPixelSegment() : buildSegmentGeometry();
+    if (world.style === 1) this.geos[1] ??= buildPixelSegment();
   }
 
   /** Welt bewegt sich um dz auf den Spieler zu. */

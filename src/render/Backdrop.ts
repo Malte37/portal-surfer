@@ -34,14 +34,14 @@ export class Backdrop {
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           void main() {
             vec2 uv = vUv;
-            if (uStyle > 0.5) {
+            if (abs(uStyle - 1.0) < 0.5) {
               // Pixel-Himmel: grobe Raster, Glitch-Nacht verschiebt ganze Zeilen
               float row = floor(uv.y * 90.0);
               float gl = step(0.93, fract(sin(row * 12.9 + floor(uTime * 6.0) * 7.1) * 4375.5)) * uNight;
               uv.x += gl * (fract(sin(row * 3.7 + floor(uTime * 6.0)) * 917.3) - 0.5) * 0.08;
             }
             float h = smoothstep(0.35, 1.0, uv.y);
-            if (uStyle > 0.5) h = floor(h * 12.0) / 12.0; // Farbstufen wie alte Konsolen
+            if (abs(uStyle - 1.0) < 0.5) h = floor(h * 12.0) / 12.0; // Farbstufen wie alte Konsolen
             vec3 col = mix(uHorizon, uTop, h);
             vec2 p = vec2(uv.x * uAspect, uv.y) * 60.0;
             // Sterne (Nacht)
@@ -49,10 +49,10 @@ export class Backdrop {
             float s = step(0.985, hash(id));
             float tw = 0.6 + 0.4 * sin(uTime * 3.0 + hash(id + 3.1) * 40.0);
             vec2 fp = fract(p) - 0.5;
-            float d = uStyle > 0.5 ? max(abs(fp.x), abs(fp.y)) * 1.6 : length(fp);
-            vec3 starCol = uStyle > 0.5 ? mix(vec3(1.0, 0.25, 0.95), vec3(0.3, 1.0, 1.0), hash(id + 7.7)) : vec3(1.0, 0.9, 1.0);
+            float d = abs(uStyle - 1.0) < 0.5 ? max(abs(fp.x), abs(fp.y)) * 1.6 : length(fp);
+            vec3 starCol = abs(uStyle - 1.0) < 0.5 ? mix(vec3(1.0, 0.25, 0.95), vec3(0.3, 1.0, 1.0), hash(id + 7.7)) : vec3(1.0, 0.9, 1.0);
             col += starCol * s * tw * smoothstep(0.18, 0.0, d) * uNight * h;
-            if (uStyle < 0.5) {
+            if (!(abs(uStyle - 1.0) < 0.5)) {
               // Weiche Wolkenbänder (Tag)
               float c = sin(uv.x * 9.0 + uTime * 0.05) * sin(uv.y * 23.0 + uv.x * 4.0);
               col = mix(col, vec3(1.0), (1.0 - uNight) * smoothstep(0.55, 1.0, c) * 0.35 * (1.0 - h * 0.5));

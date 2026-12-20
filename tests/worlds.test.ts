@@ -9,12 +9,14 @@ import type * as THREE from 'three';
 const tris = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.attributes.position.count) / 3;
 
 describe('Welten', () => {
-  test('Reihenfolge: Kürbis-Nacht, dann Pixel-Reich, dann wieder von vorn', () => {
+  test('Reihenfolge: Kürbis-Nacht, Pixel-Reich, Uhrwerk-Stadt, dann wieder von vorn', () => {
     expect(worldForRound(0).id).toBe('pumpkin');
     expect(worldForRound(1).id).toBe('pixel');
-    expect(worldForRound(2).id).toBe('pumpkin');
+    expect(worldForRound(2).id).toBe('clockwork');
+    expect(worldForRound(3).id).toBe('pumpkin');
     expect(worldForRound(0, 'pixel').id).toBe('pixel');
-    expect(worldForRound(1, 'pixel').id).toBe('pumpkin');
+    expect(worldForRound(1, 'pixel').id).toBe('clockwork');
+    expect(worldForRound(2, 'pixel').id).toBe('pumpkin');
     expect(worldForRound(0, 'gibtsnicht').id).toBe('pumpkin');
   });
 

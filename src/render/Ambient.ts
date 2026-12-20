@@ -77,7 +77,7 @@ export class Ambient {
           float soft = smoothstep(0.5, 0.0, r);
           float a = mix(soft * soft, max(soft * soft * soft, star * 0.8), vDim) * vTw * vFade;
           // Pixel-Reich: eckige Pixel statt runder Glut
-          if (uStyle > 0.5) a = step(max(abs(q.x), abs(q.y)), 0.3) * vTw * vFade;
+          if (abs(uStyle - 1.0) < 0.5) a = step(max(abs(q.x), abs(q.y)), 0.3) * vTw * vFade;
           if (a < 0.01) discard;
           gl_FragColor = vec4(mix(uColA, uColB, vDim) * a * 1.6, a);
         }`,

@@ -1,0 +1,708 @@
+// Uhrwerk-Stadt (A) und Rost-Ruine (B): dieselbe Stadt, B ist 1000 Jahre später.
+// A = glänzende Messing-Stadt bei Nacht, Zahnräder ticken im Takt, Dampf, warme Fenster.
+// B = verrostet, überwachsen, still: Moos, Ranken, Farne, Bäume wachsen aus den Türmen.
+//   Uhrturm ↔ abgebrochener Turm mit Baum · Zahnrad ↔ halb versunkenes Rostrad
+//   Kessel mit Dampf ↔ Rosttank mit Farnen · Gaslaterne ↔ verbogener Pfahl mit Ranke
+// Zahnräder drehen sich ruckweise (Skin-Shader, Stil 2: aSway ±2/±3/±4 = Achse z/x/y).
+import * as THREE from 'three';
+import { PALETTE } from '../../config/palette';
+import { SkinBuilder, rng, tf, type SkinDim } from '../../render/skin';
+import type { ObstacleSkins, WagonSkins } from './WorldConfig';
+import { wedgeGeo } from './pumpkinArt';
+
+const D = PALETTE.danger;
+const OL = 0.035;
+
+const A = {
+  brass: 0xd9a441,
+  brassDark: 0xa8772a,
+  copper: 0xc46a32,
+  patina: 0x4fa89a,
+  iron: 0x2f3b5c,
+  ironDark: 0x1b2a4a,
+  stone: 0x46507a,
+  stoneDark: 0x323a5c,
+  window: 0xffcf6a,
+  face: 0xfff1c8,
+  steam: 0xe6ecf5,
+  ground: 0x1e2846,
+  groundTop: 0x2c3860,
+  glass: 0x8ff0ff,
+};
+const B = {
+  rust: 0xb8743c,
+  rustLight: 0xd89a5a,
+  rustDark: 0x8a5a38,
+  moss: 0x6f9e48,
+  mossLight: 0x9fcf5a,
+  leaf: [0x5e9a3e, 0x7fbf4a, 0x4a8034],
+  stone: 0xb0a890,
+  stoneDark: 0x8a8474,
+  flower: [0xf2d64a, 0xffffff, 0xe87a9a],
+  bark: 0x7a5638,
+  ground: 0x6a8f48,
+  groundTop: 0x82a85a,
+  faceDead: 0xe0dcc4,
+};
+
+/** Achsen-Code fürs Ticken (Skin-Shader Stil 2), Vorzeichen = Drehrichtung. */
+const SPIN_Z = 2;
+const SPIN_X = 3;
+export const SPIN_Y = 4;
+
+let DETAIL = 1;
+const seg = (n: number): number => Math.max(3, Math.round(n * DETAIL));
+const box = (w: number, h: number, d: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d, 1, 1, d > 4 ? Math.ceil(d / 4) : 1);
+const sph = (r: number, ws = 7, hs = 5): THREE.BufferGeometry => new THREE.SphereGeometry(r, seg(ws), seg(hs));
+const cyl = (rt: number, rb: number, h: number, s = 8): THREE.BufferGeometry => new THREE.CylinderGeometry(rt, rb, h, seg(s));
+const cone = (r: number, h: number, s = 6): THREE.BufferGeometry => new THREE.ConeGeometry(r, h, s <= 4 ? s : seg(s));
+const torus = (r: number, t: number, rs: number, ts: number): THREE.BufferGeometry => new THREE.TorusGeometry(r, t, seg(rs), seg(ts));
+
+/** Zahnrad in der xy-Ebene (Achse z), mittig. Eine Geometrie → dreht sich als Ganzes. */
+function gearGeo(r: number, teeth: number, depth: number, hole = 0): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  const p = (Math.PI * 2) / teeth;
+  const rr = r * 0.8;
+  for (let i = 0; i < teeth; i++) {
+    const a = i * p;
+    const pts: [number, number][] = [
+      [rr, a],
+      [r, a + 0.14 * p],
+      [r, a + 0.4 * p],
+      [rr, a + 0.54 * p],
+    ];
+    pts.forEach(([rad, ang], j) => {
+      const x = Math.cos(ang) * rad;
+      const y = Math.sin(ang) * rad;
+      if (i === 0 && j === 0) s.moveTo(x, y);
+      else s.lineTo(x, y);
+    });
+  }
+  s.closePath();
+  if (hole > 0) {
+    const h = new THREE.Path();
+    h.absarc(0, 0, hole, 0, Math.PI * 2, true);
+    s.holes.push(h);
+  }
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: hole > 0 ? 2 : 1 });
+  g.translate(0, 0, -depth / 2);
+  return g;
+}
+
+/** Gruppen-Transformation: alle lokalen Teile hängen an G. */
+class P {
+  constructor(
+    readonly b: SkinBuilder,
+    readonly G: THREE.Matrix4,
+    readonly dim: SkinDim,
+    readonly outline = 0,
+  ) {}
+  add(geo: THREE.BufferGeometry, color: number, local: THREE.Matrix4, glow = 0, sway = 0, outline = this.outline): void {
+    this.b.add(geo, { color, glow, dim: this.dim, outline, sway }, this.G.clone().multiply(local));
+  }
+  /**
+   * Zahnrad mit Nabe und Speichen (alle Teile dieselbe Mitte, damit sie gemeinsam ticken).
+   * axis: 'z' = Fläche nach vorn, 'x' = Fläche zur Straße. spin: 0 = steht, ±1 = Drehrichtung.
+   */
+  gear(x: number, y: number, z: number, r: number, color: number, axis: 'x' | 'z', spin: number, o: { teeth?: number; depth?: number; tilt?: number; hub?: number; spokes?: boolean } = {}): void {
+    const teeth = o.teeth ?? Math.min(DETAIL < 1 ? 10 : 18, Math.max(8, Math.round(r * 9)));
+    const depth = o.depth ?? Math.max(0.12, r * 0.18);
+    const code = spin === 0 ? 0 : Math.sign(spin) * (axis === 'z' ? SPIN_Z : SPIN_X);
+    const ry = axis === 'x' ? Math.PI / 2 : 0;
+    const tilt = o.tilt ?? 0;
+    this.add(gearGeo(r, teeth, depth, o.spokes === false ? 0 : r * 0.55), color, tf(x, y, z, tilt, ry, 0), 0, code);
+    const hubR = o.hub ?? r * 0.22;
+    // Nabe: Zylinder entlang der Achse
+    this.add(cyl(hubR, hubR, depth * 1.6, 8), A.brassDark === color ? A.brass : darker(color), tf(x, y, z, Math.PI / 2 + tilt, ry, 0), 0, code);
+    if (o.spokes !== false) {
+      for (let k = 0; k < 2; k++) this.add(box(r * 1.15, r * 0.14, depth * 0.8), color, tf(x, y, z, tilt, ry, (k * Math.PI) / 2), 0, code);
+    }
+  }
+}
+
+function darker(c: number): number {
+  const col = new THREE.Color(c).multiplyScalar(0.7);
+  return col.getHex();
+}
+
+const at = (b: SkinBuilder, x: number, y: number, z: number, ry: number, s: number, dim: SkinDim, outline = 0): P =>
+  new P(b, tf(x, y, z, 0, ry, 0, s, s, s), dim, outline);
+
+// ================= Kulisse =================
+
+/** Moos-Polster (B) – kleine Kugeln, wackeln leicht. */
+function moss(p: P, x: number, y: number, z: number, s: number, r: () => number): void {
+  p.add(sph(s, 5, 3), r() < 0.5 ? B.moss : B.mossLight, tf(x, y, z, 0, 0, 0, 1, 0.55, 1));
+}
+
+/** Hängende Ranke (B) aus 2–3 Gliedern, schwingt. */
+function vine(p: P, x: number, y: number, z: number, len: number): void {
+  p.add(box(0.08, len, 0.08), B.leaf[0], tf(x, y - len / 2, z), 0, 0.8);
+  p.add(sph(0.14, 4, 3), B.leaf[1], tf(x, y - len, z), 0, 0.8);
+}
+
+/** Uhrturm ↔ abgebrochener Rost-Turm mit Baum oben drauf. Ziffernblatt zeigt nach face (+z bzw. Straße). */
+function clockTower(b: SkinBuilder, x: number, z: number, h: number, side: number, r: () => number): void {
+  const w = 1.8 + r() * 0.6;
+  const fy = h - w * 0.75;
+  const fx = -side * (w / 2 + 0.06); // Ziffernblatt auf der Straßenseite
+  const a = at(b, x, 0, z, 0, 1, 0);
+  a.add(box(w, h, w), A.stone, tf(0, h / 2, 0));
+  a.add(box(w * 1.12, 0.3, w * 1.12), A.brassDark, tf(0, h * 0.35, 0));
+  a.add(box(w * 1.15, 0.35, w * 1.15), A.brass, tf(0, h, 0));
+  for (let i = 0; i < 3; i++) a.add(box(0.06, 0.5, 0.3), A.window, tf(-side * (w / 2 + 0.02), h * (0.15 + i * 0.12), (i - 1) * 0.5), 1);
+  // Ziffernblatt mit Messing-Ring und tickenden Zeigern (Zeiger mittig gebaut → drehen um die Mitte)
+  a.add(cyl(w * 0.4, w * 0.4, 0.1, 14), A.face, tf(fx, fy, 0, 0, 0, Math.PI / 2), 0.85);
+  a.add(torus(w * 0.4, 0.07, 4, 14), A.brass, tf(fx - side * 0.02, fy, 0, 0, Math.PI / 2, 0));
+  a.add(box(0.05, w * 0.62, 0.08), A.ironDark, tf(fx - side * 0.07, fy, 0), 0, -side * SPIN_X);
+  a.add(box(0.05, 0.08, w * 0.45), A.ironDark, tf(fx - side * 0.09, fy, 0), 0, side * SPIN_X);
+  // Dach: Kupfer-Spitze mit Patina, Wetterfahne
+  a.add(cone(w * 0.85, h * 0.32, 4), A.patina, tf(0, h + 0.17 + h * 0.16, 0, 0, Math.PI / 4, 0));
+  a.add(sph(0.16, 5, 4), A.brass, tf(0, h + 0.2 + h * 0.32, 0), 0.6);
+
+  // B: Turm abgebrochen bei ~70 %, Rost, Ziffernblatt tot, Baum oben, Ranken
+  const hb = h * (0.62 + r() * 0.12);
+  const g = at(b, x, 0, z, 0, 1, 1);
+  g.add(box(w, hb, w), B.stone, tf(0, hb / 2, 0));
+  g.add(box(w * 0.5, 0.6, w * 0.6), B.stoneDark, tf(w * 0.2, hb + 0.2, -w * 0.15, 0.2, 0, 0.3));
+  g.add(box(w * 1.12, 0.3, w * 1.12), B.rust, tf(0, h * 0.35, 0));
+  const fyb = Math.min(fy, hb - w * 0.5);
+  g.add(cyl(w * 0.4, w * 0.4, 0.1, 14), B.faceDead, tf(fx, fyb, 0, 0, 0, Math.PI / 2));
+  g.add(torus(w * 0.4, 0.07, 4, 14), B.rustDark, tf(fx - side * 0.02, fyb, 0, 0, Math.PI / 2, 0));
+  g.add(box(0.05, w * 0.55, 0.08), B.rustDark, tf(fx - side * 0.07, fyb - w * 0.1, 0.05, 0.4, 0, 0));
+  // Baum aus der Spitze
+  g.add(cyl(0.12, 0.2, 1.6, 6), B.bark, tf(0, hb + 0.8, 0, 0, 0, 0.15));
+  g.add(sph(1.1, 7, 5), B.leaf[1], tf(0.2, hb + 1.9, 0, 0, 0, 0, 1.2, 0.8, 1.1), 0, 0.4);
+  g.add(sph(0.7, 6, 4), B.leaf[0], tf(-0.5, hb + 1.5, 0.4), 0, 0.4);
+  for (let i = 0; i < 3; i++) vine(g, -side * (w / 2 + 0.05), hb - 0.1, (i - 1) * 0.55, 1.2 + r() * 1.6);
+  moss(g, 0, hb, 0, w * 0.5, r);
+}
+
+/** Zahnrad am Mast (dreht) ↔ halb versunkenes Rostrad mit Moos. */
+function gearPost(b: SkinBuilder, x: number, z: number, side: number, r: () => number): void {
+  const rad = 0.9 + r() * 0.7;
+  const y = rad + 0.3;
+  const a = at(b, x, 0, z, 0, 1, 0);
+  a.add(box(0.3, y, 0.3), A.ironDark, tf(side * 0.3, y / 2, 0));
+  a.gear(0, y, 0, rad, r() < 0.5 ? A.brass : A.copper, 'x', r() < 0.5 ? 1 : -1);
+  // kleines Gegenrad greift ein
+  const r2 = rad * 0.45;
+  a.gear(0.05, y + rad + r2 * 0.75, -rad * 0.35, r2, A.brassDark, 'x', -1, { spokes: false });
+  const g = at(b, x, 0, z, 0, 1, 1);
+  g.gear(0, rad * 0.35, 0, rad, B.rust, 'x', 0, { tilt: 0.35 });
+  moss(g, 0, 0, rad * 0.4, rad * 0.55, r);
+  moss(g, 0.2, 0, -rad * 0.6, rad * 0.4, r);
+  g.add(cone(0.25, 0.9, 5), B.leaf[2], tf(0.3, 0.45, 0.8, 0.2, 0, 0.2));
+  g.add(cone(0.22, 0.8, 5), B.leaf[1], tf(-0.2, 0.4, 0.9, -0.2, 0, -0.2));
+}
+
+/** Kessel mit Manometer und Schornstein-Dampf ↔ Rosttank mit Farnen. */
+function boiler(b: SkinBuilder, x: number, z: number, side: number, r: () => number): void {
+  const h = 1.6 + r() * 0.6;
+  const a = at(b, x, 0, z, 0, 1, 0);
+  a.add(cyl(0.75, 0.75, h, 10), A.copper, tf(0, h / 2, 0));
+  a.add(torus(0.76, 0.06, 4, 12), A.brass, tf(0, h * 0.25, 0, Math.PI / 2, 0, 0));
+  a.add(torus(0.76, 0.06, 4, 12), A.brass, tf(0, h * 0.75, 0, Math.PI / 2, 0, 0));
+  a.add(sph(0.75, 10, 4), A.copper, tf(0, h, 0, 0, 0, 0, 1, 0.45, 1));
+  a.add(cyl(0.18, 0.18, 0.08, 10), A.face, tf(-side * 0.76, h * 0.55, 0, 0, 0, Math.PI / 2), 0.9);
+  a.add(box(0.03, 0.03, 0.14), D, tf(-side * 0.81, h * 0.55, 0.02, 0.6, 0, 0), 1, side * SPIN_X);
+  a.add(cyl(0.14, 0.18, 1.4, 6), A.ironDark, tf(0.25, h + 0.7, -0.1));
+  // Dampfwolken (wackeln, hell)
+  for (let i = 0; i < 3; i++) a.add(sph(0.3 + i * 0.12, 6, 4), A.steam, tf(0.3 + i * 0.15, h + 1.6 + i * 0.5, -0.1), 0.35, 1);
+  // Rohr zum Boden mit Ventilrad
+  a.add(cyl(0.08, 0.08, 1.2, 6), A.brass, tf(-side * 0.7, 0.6, 0.5, 0, 0, side * 0.6));
+  a.gear(-side * 0.95, 0.45, 0.55, 0.18, D, 'x', 0, { spokes: false, teeth: 6 });
+  const g = at(b, x, 0, z, 0, 1, 1);
+  g.add(cyl(0.75, 0.75, h, 10), B.rust, tf(0, h / 2, 0, 0, 0, 0.06));
+  g.add(torus(0.76, 0.06, 4, 12), B.rustDark, tf(0, h * 0.25, 0, Math.PI / 2, 0, 0));
+  g.add(sph(0.75, 10, 4), B.rustLight, tf(0, h, 0, 0, 0, 0, 1, 0.45, 1));
+  g.add(cyl(0.14, 0.18, 0.6, 6), B.rustDark, tf(0.25, h + 0.3, -0.1, 0.3, 0, 0));
+  for (let i = 0; i < 4; i++) {
+    const ang = (i / 4) * Math.PI * 2 + r();
+    g.add(cone(0.22, 1.0 + r() * 0.5, 5), B.leaf[i % 3], tf(Math.cos(ang) * 0.85, 0.45, Math.sin(ang) * 0.85, Math.sin(ang) * 0.4, 0, -Math.cos(ang) * 0.4), 0, 0.5);
+  }
+  moss(g, 0, h + 0.15, 0, 0.5, r);
+}
+
+/** Gaslaterne ↔ verbogener Rostpfahl mit Ranke und Blüten. */
+function gasLamp(b: SkinBuilder, x: number, z: number, side: number): void {
+  const a = at(b, x, 0, z, 0, 1, 0);
+  a.add(cyl(0.06, 0.1, 3.2, 6), A.ironDark, tf(0, 1.6, 0));
+  a.add(torus(0.1, 0.04, 3, 8), A.brass, tf(0, 0.6, 0, Math.PI / 2, 0, 0));
+  a.add(box(0.7, 0.06, 0.06), A.ironDark, tf(-side * 0.3, 3.15, 0));
+  a.add(cyl(0.18, 0.14, 0.4, 6), A.window, tf(-side * 0.6, 2.85, 0), 1);
+  a.add(cone(0.26, 0.22, 6), A.brass, tf(-side * 0.6, 3.15, 0));
+  const g = at(b, x, 0, z, 0, 1, 1);
+  g.add(cyl(0.06, 0.1, 2.2, 6), B.rustDark, tf(0, 1.1, 0, 0, 0, side * 0.12));
+  g.add(cyl(0.05, 0.06, 1.2, 6), B.rust, tf(-side * 0.35, 2.4, 0, 0, 0, side * 0.9));
+  for (let i = 0; i < 5; i++) g.add(sph(0.12, 4, 3), B.leaf[i % 3], tf(Math.sin(i * 2.1) * 0.12, 0.4 + i * 0.4, Math.cos(i * 2.1) * 0.12), 0, 0.3);
+  g.add(sph(0.08, 4, 3), B.flower[0], tf(0.1, 1.5, 0.12));
+  g.add(sph(0.08, 4, 3), B.flower[2], tf(-0.1, 1.0, -0.1));
+}
+
+/** Kisten und Werkzeug ↔ Busch mit Blumen. */
+function crates(b: SkinBuilder, x: number, z: number, r: () => number): void {
+  const a = at(b, x, 0, z, r() * 0.6, 1, 0);
+  a.add(box(0.8, 0.7, 0.8), A.brassDark, tf(0, 0.35, 0));
+  a.add(box(0.84, 0.08, 0.84), A.brass, tf(0, 0.6, 0));
+  a.add(box(0.6, 0.55, 0.6), A.copper, tf(0.15, 0.97, 0.05, 0, 0.4, 0));
+  a.gear(0.7, 0.04, 0.2, 0.4, A.brass, 'z', 0, { tilt: Math.PI / 2, spokes: false });
+  const g = at(b, x, 0, z, r() * 0.6, 1, 1);
+  g.add(sph(0.7, 6, 4), B.leaf[Math.floor(r() * 3)], tf(0, 0.4, 0, 0, 0, 0, 1.2, 0.8, 1), 0, 0.3);
+  g.add(sph(0.5, 6, 4), B.leaf[1], tf(0.5, 0.35, 0.2), 0, 0.3);
+  for (let i = 0; i < 4; i++) g.add(sph(0.07, 4, 3), B.flower[i % 3], tf((r() - 0.5) * 1.1, 0.75 + r() * 0.2, (r() - 0.5) * 0.8));
+  g.add(box(0.8, 0.5, 0.8), B.rustDark, tf(-0.6, 0.15, -0.3, 0.3, 0.5, 0.2));
+}
+
+/** Stadthaus mit Messing-Fassade ↔ Ruine ohne Dach, Bäume innen. */
+function townHouse(b: SkinBuilder, x: number, z: number, w: number, h: number, side: number, r: () => number): void {
+  const d = 3 + r();
+  const a = at(b, x, 0, z, 0, 1, 0);
+  a.add(box(w, h, d), r() < 0.5 ? A.stone : A.stoneDark, tf(0, h / 2, 0));
+  a.add(box(w * 1.06, 0.3, d * 1.06), A.brassDark, tf(0, h, 0));
+  a.add(box(w * 0.9, h * 0.25, d * 0.9), A.iron, tf(0, h + h * 0.125 + 0.15, 0));
+  const rows = Math.max(2, Math.floor(h / 1.6));
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < 3; i++) {
+      if (r() < 0.25 || b.triangleCount > BUDGET * (side < 0 ? 0.42 : 0.84)) continue;
+      a.add(box(0.06, 0.7, 0.45), A.window, tf(-side * (w / 2 + 0.02), 1 + j * 1.6, (i - 1) * d * 0.3), 1);
+    }
+  }
+  // Fassaden-Zahnrad unterm Dach
+  a.gear(-side * (w / 2 + 0.1), h - 0.9, 0, 0.7, A.brass, 'x', side, { depth: 0.12 });
+  if (r() < 0.6) a.add(cyl(0.15, 0.18, 1.6, 6), A.copper, tf(w * 0.25, h + h * 0.25 + 0.9, d * 0.25));
+  const g = at(b, x, 0, z, 0, 1, 1);
+  const hb = h * (0.55 + r() * 0.25);
+  g.add(box(w, hb, 0.4), B.stone, tf(0, hb / 2, d / 2 - 0.2));
+  g.add(box(w, hb * 0.8, 0.4), B.stoneDark, tf(0, hb * 0.4, -d / 2 + 0.2));
+  g.add(box(0.4, hb, d), B.stone, tf(-side * (w / 2 - 0.2), hb / 2, 0));
+  g.add(box(0.4, hb * 0.6, d), B.stoneDark, tf(side * (w / 2 - 0.2), hb * 0.3, 0));
+  g.add(cyl(0.15, 0.22, hb + 1.2, 6), B.bark, tf(0, (hb + 1.2) / 2, 0));
+  g.add(sph(1.3, 7, 5), B.leaf[0], tf(0, hb + 1.5, 0, 0, 0, 0, 1.2, 0.8, 1.2), 0, 0.4);
+  for (let i = 0; i < 2; i++) vine(g, -side * (w / 2 + 0.03), hb, (i - 0.5) * d * 0.5, 1 + r() * 1.5);
+  g.gear(-side * (w / 2 + 0.25), 0.55, d * 0.2, 0.7, B.rust, 'x', 0, { tilt: 0.9, depth: 0.12 });
+}
+
+/** Messing-Torbogen mit großem tickendem Zahnrad ↔ Rostbogen mit hängenden Ranken. */
+function gearArch(b: SkinBuilder, z: number): void {
+  const H = 6.2;
+  const X = 5.0;
+  const a = at(b, 0, 0, z, 0, 1, 0);
+  const g = at(b, 0, 0, z, 0, 1, 1);
+  for (const sx of [-1, 1]) {
+    a.add(box(0.8, H, 0.8), A.iron, tf(sx * X, H / 2, 0));
+    a.add(box(1.0, 0.3, 1.0), A.brass, tf(sx * X, 0.15, 0));
+    a.add(box(1.0, 0.3, 1.0), A.brass, tf(sx * X, H, 0));
+    a.add(box(0.1, H * 0.7, 0.05), A.window, tf(sx * X, H * 0.5, 0.42), 1);
+    g.add(box(0.8, H, 0.8), B.rustDark, tf(sx * X, H / 2, 0));
+    g.add(box(1.0, 0.3, 1.0), B.rust, tf(sx * X, H, 0));
+    for (let i = 0; i < 4; i++) g.add(sph(0.25, 4, 3), B.leaf[i % 3], tf(sx * (X + 0.35), 0.6 + i * 1.3, 0.2), 0, 0.3);
+  }
+  a.add(box(X * 2 + 0.8, 0.6, 0.7), A.brassDark, tf(0, H + 0.3, 0));
+  a.add(box(X * 2 + 0.8, 0.12, 0.74), A.brass, tf(0, H + 0.62, 0));
+  a.gear(0, H + 1.9, -0.1, 1.5, A.brass, 'z', 1, { depth: 0.3 });
+  a.gear(2.15, H + 1.25, -0.05, 0.8, A.copper, 'z', -1, { depth: 0.24, spokes: false });
+  // Pendel (Leuchtgewicht) hängt mittig
+  a.add(box(0.05, 1.4, 0.05), A.brass, tf(0, H - 0.7, 0), 0, 0.6);
+  a.add(cyl(0.3, 0.3, 0.1, 10), A.window, tf(0, H - 1.5, 0, Math.PI / 2, 0, 0), 1, 0.6);
+  g.add(box(X * 2 + 0.8, 0.6, 0.7), B.rust, tf(0, H + 0.3, 0, 0, 0, 0.03));
+  g.gear(0.8, H + 1.3, -0.1, 1.5, B.rustLight, 'z', 0, { depth: 0.3, tilt: 0.25 });
+  for (let i = 0; i < 6; i++) vine(g, -3.8 + i * 1.5, H, 0.36, 0.8 + ((i * 37) % 10) * 0.18);
+}
+
+/** Dreiecks-Budget pro Kulissen-Block (Häuser werden ausgelassen, wenn es eng wird). */
+const BUDGET = 10000;
+
+export function buildClockworkScenery(seed: number, L: number): THREE.BufferGeometry {
+  DETAIL = 0.65; // Kulisse ist meist weit weg
+  const b = new SkinBuilder();
+  const r = rng(seed * 7919 + 211);
+  for (const side of [-1, 1]) {
+    // Gehweg: Eisenplatten mit Messing-Bordstein ↔ Moos mit Rostkante
+    b.add(box(3.4, 0.5, L), { color: A.ground, dim: 0 }, tf(side * 5.65, -0.27, 0));
+    b.add(box(0.14, 0.1, L), { color: A.brass, dim: 0, glow: 0.5 }, tf(side * 4.05, 0.0, 0));
+    b.add(box(3.4, 0.5, L), { color: B.ground, dim: 1 }, tf(side * 5.65, -0.27, 0));
+    b.add(box(0.14, 0.1, L), { color: B.rust, dim: 1 }, tf(side * 4.05, 0.0, 0));
+    for (let z = -L / 2 + 1; z < L / 2; z += 2.5) {
+      if (r() < 0.55) b.add(box(0.9, 0.04, 0.9), { color: A.groundTop, dim: 0 }, tf(side * (4.8 + r() * 1.8), 0.0, z + r()));
+      if (r() < 0.6) b.add(sph(0.3, 4, 3), { color: B.leaf[Math.floor(r() * 3)], dim: 1 }, tf(side * (4.5 + r() * 2.4), 0.0, z + r(), 0, 0, 0, 1, 0.5, 1));
+    }
+
+    // Nahe Objekte
+    for (let z = -L / 2 + 2 + r() * 3; z < L / 2 - 1; z += 5.5 + r() * 4.5) {
+      const x = side * (5.1 + r() * 1.6);
+      const k = r();
+      if (k < 0.28) gearPost(b, x + side * 0.4, z, side, r);
+      else if (k < 0.5) gasLamp(b, side * 4.6, z, side);
+      else if (k < 0.72) crates(b, x, z, r);
+      else boiler(b, x + side * 0.6, z, side, r);
+    }
+
+    // Häuserzeile dahinter, ab und zu ein Uhrturm (höchstens einer pro Seite)
+    let tower = false;
+    for (let z = -L / 2 + 3; z < L / 2 - 2; z += 8.5 + r() * 5) {
+      if (r() < 0.25 || b.triangleCount > BUDGET * (side < 0 ? 0.42 : 0.84)) continue;
+      const k = r();
+      if (k < 0.3 && !tower) {
+        tower = true;
+        clockTower(b, side * (10 + r() * 2), z, 7 + r() * 5, side, r);
+      } else townHouse(b, side * (9.5 + r() * 2.5), z, 2.8 + r() * 1.2, 3.5 + r() * 4, side, r);
+    }
+
+    // Große Zahnräder weit hinten (ticken, Fläche nach vorn)
+    if (r() < 0.7) {
+      const gr = 2.5 + r() * 2;
+      const gx = side * (17 + r() * 6);
+      const gz = (r() - 0.5) * L * 0.8;
+      const gy = gr + 1 + r() * 5;
+      const ga = at(b, gx, 0, gz, 0, 1, 0);
+      ga.gear(0, gy, 0, gr, A.brassDark, 'z', side, { depth: 0.4 });
+      ga.gear(-side * gr * 1.35, gy + gr * 0.6, 0.2, gr * 0.5, A.copper, 'z', -side, { depth: 0.3 });
+      ga.add(box(0.5, gy, 0.5), A.ironDark, tf(0, gy / 2, -0.4));
+      const gb = at(b, gx, 0, gz, 0, 1, 1);
+      gb.gear(0, gr * 0.6, 0, gr, B.rust, 'z', 0, { depth: 0.4, tilt: -0.5, spokes: false });
+      gb.add(sph(gr * 0.6, 6, 4), B.leaf[0], tf(gr * 0.3, gr * 0.15, 0.4, 0, 0, 0, 1.3, 0.6, 1), 0, 0.3);
+    }
+  }
+  if (seed % 2 === 1) gearArch(b, -L * 0.15);
+  // Schwebende Funken der anderen Dimension (Riss-Licht)
+  for (let i = 0; i < 3; i++) {
+    const side = r() < 0.5 ? -1 : 1;
+    const x = side * (7 + r() * 9);
+    const y = 3 + r() * 5;
+    const z = (r() - 0.5) * L;
+    b.add(new THREE.OctahedronGeometry(0.4 + r() * 0.3, 0), { color: B.mossLight, glow: 1, dim: 0, sway: 1 }, tf(x, y, z));
+    b.add(new THREE.OctahedronGeometry(0.4 + r() * 0.3, 0), { color: A.brass, glow: 1, dim: 1, sway: 1 }, tf(x, y, z));
+  }
+  return b.build();
+}
+
+// ================= Hindernisse =================
+
+function dangerBar(b: SkinBuilder, w: number, y: number, z: number, n: number): void {
+  b.add(box(w, 0.08, 0.12), { color: D, glow: 1, dim: 2 }, tf(0, y, z));
+  for (let i = 0; i < n; i++) b.add(cone(0.11, 0.22, 4), { color: D, glow: 1, dim: 2 }, tf(-w / 2 + (i + 0.5) * (w / n), y + 0.13, z, 0, Math.PI / 4, 0));
+}
+
+function spikes(p: P, w: number, y: number, n: number, size: number): void {
+  for (let i = 0; i < n; i++) p.add(cone(size * 0.5, size, 4), D, tf(-w / 2 + (i + 0.5) * (w / n), y + size / 2, 0, 0, Math.PI / 4, 0), 1, 0, 0);
+}
+
+/** Zwei böse Leuchtaugen (Gefahrenfarbe). */
+function eyes(p: P, y: number, z: number, s = 1): void {
+  for (const sx of [-1, 1]) {
+    p.add(cyl(0.13 * s, 0.13 * s, 0.06, 8), D, tf(sx * 0.3 * s, y, z, Math.PI / 2, 0, 0), 1, 0, 0);
+    p.add(box(0.36 * s, 0.07 * s, 0.06), D, tf(sx * 0.32 * s, y + 0.2 * s, z, 0, 0, sx * 0.4), 1, 0, 0);
+  }
+}
+
+export function buildClockworkObstacles(o: { width: number; lowHeight: number; wallHeight: number; riftHeight: number }): ObstacleSkins {
+  DETAIL = 1;
+  const W = o.width;
+
+  // --- low 0: Dampfrohr mit Ventilrad ↔ Rostrohr mit Moos ---
+  const low0 = new SkinBuilder();
+  {
+    const a = at(low0, 0, 0, 0, 0, 1, 0, OL);
+    a.add(cyl(0.2, 0.2, W, 10), A.copper, tf(0, 0.25, 0, 0, 0, Math.PI / 2));
+    for (const x of [-0.75, 0.75]) a.add(box(0.2, 0.5, 0.4), A.ironDark, tf(x, 0.2, 0));
+    for (const x of [-0.4, 0.4]) a.add(torus(0.21, 0.04, 4, 10), A.brass, tf(x, 0.25, 0, 0, Math.PI / 2, 0));
+    a.gear(0, 0.45, 0.2, 0.22, A.brass, 'z', 1, { spokes: true, teeth: 8 });
+    a.add(sph(0.18, 6, 4), A.steam, tf(0.55, 0.55, 0.1), 0.4, 1, 0);
+    const g = at(low0, 0, 0, 0, 0, 1, 1, OL);
+    g.add(cyl(0.2, 0.2, W, 10), B.rust, tf(0, 0.25, 0, 0, 0, Math.PI / 2 + 0.03));
+    for (const x of [-0.75, 0.75]) g.add(box(0.2, 0.5, 0.4), B.rustDark, tf(x, 0.2, 0));
+    const r = rng(3);
+    for (let i = 0; i < 4; i++) moss(g, -0.7 + i * 0.45, 0.4, 0, 0.18, r);
+  }
+  dangerBar(low0, W, 0.02, 0.3, 6);
+
+  // --- low 1: Reihe kleiner Zahnräder (rollen) ↔ Rosträder im Gras ---
+  const low1 = new SkinBuilder();
+  {
+    const a = at(low1, 0, 0, 0, 0, 1, 0, OL);
+    a.add(box(W, 0.12, 0.5), A.ironDark, tf(0, 0.06, 0));
+    for (let i = 0; i < 4; i++) a.gear(-0.7 + i * 0.47, 0.32, 0, 0.26, i % 2 ? A.brass : A.copper, 'x', i % 2 ? 1 : -1, { teeth: 8, depth: 0.14, spokes: false });
+    const g = at(low1, 0, 0, 0, 0, 1, 1, OL);
+    g.add(box(W, 0.12, 0.5), B.ground, tf(0, 0.06, 0));
+    for (let i = 0; i < 4; i++) g.gear(-0.7 + i * 0.47, 0.28, 0, 0.26, i % 2 ? B.rust : B.rustLight, 'x', 0, { teeth: 8, depth: 0.14, tilt: (i - 1.5) * 0.15, spokes: false });
+    for (let i = 0; i < 3; i++) g.add(cone(0.1, 0.5, 4), B.leaf[i], tf(-0.45 + i * 0.47, 0.25, 0.15), 0, 0.5, 0);
+  }
+  dangerBar(low1, W, 0.02, 0.3, 6);
+
+  // --- low 2: Messingkisten ↔ zerfallene Kisten ---
+  const low2 = new SkinBuilder();
+  {
+    const a = at(low2, 0, 0, 0, 0, 1, 0, OL);
+    for (const x of [-0.6, 0.0, 0.6]) {
+      a.add(box(0.56, 0.5, 0.5), x === 0 ? A.copper : A.brassDark, tf(x, 0.25, 0));
+      a.add(box(0.58, 0.06, 0.52), A.brass, tf(x, 0.42, 0));
+    }
+    a.add(cyl(0.06, 0.06, 0.04, 6), A.window, tf(0, 0.25, 0.27, Math.PI / 2, 0, 0), 1, 0, 0);
+    const g = at(low2, 0, 0, 0, 0, 1, 1, OL);
+    g.add(box(0.56, 0.5, 0.5), B.rustDark, tf(-0.6, 0.25, 0));
+    g.add(box(0.56, 0.42, 0.5), B.rust, tf(0.0, 0.21, 0, 0, 0.2, 0.08));
+    g.add(box(0.56, 0.5, 0.5), B.rustDark, tf(0.6, 0.25, 0, 0, -0.15, 0));
+    g.add(sph(0.3, 5, 4), B.leaf[1], tf(0.25, 0.45, 0.1), 0, 0.4);
+  }
+  dangerBar(low2, W, 0.02, 0.3, 6);
+
+  // --- low 3: Dampf-Gitter mit Leuchtschlitzen ↔ Rostgitter mit Farnen ---
+  const low3 = new SkinBuilder();
+  {
+    const a = at(low3, 0, 0, 0, 0, 1, 0, OL);
+    a.add(box(W, 0.35, 0.5), A.iron, tf(0, 0.175, 0));
+    for (let i = 0; i < 5; i++) a.add(box(0.08, 0.22, 0.04), A.window, tf(-0.6 + i * 0.3, 0.18, 0.26), 1, 0, 0);
+    for (let i = 0; i < 3; i++) a.add(sph(0.2, 6, 4), A.steam, tf(-0.5 + i * 0.5, 0.5 + (i % 2) * 0.1, 0), 0.35, 1, 0);
+    const g = at(low3, 0, 0, 0, 0, 1, 1, OL);
+    g.add(box(W, 0.35, 0.5), B.rustDark, tf(0, 0.175, 0));
+    for (let i = 0; i < 4; i++) g.add(cone(0.12, 0.55, 5), B.leaf[i % 3], tf(-0.6 + i * 0.4, 0.5, 0, 0, 0, (i - 1.5) * 0.25), 0, 0.5, 0);
+  }
+  dangerBar(low3, W, 0.02, 0.3, 6);
+
+  // --- wall 0: Standuhr mit bösem Ziffernblatt ↔ umgestürzte Rost-Uhr mit Ranken ---
+  const wall0 = new SkinBuilder();
+  {
+    const a = at(wall0, 0, 0, 0, 0, 1, 0, OL);
+    a.add(box(1.8, 0.4, 0.65), A.brassDark, tf(0, 0.2, 0));
+    a.add(box(1.6, 2.5, 0.6), A.iron, tf(0, 1.45, 0));
+    a.add(box(1.75, 0.25, 0.66), A.brass, tf(0, 2.75, 0));
+    a.add(cyl(0.65, 0.65, 0.08, 16), A.face, tf(0, 2.05, 0.31, Math.PI / 2, 0, 0), 0.3, 0, 0);
+    a.add(torus(0.66, 0.06, 4, 16), A.brass, tf(0, 2.05, 0.33));
+    a.add(box(0.05, 0.9, 0.04), A.ironDark, tf(0, 2.05, 0.37), 0, SPIN_Z, 0);
+    eyes(a, 2.15, 0.37, 0.9);
+    // Pendel im Fenster
+    a.add(box(0.9, 1.0, 0.04), A.ironDark, tf(0, 0.95, 0.31));
+    a.add(cyl(0.18, 0.18, 0.05, 10), A.window, tf(0, 0.75, 0.34, Math.PI / 2, 0, 0), 1, 0, 0);
+    spikes(a, 1.5, 2.88, 4, 0.34);
+    const g = at(wall0, 0, 0, 0, 0, 1, 1, OL);
+    g.add(box(1.8, 0.4, 0.65), B.rustDark, tf(0, 0.2, 0));
+    g.add(box(1.6, 2.5, 0.6), B.rust, tf(0, 1.45, 0, 0, 0, 0.03));
+    g.add(box(1.75, 0.25, 0.66), B.rustDark, tf(0, 2.75, 0));
+    g.add(cyl(0.65, 0.65, 0.08, 16), B.faceDead, tf(0, 2.05, 0.31, Math.PI / 2, 0, 0), 0, 0, 0);
+    eyes(g, 2.15, 0.37, 0.9);
+    for (let i = 0; i < 3; i++) vine(g, -0.6 + i * 0.6, 2.7, 0.34, 0.6 + i * 0.3);
+    spikes(g, 1.5, 2.88, 4, 0.34);
+  }
+
+  // --- wall 1: Kesselturm mit Manometer ↔ Rosttank ---
+  const wall1 = new SkinBuilder();
+  {
+    const a = at(wall1, 0, 0, 0, 0, 1, 0, OL);
+    a.add(cyl(0.85, 0.9, 2.6, 12), A.copper, tf(0, 1.3, 0, 0, 0, 0, 1, 1, 0.38));
+    for (const y of [0.5, 1.4, 2.3]) a.add(box(1.85, 0.1, 0.7), A.brass, tf(0, y, 0));
+    a.add(cyl(0.4, 0.4, 0.06, 14), A.face, tf(0, 1.85, 0.36, Math.PI / 2, 0, 0), 0.9, 0, 0);
+    a.add(box(0.05, 0.32, 0.03), D, tf(0, 1.85, 0.4, 0, 0, 0.7), 1, SPIN_Z, 0);
+    a.add(cyl(0.2, 0.2, 0.5, 8), A.ironDark, tf(0.5, 2.85, 0));
+    eyes(a, 1.1, 0.36, 0.8);
+    spikes(a, 1.4, 2.6, 4, 0.36);
+    const g = at(wall1, 0, 0, 0, 0, 1, 1, OL);
+    g.add(cyl(0.85, 0.9, 2.6, 12), B.rust, tf(0, 1.3, 0, 0, 0, 0, 1, 1, 0.38));
+    for (const y of [0.5, 1.4, 2.3]) g.add(box(1.85, 0.1, 0.7), B.rustDark, tf(0, y, 0));
+    g.add(cyl(0.4, 0.4, 0.06, 14), B.faceDead, tf(0, 1.85, 0.36, Math.PI / 2, 0, 0));
+    eyes(g, 1.1, 0.36, 0.8);
+    const r = rng(5);
+    for (let i = 0; i < 3; i++) moss(g, -0.5 + i * 0.5, 2.4, 0.2, 0.22, r);
+    spikes(g, 1.4, 2.6, 4, 0.36);
+  }
+
+  // --- wall 2: großes Zahnrad im Rahmen (tickt) ↔ festgerostetes Rad mit Moos ---
+  const wall2 = new SkinBuilder();
+  {
+    const a = at(wall2, 0, 0, 0, 0, 1, 0, OL);
+    for (const sx of [-0.85, 0.85]) a.add(box(0.2, 2.9, 0.6), A.ironDark, tf(sx, 1.45, 0));
+    a.add(box(1.9, 0.25, 0.6), A.brassDark, tf(0, 0.12, 0));
+    a.gear(0, 1.55, 0, 0.82, A.brass, 'z', 1, { depth: 0.3 });
+    a.add(cyl(0.2, 0.2, 0.06, 10), D, tf(0, 1.55, 0.26, Math.PI / 2, 0, 0), 1, 0, 0);
+    spikes(a, 1.7, 2.85, 4, 0.34);
+    const g = at(wall2, 0, 0, 0, 0, 1, 1, OL);
+    for (const sx of [-0.85, 0.85]) g.add(box(0.2, 2.9, 0.6), B.rustDark, tf(sx, 1.45, 0));
+    g.add(box(1.9, 0.25, 0.6), B.rust, tf(0, 0.12, 0));
+    g.gear(0, 1.55, 0, 0.82, B.rust, 'z', 0, { depth: 0.3 });
+    g.add(cyl(0.2, 0.2, 0.06, 10), D, tf(0, 1.55, 0.26, Math.PI / 2, 0, 0), 1, 0, 0);
+    const r = rng(8);
+    moss(g, -0.4, 0.3, 0.2, 0.35, r);
+    moss(g, 0.5, 2.2, 0.15, 0.25, r);
+    spikes(g, 1.7, 2.85, 4, 0.34);
+  }
+
+  // --- mover: Aufzieh-Automat (Schlüssel dreht sich) ↔ Rost-Roboter mit Blumen ---
+  const mover = new SkinBuilder();
+  {
+    const a = at(mover, 0, 0, 0, 0, 1, 0, OL);
+    for (const sx of [-0.4, 0.4]) a.add(cyl(0.16, 0.2, 0.9, 8), A.ironDark, tf(sx, 0.45, 0));
+    a.add(sph(0.85, 12, 8), A.brass, tf(0, 1.55, 0, 0, 0, 0, 1, 0.9, 0.75));
+    a.add(torus(0.8, 0.06, 4, 14), A.brassDark, tf(0, 1.55, 0, Math.PI / 2, 0, 0, 1, 1, 0.9));
+    a.add(box(1.2, 0.9, 0.9), A.copper, tf(0, 2.55, 0));
+    eyes(a, 2.6, 0.46, 1);
+    a.add(box(0.7, 0.08, 0.04), D, tf(0, 2.3, 0.46), 1, 0, 0);
+    // Aufziehschlüssel hinten (ticken um z)
+    a.add(cyl(0.05, 0.05, 0.5, 6), A.brass, tf(0, 1.6, -0.75, Math.PI / 2, 0, 0));
+    a.add(box(0.7, 0.24, 0.06), A.brass, tf(0, 1.6, -1.0), 0, SPIN_Z);
+    for (const sx of [-1, 1]) a.add(cyl(0.1, 0.1, 0.8, 6), A.copper, tf(sx * 0.95, 1.6, 0.2, 0.6, 0, sx * 0.5));
+    spikes(a, 1.0, 3.0, 3, 0.36);
+    const g = at(mover, 0, 0, 0, 0, 1, 1, OL);
+    for (const sx of [-0.4, 0.4]) g.add(cyl(0.16, 0.2, 0.9, 8), B.rustDark, tf(sx, 0.45, 0));
+    g.add(sph(0.85, 12, 8), B.rust, tf(0, 1.55, 0, 0, 0, 0, 1, 0.9, 0.75));
+    g.add(box(1.2, 0.9, 0.9), B.rustLight, tf(0, 2.55, 0, 0, 0, 0.08));
+    eyes(g, 2.6, 0.46, 1);
+    const r = rng(11);
+    moss(g, 0, 3.0, 0, 0.45, r);
+    for (let i = 0; i < 3; i++) g.add(sph(0.09, 4, 3), B.flower[i], tf(-0.3 + i * 0.3, 3.2, 0.1), 0, 0, 0);
+    spikes(g, 1.0, 3.0, 3, 0.36);
+  }
+
+  // --- riftwall: Messingtor mit Zahnrädern (Membran bleibt eigenes Mesh) ---
+  const rift = new SkinBuilder();
+  const RW = 7.6;
+  const RH = o.riftHeight;
+  {
+    const a = at(rift, 0, 0, 0, 0, 1, 0, OL);
+    for (const sx of [-1, 1]) {
+      a.add(box(0.6, RH, 0.6), A.iron, tf((sx * RW) / 2, RH / 2, 0));
+      a.add(box(0.8, 0.3, 0.8), A.brass, tf((sx * RW) / 2, 0.15, 0));
+      a.gear((sx * RW) / 2, RH * 0.55, 0.35, 0.55, A.brass, 'z', sx, { teeth: 10 });
+    }
+    a.add(box(RW + 0.6, 0.5, 0.6), A.brassDark, tf(0, RH + 0.25, 0));
+    a.gear(0, RH + 0.9, -0.1, 0.9, A.copper, 'z', 1, { depth: 0.25 });
+    spikes(a, RW - 0.4, RH - 0.05, 9, 0.45);
+    const g = at(rift, 0, 0, 0, 0, 1, 1, OL);
+    for (const sx of [-1, 1]) {
+      g.add(box(0.6, RH, 0.6), B.rustDark, tf((sx * RW) / 2, RH / 2, 0));
+      g.gear((sx * RW) / 2, RH * 0.5, 0.35, 0.55, B.rust, 'z', 0, { teeth: 10, tilt: 0.2 });
+    }
+    g.add(box(RW + 0.6, 0.5, 0.6), B.rust, tf(0, RH + 0.25, 0, 0, 0, 0.02));
+    for (let i = 0; i < 5; i++) vine(g, -3 + i * 1.5, RH + 0.05, 0.32, 0.6 + (i % 2) * 0.5);
+    spikes(g, RW - 0.4, RH - 0.05, 9, 0.45);
+  }
+
+  // --- tentacle: Greifarm aus Gliedern liegt quer ↔ rostige Kette mit Ranken ---
+  const tent = new SkinBuilder();
+  for (const dim of [0, 1] as const) {
+    const v = at(tent, 0, 0, 0, 0, 1, dim, OL);
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const x = -1.5 + t * 2.7;
+      const y = Math.max(0, t - 0.7) * 2.2;
+      const s = 0.5 * (1 - t) + 0.24;
+      if (dim === 0) {
+        v.add(cyl(s * 0.5, s * 0.5, 0.5, 8), i % 2 ? A.brass : A.copper, tf(x, y + s * 0.5, 0, 0, 0, Math.PI / 2));
+        v.add(sph(s * 0.32, 5, 4), A.ironDark, tf(x + 0.22, y + s * 0.5, 0));
+      } else {
+        v.add(torus(s * 0.42, s * 0.12, 4, 8), i % 2 ? B.rust : B.rustDark, tf(x, y + s * 0.5, 0, 0, i % 2 ? Math.PI / 2 : 0, 0));
+        if (i % 2 === 0) v.add(sph(s * 0.22, 4, 3), B.leaf[i % 3], tf(x, y + s * 0.9, 0.1), 0, 0.5, 0);
+      }
+      if (i < n - 1) v.add(cone(s * 0.18, s * 0.36, 4), D, tf(x, y + s * 1.05, 0, 0, Math.PI / 4, 0), 1, 0, 0);
+    }
+    // Greifer-Kopf mit Leuchtauge
+    v.add(cone(0.18, 0.4, 4), dim === 0 ? A.brass : B.rust, tf(1.4, 0.75, 0, 0, 0, -1.2));
+    v.add(sph(0.08, 5, 4), D, tf(1.3, 0.65, 0.12), 1, 0, 0);
+  }
+
+  const lowV = [low0.build(), low1.build(), low2.build(), low3.build()];
+  const wallV = [wall0.build(), wall1.build(), wall2.build()];
+  return { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), tentacle: tent.build() };
+}
+
+// ================= Waggons: Messing-Straßenbahn ↔ Rost-Wrack =================
+
+export function buildClockworkWagons(o: { height: number; carLength: number; rampLength: number }): WagonSkins {
+  DETAIL = 1;
+  const H = o.height;
+  const L = o.carLength;
+  const lime = PALETTE.boost;
+  const car = new SkinBuilder();
+  {
+    const a = at(car, 0, 0, 0, 0, 1, 0, OL);
+    a.add(box(1.7, 0.3, L - 0.4), A.ironDark, tf(0, 0.3, 0));
+    for (const sz of [-L / 2 + 1.5, L / 2 - 1.5]) {
+      for (const sx of [-0.82, 0.82]) a.gear(sx, 0.35, sz, 0.34, A.brass, 'x', 1, { teeth: 8, depth: 0.12, spokes: false });
+    }
+    a.add(box(1.8, H - 0.65, L - 0.6), A.iron, tf(0, 0.45 + (H - 0.65) / 2, 0));
+    a.add(box(1.84, 0.16, L - 0.55), A.brass, tf(0, 0.6, 0));
+    // Dach: helle Messingbleche mit Leuchtkanten
+    a.add(box(1.92, 0.12, L - 0.4), 0xf0d9a0, tf(0, H - 0.06, 0));
+    for (const sx of [-0.9, 0.9]) a.add(box(0.06, 0.05, L - 0.5), A.window, tf(sx, H + 0.02, 0), 0.9, 0, 0);
+    for (const sx of [-1, 1]) for (let z = -3; z <= 3; z += 2) a.add(box(0.05, 0.55, 0.9), A.window, tf(sx * 0.91, 1.3, z * (L / 9)), 1, 0, 0);
+    for (const sz of [-1, 1]) a.add(box(1.6, 0.12, 0.06), D, tf(0, 0.8, sz * (L / 2 - 0.28)), 1, 0, 0);
+    a.add(cyl(0.12, 0.14, 0.6, 6), A.copper, tf(0.5, H + 0.3, -L / 2 + 1.2));
+  }
+  {
+    const g = at(car, 0, 0, 0, 0, 1, 1, OL);
+    g.add(box(1.7, 0.3, L - 0.4), B.rustDark, tf(0, 0.3, 0));
+    for (const sz of [-L / 2 + 1.5, L / 2 - 1.5]) for (const sx of [-0.82, 0.82]) g.gear(sx, 0.35, sz, 0.34, B.rust, 'x', 0, { teeth: 8, depth: 0.12, spokes: false });
+    g.add(box(1.8, H - 0.65, L - 0.6), B.rust, tf(0, 0.45 + (H - 0.65) / 2, 0));
+    g.add(box(1.92, 0.12, L - 0.4), 0xc9a06a, tf(0, H - 0.06, 0));
+    for (const sx of [-0.9, 0.9]) g.add(box(0.06, 0.05, L - 0.5), B.mossLight, tf(sx, H + 0.02, 0), 0.5, 0, 0);
+    const r = rng(21);
+    for (let i = 0; i < 6; i++) moss(g, (r() - 0.5) * 1.2, H, -L / 2 + 1 + i * (L - 2) / 5, 0.3, r);
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) vine(g, sx * 0.93, H - 0.1, (i - 1) * L * 0.3, 0.6 + r() * 0.4);
+    for (const sz of [-1, 1]) g.add(box(1.6, 0.12, 0.06), D, tf(0, 0.8, sz * (L / 2 - 0.28)), 1, 0, 0);
+  }
+  const ramp = new SkinBuilder();
+  const RL = o.rampLength;
+  const slope = Math.atan2(H, RL);
+  const len = Math.hypot(H, RL);
+  ramp.add(wedgeGeo(1.8, H, RL), { color: A.iron, dim: 0, outline: OL });
+  ramp.add(wedgeGeo(1.8, H, RL), { color: B.rustDark, dim: 1, outline: OL });
+  for (let i = 0; i < 6; i++) {
+    const f = (i + 0.5) / 6;
+    ramp.add(box(1.84, 0.05, 0.25), { color: A.brass, dim: 0 }, tf(0, H * (1 - f) + 0.01, -RL / 2 + f * RL, slope, 0, 0));
+    if (i % 2) ramp.add(sph(0.3, 5, 3), { color: B.moss, dim: 1 }, tf((i % 4) * 0.3 - 0.4, H * (1 - f), -RL / 2 + f * RL, 0, 0, 0, 1, 0.4, 1));
+  }
+  for (const sx of [-0.92, 0.92]) ramp.add(box(0.09, 0.09, len), { color: lime, glow: 1, dim: 2 }, tf(sx, H / 2 + 0.015, 0, slope, 0, 0));
+  for (const f of [0.2, 0.5, 0.8]) {
+    const z = RL / 2 - f * RL;
+    const y = H * f + 0.05;
+    for (const sx of [-1, 1]) ramp.add(box(0.6, 0.06, 0.14), { color: lime, glow: 1, dim: 2 }, tf(sx * 0.25, y, z + 0.15, slope, sx * 0.6, 0));
+  }
+  return { car: car.build(), ramp: ramp.build() };
+}
+
+// ================= Horizont =================
+
+/** Messing-Skyline mit Uhrmond ↔ überwucherte Ruinen-Silhouette mit zerbrochenem Ziffernblatt. */
+export function buildClockworkBackdrop(): THREE.BufferGeometry {
+  DETAIL = 1;
+  const b = new SkinBuilder();
+  const r = rng(424);
+  for (let i = 0; i < 16; i++) {
+    const x = -130 + i * 17 + r() * 8;
+    const h = 14 + r() * 26;
+    const w = 7 + r() * 8;
+    const z = i % 2 ? 4 : 0;
+    const a = at(b, x, -8, z, 0, 1, 0);
+    a.add(box(w, h, 3), i % 2 ? 0x1f2c52 : 0x26345e, tf(0, h / 2, 0));
+    if (r() < 0.5) a.add(cone(w * 0.55, h * 0.3, 4), 0x2c4a5e, tf(0, h + h * 0.15, 0, 0, Math.PI / 4, 0));
+    for (let j = 0; j < 5; j++) a.add(box(0.9, 1.2, 0.3), A.window, tf((r() - 0.5) * w * 0.7, 3 + r() * (h - 5), 1.6), 0.9);
+    const g = at(b, x, -8, z, 0, 1, 1);
+    const hb = h * (0.5 + r() * 0.35);
+    g.add(box(w, hb, 3), i % 2 ? 0x9a9886 : 0x8a8876, tf(0, hb / 2, 0));
+    g.add(sph(w * 0.6, 6, 4), B.leaf[i % 3], tf(0, hb, 0, 0, 0, 0, 1, 0.6, 1));
+  }
+  // Uhr-Mond (Position wie die Strahlen in Backdrop): leuchtendes Ziffernblatt mit tickenden Zeigern
+  const mx = 24;
+  const my = 46;
+  const m = at(b, mx, my - 9, -10, 0, 1, 0);
+  m.add(cyl(9, 9, 0.5, 24), 0xfff1c8, tf(0, 0, 0, Math.PI / 2, 0, 0), 1);
+  m.add(torus(9.2, 0.6, 4, 24), A.brass, tf(0, 0, 0.3), 0.6);
+  for (let i = 0; i < 12; i++) {
+    const ang = (i / 12) * Math.PI * 2;
+    m.add(box(0.5, i % 3 ? 1.0 : 2.0, 0.2), 0x6a4a1a, tf(Math.cos(ang) * 7.6, Math.sin(ang) * 7.6, 0.4, 0, 0, ang + Math.PI / 2), 0.3);
+  }
+  m.add(box(0.5, 13, 0.2), 0x4a3210, tf(0, 0, 0.6), 0.2, SPIN_Z);
+  m.add(box(9, 0.6, 0.2), 0x4a3210, tf(0, 0, 0.7), 0.2, -SPIN_Z);
+  // B: Sonne im Dunst hinter einem zerbrochenen, bewachsenen Ziffernblatt
+  const s = at(b, mx, my - 9, -10, 0, 1, 1);
+  s.add(cyl(10, 10, 0.4, 20), 0xfff0c0, tf(0, 0, -0.6, Math.PI / 2, 0, 0), 0.9);
+  s.add(torus(9.2, 0.6, 4, 24), B.rust, tf(-1, -1, 0.3, 0, 0, 0));
+  s.add(box(0.5, 8, 0.2), B.rustDark, tf(-1, -4, 0.6, 0, 0, 0.5));
+  for (let i = 0; i < 6; i++) s.add(sph(1.4, 5, 4), B.leaf[i % 3], tf(-8 + i * 2, -9 + Math.sin(i) * 1.5, 0.5));
+  // Großes Zahnrad links am Himmel (tickt) ↔ Rostrad
+  const ga = at(b, -40, 14, -4, 0, 1, 0);
+  ga.gear(0, 0, 0, 12, 0x2c3b66, 'z', -1, { depth: 1.5, teeth: 20 });
+  const gb = at(b, -40, 14, -4, 0, 1, 1);
+  gb.gear(0, -4, 0, 12, 0x7a5a3e, 'z', 0, { depth: 1.5, teeth: 20, tilt: 0.3 });
+  return b.build();
+}

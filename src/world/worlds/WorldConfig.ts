@@ -51,7 +51,7 @@ export interface WorldArt {
 export interface WorldConfig {
   id: string;
   name: string;
-  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch). */
+  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch), 2 = Uhrwerk (Metall, ticken). */
   style: number;
   A: DimColors;
   B: DimColors;

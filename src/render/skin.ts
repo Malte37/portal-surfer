@@ -16,7 +16,7 @@ export const skinUniforms = {
   uSpecB: { value: TUNING.render.specB },
   uCalmSat: { value: TUNING.render.scenerySat as number },
   uCalmDim: { value: TUNING.render.sceneryDim as number },
-  /** Welt-Stil: 1 = Pixel-Reich (Wackeln wird zu Glitch-Zucken). */
+  /** Welt-Stil: 1 = Pixel-Reich (Wackeln wird zu Glitch-Zucken), 2 = Uhrwerk (Zahnräder ticken). */
   uSkinStyle: { value: 0 },
 };
 
@@ -60,6 +60,10 @@ export class SkinBuilder {
 
   get vertexCount(): number {
     return this.pos.length / 3;
+  }
+
+  get triangleCount(): number {
+    return this.idx.length / 3;
   }
 
   /** Geometrie (wird verbraucht) mit optionaler Transformation hinzufügen. */
@@ -175,15 +179,30 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
       )
       .replace(
         '#include <project_vertex>',
-        `vec4 bw = vec4(transformed, 1.0);
+        `vec3 tp = transformed;
+        // Uhrwerk (Stil 2): |aSway| 2/3/4 = Teil tickt ruckweise um seine Mitte (Achse z/x/y)
+        float swayS = aSway;
+        if (uSkinStyle > 1.5 && abs(aSway) > 1.5) {
+          float ax = abs(aSway);
+          float tk = uTime * 2.5;
+          float ang = sign(aSway) * (floor(tk) + smoothstep(0.0, 0.3, fract(tk))) * 0.2618;
+          float cs = cos(ang); float sn = sin(ang);
+          vec3 q = tp - aCenter;
+          if (ax < 2.5) q.xy = vec2(cs * q.x - sn * q.y, sn * q.x + cs * q.y);
+          else if (ax < 3.5) q.yz = vec2(cs * q.y - sn * q.z, sn * q.y + cs * q.z);
+          else q.xz = vec2(cs * q.x - sn * q.z, sn * q.x + cs * q.z);
+          tp = aCenter + q;
+          swayS = 0.0;
+        }
+        vec4 bw = vec4(tp, 1.0);
         #ifdef USE_INSTANCING
           bw = instanceMatrix * bw;
         #endif
         bw = modelMatrix * bw;
         // Wackeln: Stärke wächst mit der Höhe im Modell
-        if (uSkinStyle < 0.5) {
-          bw.x += aSway * sin(uTime * 2.3 + bw.z * 0.15) * transformed.y * 0.12;
-          bw.z += aSway * cos(uTime * 1.7 + bw.x * 0.2) * transformed.y * 0.06;
+        if (abs(uSkinStyle - 1.0) > 0.5) {
+          bw.x += swayS * sin(uTime * 2.3 + bw.z * 0.15) * transformed.y * 0.12;
+          bw.z += swayS * cos(uTime * 1.7 + bw.x * 0.2) * transformed.y * 0.06;
         } else {
           // Glitch: ganze Teile springen kurz in Stufen zur Seite
           float gs = floor(uTime * 9.0) + aCenter.x * 3.1 + aCenter.z * 1.7 + aCenter.y;

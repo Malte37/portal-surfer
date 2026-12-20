@@ -140,13 +140,13 @@ export function railMaterial(axisY: number): THREE.MeshBasicMaterial {
         `#include <color_fragment>
         float dimT = distance(vRw, uWaveOrigin) < uWaveRadius ? uTo : uFrom;
         float ang = atan(vRl.y - ${axisY.toFixed(3)}, vRl.x) / 6.2832;
-        float x = uRailStyle < 0.5 ? vRw.z * 1.4 + ang : vRw.z * 1.1;
+        float x = abs(uRailStyle - 1.0) > 0.5 ? vRw.z * 1.4 + ang : vRw.z * 1.1;
         float f = fract(x);
         float w = max(fwidth(x), 1e-3);
         float s = smoothstep(0.5 - w, 0.5 + w, f) - smoothstep(1.0 - w, 1.0, f);
         vec3 c = mix(mix(uRailA1, uRailB1, dimT), mix(uRailA2, uRailB2, dimT), s);
         // Pixel: dunkle Fugen zwischen den Blöcken
-        float seam = uRailStyle < 0.5 ? 0.0 : smoothstep(w * 2.0, 0.0, min(f, 1.0 - f));
+        float seam = abs(uRailStyle - 1.0) > 0.5 ? 0.0 : smoothstep(w * 2.0, 0.0, min(f, 1.0 - f));
         diffuseColor.rgb = c * (1.0 - seam * 0.6) * uRailPulse;`,
       );
   };
@@ -163,7 +163,7 @@ export function setRailColors(A: [number, number], B: [number, number], style: n
   railUniforms.uRailStyle.value = style;
 }
 
-/** Seitenwand-Stil der Welt (0 = Kürbis: Friedhofsmauer / Waffel, 1 = Pixel: Blöcke / Neon-Gitter). */
+/** Seitenwand-Stil der Welt (0 = Kürbis: Friedhofsmauer / Waffel, 1 = Pixel: Blöcke / Neon-Gitter, 2 = Uhrwerk: Messing / Rost). */
 export const wallUniforms = {
   uWallStyle: { value: 0 },
   uWallEdgeA: { value: new THREE.Color() },
@@ -210,6 +210,20 @@ export function wallMaterial(height: number, rideY: number): THREE.MeshBasicMate
           vec2 d = abs(fract(vec2(w.x + w.y, w.x - w.y) * 0.5) - 0.5);
           float ridge = smoothstep(0.1, 0.0, min(d.x, d.y));
           b = mix(vec3(0.82, 0.52, 0.24), vec3(1.0, 0.82, 0.5), ridge);
+        } else if (uWallStyle > 1.5) {
+          // A: genietete Messingplatten mit Zahnrad-Fries, B: Rostplatten, Moos wächst von unten
+          vec2 q = uv * vec2(0.8, 1.2);
+          vec2 cell = floor(q);
+          vec2 f = fract(q);
+          float h = wHash(cell);
+          float seam = clamp(step(f.x, 0.04) + step(f.y, 0.06), 0.0, 1.0);
+          float rivet = smoothstep(0.07, 0.03, length((abs(f - 0.5) - vec2(0.4, 0.38)) * vec2(1.25, 0.83)));
+          a = mix(vec3(0.62, 0.44, 0.16), vec3(0.8, 0.6, 0.24), h) * (1.0 - seam * 0.55) + vec3(0.35, 0.28, 0.12) * rivet;
+          float fr = step(abs(y - ${(height * 0.82).toFixed(2)}), 0.14);
+          a = mix(a, vec3(0.14, 0.18, 0.3), fr * step(0.5, fract(uv.x * 2.5)));
+          float rn = wHash(floor(uv * 3.0)) * wHash(floor(uv * 0.9 + 3.1));
+          b = mix(vec3(0.42, 0.18, 0.07), vec3(0.64, 0.3, 0.12), rn + 0.2 * h) * (1.0 - seam * 0.5);
+          b = mix(b, vec3(0.28, 0.44, 0.18), smoothstep(1.2, 0.2, y + wHash(vec2(floor(uv.x * 4.0), 1.0)) * 0.8));
         } else {
           // A: Erd- und Grasblöcke, B: schwarze Glitch-Fläche mit Neon-Gitter
           vec2 q = uv * 1.8;
