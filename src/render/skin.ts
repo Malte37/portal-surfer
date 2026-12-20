@@ -18,6 +18,8 @@ export const skinUniforms = {
   uCalmDim: { value: TUNING.render.sceneryDim as number },
   /** Welt-Stil: 1 = Pixel-Reich (Wackeln wird zu Glitch-Zucken), 2 = Uhrwerk (Zahnräder ticken). */
   uSkinStyle: { value: 0 },
+  /** Beat der Musik (Uhrwerk: Zahnräder ticken und Pendel schwingen im Takt). */
+  uBeat: { value: 0 },
 };
 
 export function setSkinRim(a: number, b: number): void {
@@ -173,25 +175,33 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
         '#include <common>',
         `#include <common>
         ${BEND_GLSL}
-        uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo; uniform float uMode; uniform float uSkinStyle;
+        uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo; uniform float uMode; uniform float uSkinStyle; uniform float uBeat;
         attribute float aGlow; attribute float aDim; attribute float aSway; attribute vec3 aCenter;
         varying float vGlow; varying float vDimT; varying vec3 vSkinWorld;`,
       )
       .replace(
         '#include <project_vertex>',
         `vec3 tp = transformed;
-        // Uhrwerk (Stil 2): |aSway| 2/3/4 = Teil tickt ruckweise um seine Mitte (Achse z/x/y)
+        // Uhrwerk (Stil 2): |aSway| 2/3/4 = Teil tickt im Beat um seine Mitte (Achse z/x/y);
+        // 5.x/6.x = Pendel um z/x, Drehpunkt x × 16 m über der Teil-Mitte
         float swayS = aSway;
         if (uSkinStyle > 1.5 && abs(aSway) > 1.5) {
           float ax = abs(aSway);
-          float tk = uTime * 2.5;
-          float ang = sign(aSway) * (floor(tk) + smoothstep(0.0, 0.3, fract(tk))) * 0.2618;
+          vec3 piv = aCenter;
+          float ang;
+          if (ax < 4.5) {
+            ang = sign(aSway) * (floor(uBeat) + smoothstep(0.0, 0.25, fract(uBeat))) * 0.2618;
+          } else {
+            piv.y += fract(ax) * 16.0;
+            ang = sign(aSway) * 0.45 * sin(uBeat * 1.5708);
+            ax = ax < 5.5 ? 2.0 : 3.0;
+          }
           float cs = cos(ang); float sn = sin(ang);
-          vec3 q = tp - aCenter;
+          vec3 q = tp - piv;
           if (ax < 2.5) q.xy = vec2(cs * q.x - sn * q.y, sn * q.x + cs * q.y);
           else if (ax < 3.5) q.yz = vec2(cs * q.y - sn * q.z, sn * q.y + cs * q.z);
           else q.xz = vec2(cs * q.x - sn * q.z, sn * q.x + cs * q.z);
-          tp = aCenter + q;
+          tp = piv + q;
           swayS = 0.0;
         }
         vec4 bw = vec4(tp, 1.0);

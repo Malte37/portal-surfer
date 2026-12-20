@@ -82,6 +82,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [ ] Kipp-Wüste (A/B, Roll-Twist, Song, 12 Chunks)
 - [ ] Uhrwerk-Stadt ↔ Rost-Ruine (A/B, Zahnrad-Twist, Song, 12 Chunks)
   - [x] Etappe 1: Look A/B (Kulisse, Hindernisse, Waggon, Horizont, Straße, Abgrund, Seitenwand), als 3. Welt im Run
+  - [x] Etappe 1b (Feedback „zu wenig spektakulär“): ein Wahrzeichen pro Block (Riesen-Uhrring mit Pendel über der Straße, Zahnrad-Brücke, Riesen-Uhrturm, Rohrwerk mit Riesenrad), alles tickt/schwingt im Beat der Musik, Luftschiffe, Rost-Welt im Abendlicht
   - [ ] Etappe 2: Zahnrad-Twist (Mechanik, Debug-Schalter, Fairness) + 12 eigene Abschnitte + Atempause
   - [ ] Etappe 3: eigener Song
 - [ ] Spielzeugzimmer ↔ Monster unterm Bett (A/B, Murmel-Twist, Song, 12 Chunks)
@@ -206,6 +207,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 20.12.2026: Nutzer wünscht drei weitere Welten zusätzlich zur Kipp-Wüste: Uhrwerk ↔ Rost, Spielzeugzimmer ↔ Monster, Dschungel-Tempel ↔ Goldschatz-Falle (in GAME_DESIGN.md eingetragen).
 - 20.12.2026: Balancing: Runde 1 nur Stufe 1–3 (vorher bis 4), Start-Tempo 18 statt 20 m/s, +4 m/s pro Runde. Neue Fairness-Regel „Luft nach der Riss-Wand“; 24 Abschnitte dafür automatisch umgestellt (Riss-Wand früher oder Hindernis dahinter später/in die alte Dimension), alle weiter lösbar und abwechslungsreich.
 - 20.12.2026: Uhrwerk-Stadt ist vorerst Welt 3 (direkt nach dem Pixel-Reich, die Kipp-Wüste kommt später dazwischen). Bis eigene Abschnitte und Song da sind, leiht sie Abschnitte und Song der Kürbis-Nacht. Zahnräder ticken im Shader ruckweise (2,5 Ticks/s) statt per CPU – kostet nichts im Game-Loop. Kulisse hat ein festes Dreiecks-Budget (10k pro Block, Häuser fallen sonst weg).
+- 20.12.2026: Welten sollen stärker herausstechen: jede Welt bekommt große Wahrzeichen (ein Set-Piece pro Kulissen-Block) statt nur Kleinkram am Rand. Uhrwerk: Zahnräder und Pendel laufen im Beat der Musik (Shader-Uniform uBeat). Rost-Ruine spielt im Abendlicht (Orange ↔ Moosgrün) statt in grauem Dunst. Über der Strecke hängt nichts tiefer als 8 m (höchster Sprung ≈ 5,5 m).
 
 ## Offene Fragen
 

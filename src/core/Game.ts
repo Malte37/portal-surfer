@@ -749,6 +749,7 @@ export class Game {
     }
     // Riss-Licht und Warnpfeile pulsieren im Beat der Musik
     this.obstacles.pulse(this.state === 'run' ? this.clock.beat % 1 : (this.t / SECONDS_PER_BEAT) % 1);
+    skinUniforms.uBeat.value = this.state === 'run' ? this.clock.beat : this.t / SECONDS_PER_BEAT;
 
     this.wave.update(dt);
     this.blendColors(this.wave.progress);

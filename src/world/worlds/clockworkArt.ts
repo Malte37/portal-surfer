@@ -120,6 +120,20 @@ class P {
   }
 }
 
+/** Pendel-Code für den Skin-Shader: 5 = schwingt um z (quer), 6 = um x (längs); Bruchteil = Drehpunkt-Abstand / 16 m. */
+function pendCode(axis: 'z' | 'x', dy: number, dir = 1): number {
+  return dir * ((axis === 'z' ? 5 : 6) + Math.min(0.99, dy / 16));
+}
+
+/** Pendel: Stange + Leuchtgewicht, Drehpunkt (x, py, z) im Gruppenraum. */
+function pendulum(p: P, x: number, py: number, z: number, len: number, bob: number, rod: number, bobColor: number, axis: 'z' | 'x' = 'z'): void {
+  p.add(box(0.14, len, 0.14), rod, tf(x, py - len / 2, z), 0, pendCode(axis, len / 2));
+  const rx = axis === 'z' ? Math.PI / 2 : 0;
+  const rz = axis === 'x' ? Math.PI / 2 : 0;
+  p.add(cyl(bob, bob, bob * 0.35, 14), bobColor, tf(x, py - len, z, rx, 0, rz), 0.9, pendCode(axis, len));
+  p.add(torus(bob, bob * 0.12, 4, 14), rod, tf(x, py - len, z, axis === 'z' ? 0 : 0, axis === 'x' ? Math.PI / 2 : 0, 0), 0, pendCode(axis, len));
+}
+
 function darker(c: number): number {
   const col = new THREE.Color(c).multiplyScalar(0.7);
   return col.getHex();
@@ -264,7 +278,7 @@ function townHouse(b: SkinBuilder, x: number, z: number, w: number, h: number, s
   const rows = Math.max(2, Math.floor(h / 1.6));
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < 3; i++) {
-      if (r() < 0.25 || b.triangleCount > BUDGET * (side < 0 ? 0.42 : 0.84)) continue;
+      if (r() < 0.25) continue;
       a.add(box(0.06, 0.7, 0.45), A.window, tf(-side * (w / 2 + 0.02), 1 + j * 1.6, (i - 1) * d * 0.3), 1);
     }
   }
@@ -283,40 +297,181 @@ function townHouse(b: SkinBuilder, x: number, z: number, w: number, h: number, s
   g.gear(-side * (w / 2 + 0.25), 0.55, d * 0.2, 0.7, B.rust, 'x', 0, { tilt: 0.9, depth: 0.12 });
 }
 
-/** Messing-Torbogen mit großem tickendem Zahnrad ↔ Rostbogen mit hängenden Ranken. */
-function gearArch(b: SkinBuilder, z: number): void {
-  const H = 6.2;
-  const X = 5.0;
+
+
+// ================= Wahrzeichen: ein großes Bauwerk pro Block =================
+// Unterkanten über der Strecke liegen über 8 m (höchster Sprung von der Rampe ≈ 5,5 m).
+
+/** Riesen-Uhrring um die Straße: Stundenmarken, Uhr im Scheitel, Pendel schwingt über dir. */
+function clockGate(b: SkinBuilder, z: number): void {
+  const R = 7.6;
+  const CY = 3.6;
   const a = at(b, 0, 0, z, 0, 1, 0);
+  a.add(new THREE.TorusGeometry(R, 0.55, 6, 40, Math.PI * 1.36), A.brass, tf(0, CY, 0, 0, 0, -Math.PI * 0.18));
+  a.add(new THREE.TorusGeometry(R - 0.75, 0.16, 4, 36, Math.PI * 1.36), A.window, tf(0, CY, 0.1, 0, 0, -Math.PI * 0.18), 0.9);
+  for (let i = 0; i < 12; i++) {
+    const ang = Math.PI / 2 + (i / 12) * Math.PI * 2;
+    const y = CY + Math.sin(ang) * (R + 0.2);
+    if (y < 0.5) continue;
+    a.add(box(0.5, i % 3 ? 1.0 : 1.8, 0.5), i % 3 ? A.brassDark : A.face, tf(Math.cos(ang) * (R + 0.2), y, 0.35, 0, 0, ang - Math.PI / 2), i % 3 ? 0 : 0.9);
+  }
+  // Uhr im Scheitel mit tickenden Zeigern
+  const top = CY + R + 0.4;
+  a.add(cyl(2.3, 2.3, 0.4, 20), A.face, tf(0, top + 1.2, 0, Math.PI / 2, 0, 0), 0.8);
+  a.add(torus(2.35, 0.25, 4, 20), A.brass, tf(0, top + 1.2, 0.2));
+  a.add(box(0.18, 3.4, 0.12), A.ironDark, tf(0, top + 1.2, 0.35), 0, SPIN_Z);
+  a.add(box(2.4, 0.22, 0.12), A.ironDark, tf(0, top + 1.2, 0.45), 0, -SPIN_Z);
+  // Pendel unter dem Scheitel (Gewicht bleibt über 8 m)
+  pendulum(a, 0, top - 0.6, 0.2, 3.4, 0.85, A.brass, A.window);
+  // Zahnräder an den Füßen
+  for (const sx of [-1, 1]) {
+    a.gear(sx * 7.4, 2.6, -0.6, 2.4, sx < 0 ? A.copper : A.brassDark, 'z', sx, { depth: 0.4 });
+    a.add(box(1.6, 0.8, 1.6), A.ironDark, tf(sx * 7.4, 0.4, -0.6));
+  }
+  // B: der Ring ist zerbrochen, ein Bogenstück liegt neben der Straße, Ranken, Baum
+  const g = at(b, 0, 0, z, 0, 1, 1);
+  g.add(new THREE.TorusGeometry(R, 0.55, 6, 24, Math.PI * 0.55), B.rust, tf(0, CY, 0, 0, 0, Math.PI * 0.42));
+  g.add(new THREE.TorusGeometry(R, 0.55, 6, 14, Math.PI * 0.3), B.rustDark, tf(9.5, 0.2, 2, Math.PI / 2 - 0.15, 0, 0.3));
+  for (let i = 0; i < 7; i++) {
+    const ang = Math.PI * 0.45 + i * 0.22;
+    vine(g, Math.cos(ang) * R, CY + Math.sin(ang) * R - 0.4, 0.3, 1.2 + (i % 3) * 0.9);
+  }
+  g.add(cyl(2.3, 2.3, 0.4, 16), B.faceDead, tf(-8.8, 0.6, 1.5, 0.3, 0, 1.2));
+  g.gear(7.4, 1.6, -0.6, 2.4, B.rust, 'z', 0, { depth: 0.4, tilt: 0.5 });
+  g.add(cyl(0.3, 0.45, 6, 6), B.bark, tf(-7.2, 3, -1));
+  g.add(sph(2.6, 8, 5), B.leaf[1], tf(-7.2, 6.8, -1, 0, 0, 0, 1.2, 0.8, 1.2), 0, 0.3);
+  g.add(sph(1.8, 7, 4), B.leaf[0], tf(-6, 5.6, 0.6), 0, 0.3);
+}
+
+/** Zahnrad-Brücke: Stahlbrücke quer über die Straße, Riesenräder in den Pfeilern drehen zur Straße hin. */
+function gearBridge(b: SkinBuilder, z: number): void {
+  const Y = 9;
+  const X = 8.5;
+  const a = at(b, 0, 0, z, 0, 1, 0);
+  for (const sx of [-1, 1]) {
+    a.add(box(2.4, Y + 1.5, 2.4), A.iron, tf(sx * X, (Y + 1.5) / 2, 0));
+    a.add(box(2.7, 0.4, 2.7), A.brass, tf(sx * X, Y + 1.5, 0));
+    a.add(cone(1.6, 2.2, 4), A.patina, tf(sx * X, Y + 2.8, 0, 0, Math.PI / 4, 0));
+    a.gear(sx * (X - 1.35), 4.4, 0, 3.6, A.brass, 'x', sx, { depth: 0.35, teeth: 18 });
+    a.gear(sx * (X - 1.3), 8.4, 1.6, 1.4, A.copper, 'x', -sx, { depth: 0.3 });
+    for (let i = 0; i < 3; i++) a.add(box(0.06, 0.6, 0.4), A.window, tf(sx * (X - 1.23), 1 + i * 1.1, -0.9), 1);
+  }
+  // Fachwerkträger
+  a.add(box(X * 2, 0.5, 1.6), A.ironDark, tf(0, Y, 0));
+  a.add(box(X * 2, 0.3, 1.6), A.brassDark, tf(0, Y + 1.6, 0));
+  for (let i = -3; i <= 3; i++) {
+    a.add(box(0.2, 1.8, 0.2), A.iron, tf(i * 2.2 + 1.1, Y + 0.8, 0.75, 0, 0, i % 2 ? 0.6 : -0.6));
+    a.add(box(0.2, 0.3, 0.2), A.window, tf(i * 2.2, Y - 0.2, 0.82), 1);
+  }
+  // Leuchtband unter der Brücke + kleine Zahnräder auf dem Träger
+  a.add(box(X * 2 - 2.6, 0.12, 0.2), A.window, tf(0, Y - 0.06, 0.8), 1);
+  for (let i = -2; i <= 2; i++) a.gear(i * 2.6, Y + 2.4, 0, 0.75, i % 2 ? A.copper : A.brass, 'z', i % 2 ? 1 : -1, { depth: 0.25, spokes: false });
+  // B: Brücke in der Mitte durchgebrochen, eine Hälfte hängt außerhalb der Straße herab
   const g = at(b, 0, 0, z, 0, 1, 1);
   for (const sx of [-1, 1]) {
-    a.add(box(0.8, H, 0.8), A.iron, tf(sx * X, H / 2, 0));
-    a.add(box(1.0, 0.3, 1.0), A.brass, tf(sx * X, 0.15, 0));
-    a.add(box(1.0, 0.3, 1.0), A.brass, tf(sx * X, H, 0));
-    a.add(box(0.1, H * 0.7, 0.05), A.window, tf(sx * X, H * 0.5, 0.42), 1);
-    g.add(box(0.8, H, 0.8), B.rustDark, tf(sx * X, H / 2, 0));
-    g.add(box(1.0, 0.3, 1.0), B.rust, tf(sx * X, H, 0));
-    for (let i = 0; i < 4; i++) g.add(sph(0.25, 4, 3), B.leaf[i % 3], tf(sx * (X + 0.35), 0.6 + i * 1.3, 0.2), 0, 0.3);
+    g.add(box(2.4, Y + 1.5, 2.4), B.stone, tf(sx * X, (Y + 1.5) / 2, 0));
+    g.gear(sx * (X - 1.35), 4.4, 0, 3.6, B.rust, 'x', 0, { depth: 0.35, teeth: 18, tilt: 0.12 });
+    moss(g, sx * X, Y + 1.5, 0, 1.4, rng(3));
+    for (let i = 0; i < 3; i++) vine(g, sx * (X - 1.25), Y + 1.2, -0.8 + i * 0.8, 1.5 + i);
   }
-  a.add(box(X * 2 + 0.8, 0.6, 0.7), A.brassDark, tf(0, H + 0.3, 0));
-  a.add(box(X * 2 + 0.8, 0.12, 0.74), A.brass, tf(0, H + 0.62, 0));
-  a.gear(0, H + 1.9, -0.1, 1.5, A.brass, 'z', 1, { depth: 0.3 });
-  a.gear(2.15, H + 1.25, -0.05, 0.8, A.copper, 'z', -1, { depth: 0.24, spokes: false });
-  // Pendel (Leuchtgewicht) hängt mittig
-  a.add(box(0.05, 1.4, 0.05), A.brass, tf(0, H - 0.7, 0), 0, 0.6);
-  a.add(cyl(0.3, 0.3, 0.1, 10), A.window, tf(0, H - 1.5, 0, Math.PI / 2, 0, 0), 1, 0.6);
-  g.add(box(X * 2 + 0.8, 0.6, 0.7), B.rust, tf(0, H + 0.3, 0, 0, 0, 0.03));
-  g.gear(0.8, H + 1.3, -0.1, 1.5, B.rustLight, 'z', 0, { depth: 0.3, tilt: 0.25 });
-  for (let i = 0; i < 6; i++) vine(g, -3.8 + i * 1.5, H, 0.36, 0.8 + ((i * 37) % 10) * 0.18);
+  g.add(box(X - 1.5, 0.5, 1.6), B.rust, tf(-X / 2 - 0.5, Y, 0, 0, 0, 0.04));
+  g.add(box(X - 1.5, 0.5, 1.6), B.rustDark, tf(X - 0.8, Y - 3.2, 0, 0, 0, 1.25));
+  for (let i = 0; i < 4; i++) vine(g, -X + 2 + i * 1.6, Y - 0.2, 0.8, 1.4 + (i % 2) * 1.2);
+  g.add(sph(1.6, 7, 4), B.leaf[1], tf(-X + 2.5, Y + 0.8, 0, 0, 0, 0, 1.3, 0.7, 1), 0, 0.3);
+}
+
+/** Riesen-Uhrturm direkt an der Straße: großes Ziffernblatt nach vorn, Pendel im Glaskasten. */
+function grandTower(b: SkinBuilder, z: number, side: number): void {
+  const X = side * 10.5;
+  const H = 20;
+  const W = 5;
+  const a = at(b, X, 0, z, 0, 1, 0);
+  a.add(box(W, H, W), A.stone, tf(0, H / 2, 0));
+  a.add(box(W + 0.5, 0.5, W + 0.5), A.brass, tf(0, 6, 0));
+  a.add(box(W + 0.7, 0.6, W + 0.7), A.brass, tf(0, H, 0));
+  // Glaskasten mit Pendel (zur Straße hin)
+  const gx = -side * (W / 2 + 0.05);
+  a.add(box(0.1, 4.6, 3.2), A.glass, tf(gx, 1.0, 0), 0.25);
+  pendulum(a, gx - side * 0.3, 5.4, 0, 3.4, 0.7, A.brass, A.window, 'x');
+  // Ziffernblätter: nach vorn (+z) und zur Straße
+  for (const [fx, fz, rx, rz] of [[0, W / 2 + 0.1, Math.PI / 2, 0], [gx, 0, 0, Math.PI / 2]] as const) {
+    a.add(cyl(2.1, 2.1, 0.2, 20), A.face, tf(fx, H - 3.2, fz, rx, 0, rz), 0.85);
+    a.add(torus(2.15, 0.2, 4, 20), A.brass, tf(fx * 1.01, H - 3.2, fz * 1.01, 0, rz ? Math.PI / 2 : 0, 0));
+    const code = rz ? SPIN_X : SPIN_Z;
+    const off = rz ? [-side * 0.15, 0] : [0, 0.15];
+    a.add(box(rz ? 0.1 : 0.16, 3.0, rz ? 0.16 : 0.1), A.ironDark, tf(fx + off[0], H - 3.2, fz + off[1]), 0, code);
+    a.add(box(rz ? 0.1 : 2.0, rz ? 0.18 : 0.18, rz ? 2.0 : 0.1), A.ironDark, tf(fx + off[0] * 1.5, H - 3.2, fz + off[1] * 1.5), 0, -code);
+  }
+  for (let j = 0; j < 4; j++) a.add(box(0.08, 1.0, 0.6), A.window, tf(gx, 8 + j * 2, (j % 2 ? 1 : -1) * 1.2), 1);
+  // Glockenstuhl + Kupferhelm
+  a.add(box(W * 0.7, 2.4, W * 0.7), A.ironDark, tf(0, H + 1.5, 0));
+  a.add(cone(0.9, 1.1, 10), A.brass, tf(0, H + 1.4, 0), 0.4, 0.5);
+  a.add(cone(W * 0.75, 5, 4), A.patina, tf(0, H + 5.2, 0, 0, Math.PI / 4, 0));
+  a.add(sph(0.35, 6, 4), A.window, tf(0, H + 7.9, 0), 1);
+  // B: Turm bei 60 % abgebrochen, Ziffernblatt gesprungen, riesiger Baum
+  const g = at(b, X, 0, z, 0, 1, 1);
+  const hb = H * 0.62;
+  g.add(box(W, hb, W), B.stone, tf(0, hb / 2, 0));
+  g.add(box(W * 0.5, 2.4, W * 0.4), B.stoneDark, tf(-W * 0.2, hb + 1, W * 0.25, 0, 0, 0.15));
+  g.add(box(W + 0.5, 0.5, W + 0.5), B.rust, tf(0, 6, 0));
+  g.add(cyl(2.1, 2.1, 0.2, 16), B.faceDead, tf(0, hb - 2.6, W / 2 + 0.1, Math.PI / 2, 0, 0.3));
+  g.add(box(0.16, 2.6, 0.1), B.rustDark, tf(0.4, hb - 3.2, W / 2 + 0.25, 0, 0, 0.6));
+  g.add(cyl(0.5, 0.8, 6, 7), B.bark, tf(0, hb + 3, 0));
+  g.add(sph(4, 9, 6), B.leaf[1], tf(0, hb + 7, 0, 0, 0, 0, 1.1, 0.75, 1.1), 0, 0.25);
+  g.add(sph(2.6, 7, 5), B.leaf[0], tf(-side * 2.4, hb + 5.2, 1.5), 0, 0.25);
+  g.add(sph(2.2, 7, 5), B.leaf[2], tf(side * 2, hb + 5.8, -1.6), 0, 0.25);
+  for (let i = 0; i < 5; i++) vine(g, gx - side * 0.05, hb, -2 + i, 2 + (i % 3) * 1.6);
+  // Glocke liegt am Boden
+  g.add(cone(0.9, 1.1, 10), B.rustLight, tf(-side * 3.4, 0.5, 3, 0.6, 0, 1.4));
+}
+
+/** Rohrwerk: Kupferrohre über die Straße mit Dampfventilen, Riesenrad halb im Boden. */
+function pipeWorks(b: SkinBuilder, z: number, side: number): void {
+  const a = at(b, 0, 0, z, 0, 1, 0);
+  const g = at(b, 0, 0, z, 0, 1, 1);
+  for (const [y, dz, r] of [[8.6, 0, 0.45], [9.6, 1.3, 0.32], [8.3, -1.6, 0.28]] as const) {
+    a.add(cyl(r, r, 22, 10), y > 9 ? A.brass : A.copper, tf(0, y, dz, 0, 0, Math.PI / 2));
+    for (const sx of [-1, 1]) a.add(torus(r + 0.02, 0.07, 4, 10), A.brassDark, tf(sx * 3, y, dz, 0, Math.PI / 2, 0));
+  }
+  for (const sx of [-1, 1]) {
+    a.add(box(0.6, 9.8, 0.6), A.ironDark, tf(sx * 7, 4.9, 0));
+    a.add(cyl(0.45, 0.45, 8.6, 10), A.copper, tf(sx * 7.5, 4.3, 0));
+    // Ventilrad tickt, Dampf quillt
+    a.gear(sx * 5.4, 8.6, 0.5, 0.6, D, 'z', sx, { depth: 0.12, teeth: 8 });
+    for (let i = 0; i < 3; i++) a.add(sph(0.6 + i * 0.25, 7, 5), A.steam, tf(sx * (5.6 + i * 0.4), 9.6 + i * 0.8, 0.3), 0.35, 1);
+  }
+  // Riesenrad halb im Boden, Fläche zur Straße
+  const X = side * 12;
+  a.gear(X, 1.5, -3, 7.5, A.brassDark, 'x', side, { depth: 0.6, teeth: 26 });
+  a.gear(X - side * 0.2, 9.6, 3.5, 2.6, A.copper, 'x', -side, { depth: 0.45 });
+  // B: Rohre gebrochen, Wasser stürzt heraus, Ranken
+  g.add(cyl(0.45, 0.45, 9, 10), B.rust, tf(-6.8, 8.6, 0, 0, 0, Math.PI / 2 + 0.05));
+  g.add(cyl(0.45, 0.45, 6, 10), B.rustDark, tf(8.6, 5.6, 0, 0, 0, 0.5));
+  g.add(cyl(0.32, 0.32, 22, 10), B.rustLight, tf(0, 9.6, 1.3, 0, 0, Math.PI / 2));
+  for (let i = 0; i < 6; i++) vine(g, -9 + i * 3.6, 9.3, 1.3, 1 + (i % 3) * 1.1);
+  for (const sx of [-1, 1]) g.add(box(0.6, 9.8, 0.6), B.rustDark, tf(sx * 7, 4.9, 0, 0, 0, sx * 0.06));
+  // Wasserfall aus dem Rohrende (neben der Straße)
+  g.add(box(0.8, 8.6, 0.5), 0x9fd8e6, tf(-2.3 - 4.5 + 2, 4.3, 0), 0.35, 0.3);
+  g.add(sph(1.1, 7, 4), 0xd8f0f6, tf(-4.8, 0.2, 0, 0, 0, 0, 1.4, 0.4, 1.2), 0.4);
+  g.gear(X, 0.8, -3, 7.5, B.rust, 'x', 0, { depth: 0.6, teeth: 26, tilt: 0.25 });
+  g.add(sph(3, 8, 5), B.leaf[0], tf(X, 1, 1, 0, 0, 0, 1, 0.6, 1.5), 0, 0.2);
 }
 
 /** Dreiecks-Budget pro Kulissen-Block (Häuser werden ausgelassen, wenn es eng wird). */
-const BUDGET = 10000;
+const BUDGET = 11000;
 
 export function buildClockworkScenery(seed: number, L: number): THREE.BufferGeometry {
   DETAIL = 0.65; // Kulisse ist meist weit weg
   const b = new SkinBuilder();
   const r = rng(seed * 7919 + 211);
+  // Wahrzeichen zuerst (bekommt das Budget sicher), Seite wechselt je Block
+  const heroSide = seed % 2 ? 1 : -1;
+  const hz = -L * 0.2;
+  const hero = seed % 4;
+  if (hero === 1) clockGate(b, hz);
+  else if (hero === 2) grandTower(b, hz, heroSide);
+  else if (hero === 3) gearBridge(b, hz);
+  else pipeWorks(b, hz, heroSide);
   for (const side of [-1, 1]) {
     // Gehweg: Eisenplatten mit Messing-Bordstein ↔ Moos mit Rostkante
     b.add(box(3.4, 0.5, L), { color: A.ground, dim: 0 }, tf(side * 5.65, -0.27, 0));
@@ -329,7 +484,8 @@ export function buildClockworkScenery(seed: number, L: number): THREE.BufferGeom
     }
 
     // Nahe Objekte
-    for (let z = -L / 2 + 2 + r() * 3; z < L / 2 - 1; z += 5.5 + r() * 4.5) {
+    for (let z = -L / 2 + 2 + r() * 3; z < L / 2 - 1; z += 6 + r() * 5) {
+      if (Math.abs(z - hz) < 4) continue; // Platz für das Wahrzeichen
       const x = side * (5.1 + r() * 1.6);
       const k = r();
       if (k < 0.28) gearPost(b, x + side * 0.4, z, side, r);
@@ -341,7 +497,8 @@ export function buildClockworkScenery(seed: number, L: number): THREE.BufferGeom
     // Häuserzeile dahinter, ab und zu ein Uhrturm (höchstens einer pro Seite)
     let tower = false;
     for (let z = -L / 2 + 3; z < L / 2 - 2; z += 8.5 + r() * 5) {
-      if (r() < 0.25 || b.triangleCount > BUDGET * (side < 0 ? 0.42 : 0.84)) continue;
+      if (r() < 0.25 || b.triangleCount > BUDGET * (side < 0 ? 0.6 : 0.88)) continue;
+      if (side === heroSide && hero === 2 && Math.abs(z - hz) < 6) continue;
       const k = r();
       if (k < 0.3 && !tower) {
         tower = true;
@@ -350,7 +507,7 @@ export function buildClockworkScenery(seed: number, L: number): THREE.BufferGeom
     }
 
     // Große Zahnräder weit hinten (ticken, Fläche nach vorn)
-    if (r() < 0.7) {
+    if (r() < 0.6 && b.triangleCount < BUDGET * 0.85) {
       const gr = 2.5 + r() * 2;
       const gx = side * (17 + r() * 6);
       const gz = (r() - 0.5) * L * 0.8;
@@ -364,7 +521,6 @@ export function buildClockworkScenery(seed: number, L: number): THREE.BufferGeom
       gb.add(sph(gr * 0.6, 6, 4), B.leaf[0], tf(gr * 0.3, gr * 0.15, 0.4, 0, 0, 0, 1.3, 0.6, 1), 0, 0.3);
     }
   }
-  if (seed % 2 === 1) gearArch(b, -L * 0.15);
   // Schwebende Funken der anderen Dimension (Riss-Licht)
   for (let i = 0; i < 3; i++) {
     const side = r() < 0.5 ? -1 : 1;
@@ -678,7 +834,7 @@ export function buildClockworkBackdrop(): THREE.BufferGeometry {
     for (let j = 0; j < 5; j++) a.add(box(0.9, 1.2, 0.3), A.window, tf((r() - 0.5) * w * 0.7, 3 + r() * (h - 5), 1.6), 0.9);
     const g = at(b, x, -8, z, 0, 1, 1);
     const hb = h * (0.5 + r() * 0.35);
-    g.add(box(w, hb, 3), i % 2 ? 0x9a9886 : 0x8a8876, tf(0, hb / 2, 0));
+    g.add(box(w, hb, 3), i % 2 ? 0x8a6a66 : 0x7a5e5e, tf(0, hb / 2, 0));
     g.add(sph(w * 0.6, 6, 4), B.leaf[i % 3], tf(0, hb, 0, 0, 0, 0, 1, 0.6, 1));
   }
   // Uhr-Mond (Position wie die Strahlen in Backdrop): leuchtendes Ziffernblatt mit tickenden Zeigern
@@ -699,6 +855,27 @@ export function buildClockworkBackdrop(): THREE.BufferGeometry {
   s.add(torus(9.2, 0.6, 4, 24), B.rust, tf(-1, -1, 0.3, 0, 0, 0));
   s.add(box(0.5, 8, 0.2), B.rustDark, tf(-1, -4, 0.6, 0, 0, 0.5));
   for (let i = 0; i < 6; i++) s.add(sph(1.4, 5, 4), B.leaf[i % 3], tf(-8 + i * 2, -9 + Math.sin(i) * 1.5, 0.5));
+  // Luftschiffe mit Leuchtfenstern und tickendem Propeller ↔ Vogelschwärme im Abendlicht
+  for (const [x, y, z, k] of [[-12, 30, -2, 1], [52, 22, 2, 0.7], [-70, 36, 0, 0.8]] as const) {
+    const sh = at(b, x, y, z, 0, k, 0);
+    sh.add(sph(6, 12, 7), 0x8a5a3a, tf(0, 0, 0, 0, 0, 0, 2.2, 0.75, 0.75));
+    for (let i = -2; i <= 2; i++) sh.add(torus(4.6 - Math.abs(i) * 0.9, 0.25, 3, 14), A.brass, tf(i * 4.2, 0, 0, 0, Math.PI / 2, 0, 1, 0.75, 1));
+    sh.add(box(6, 1.6, 2), A.ironDark, tf(0, -5.4, 0));
+    for (let i = 0; i < 5; i++) sh.add(box(0.7, 0.6, 0.2), A.window, tf(-2.4 + i * 1.2, -5.4, 1.05), 1);
+    sh.add(box(0.3, 4, 0.3), A.brass, tf(-13.6, 0, 0.6), 0.3, SPIN_Z);
+    sh.add(box(2, 3, 0.3), 0x5a3a28, tf(-12.4, 2.4, 0, 0, 0, 0.4));
+  }
+  for (let f = 0; f < 3; f++) {
+    const fx = -60 + f * 55 + r() * 10;
+    const fy = 20 + r() * 18;
+    for (let i = 0; i < 7; i++) {
+      const bx = fx + (i - 3) * 2.4;
+      const by = fy - Math.abs(i - 3) * 1.2 + r();
+      const bird = at(b, bx, by, 2, 0, 1, 1);
+      bird.add(box(1.4, 0.18, 0.3), 0x3a2a22, tf(-0.55, 0.15, 0, 0, 0, 0.35), 0, 0.4);
+      bird.add(box(1.4, 0.18, 0.3), 0x3a2a22, tf(0.55, 0.15, 0, 0, 0, -0.35), 0, 0.4);
+    }
+  }
   // Großes Zahnrad links am Himmel (tickt) ↔ Rostrad
   const ga = at(b, -40, 14, -4, 0, 1, 0);
   ga.gear(0, 0, 0, 12, 0x2c3b66, 'z', -1, { depth: 1.5, teeth: 20 });
