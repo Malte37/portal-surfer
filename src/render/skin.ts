@@ -14,8 +14,10 @@ export const skinUniforms = {
   uAo: { value: TUNING.render.groundAo },
   uSpecA: { value: TUNING.render.specA },
   uSpecB: { value: TUNING.render.specB },
-  uCalmSat: { value: TUNING.render.scenerySat },
-  uCalmDim: { value: TUNING.render.sceneryDim },
+  uCalmSat: { value: TUNING.render.scenerySat as number },
+  uCalmDim: { value: TUNING.render.sceneryDim as number },
+  /** Welt-Stil: 1 = Pixel-Reich (Wackeln wird zu Glitch-Zucken). */
+  uSkinStyle: { value: 0 },
 };
 
 export function setSkinRim(a: number, b: number): void {
@@ -34,6 +36,9 @@ export interface SkinPart {
   outline?: number;
   /** 0..1: wackelt im Wind (Tentakel, Fahnen) – Stärke nach Höhe. */
   sway?: number;
+  /** Farbe der Outline (Standard: fast schwarz) und ob sie leuchtet (Neon-Kante). */
+  outlineColor?: number;
+  outlineGlow?: number;
 }
 
 const OUTLINE_COLOR = 0x120818;
@@ -46,6 +51,8 @@ export class SkinBuilder {
   private glow: number[] = [];
   private dim: number[] = [];
   private sway: number[] = [];
+  /** Mitte des Teils: ganzes Teil wechselt auf einmal die Dimension (kein discard nötig). */
+  private cen: number[] = [];
   private idx: number[] = [];
   private readonly c = new THREE.Color();
   private readonly v = new THREE.Vector3();
@@ -61,7 +68,7 @@ export class SkinBuilder {
     const g = geo;
     if (!g.attributes.normal) g.computeVertexNormals();
     this.push(g, part, 0, false);
-    if (part.outline) this.push(g, { ...part, color: OUTLINE_COLOR, glow: 0 }, part.outline, true);
+    if (part.outline) this.push(g, { ...part, color: part.outlineColor ?? OUTLINE_COLOR, glow: part.outlineGlow ?? 0 }, part.outline, true);
     geo.dispose();
     return this;
   }
@@ -75,13 +82,13 @@ export class SkinBuilder {
     const dim = part.dim ?? 2;
     const sway = part.sway ?? 0;
     // Outline: um die Mitte aufblasen (geschlossene Hülle auch bei harten Kanten)
-    let cx = 0, cy = 0, cz = 0, kx = 1, ky = 1, kz = 1;
+    g.computeBoundingBox();
+    const b = g.boundingBox!;
+    const cx = (b.min.x + b.max.x) / 2;
+    const cy = (b.min.y + b.max.y) / 2;
+    const cz = (b.min.z + b.max.z) / 2;
+    let kx = 1, ky = 1, kz = 1;
     if (grow) {
-      g.computeBoundingBox();
-      const b = g.boundingBox!;
-      cx = (b.min.x + b.max.x) / 2;
-      cy = (b.min.y + b.max.y) / 2;
-      cz = (b.min.z + b.max.z) / 2;
       const hx = Math.max(1e-3, (b.max.x - b.min.x) / 2);
       const hy = Math.max(1e-3, (b.max.y - b.min.y) / 2);
       const hz = Math.max(1e-3, (b.max.z - b.min.z) / 2);
@@ -101,6 +108,7 @@ export class SkinBuilder {
       this.glow.push(glow);
       this.dim.push(dim);
       this.sway.push(sway);
+      this.cen.push(cx, cy, cz);
     }
     if (g.index) {
       const ia = g.index.array;
@@ -124,6 +132,7 @@ export class SkinBuilder {
     g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 1));
     g.setAttribute('aDim', new THREE.Float32BufferAttribute(this.dim, 1));
     g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
+    g.setAttribute('aCenter', new THREE.Float32BufferAttribute(this.cen, 3));
     const n = this.vertexCount;
     g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
@@ -160,8 +169,9 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
         '#include <common>',
         `#include <common>
         ${BEND_GLSL}
-        attribute float aGlow; attribute float aDim; attribute float aSway;
-        varying float vGlow; varying float vDim; varying vec3 vSkinWorld;`,
+        uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo; uniform float uMode; uniform float uSkinStyle;
+        attribute float aGlow; attribute float aDim; attribute float aSway; attribute vec3 aCenter;
+        varying float vGlow; varying float vDimT; varying vec3 vSkinWorld;`,
       )
       .replace(
         '#include <project_vertex>',
@@ -171,13 +181,30 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
         #endif
         bw = modelMatrix * bw;
         // Wackeln: Stärke wächst mit der Höhe im Modell
-        bw.x += aSway * sin(uTime * 2.3 + bw.z * 0.15) * transformed.y * 0.12;
-        bw.z += aSway * cos(uTime * 1.7 + bw.x * 0.2) * transformed.y * 0.06;
+        if (uSkinStyle < 0.5) {
+          bw.x += aSway * sin(uTime * 2.3 + bw.z * 0.15) * transformed.y * 0.12;
+          bw.z += aSway * cos(uTime * 1.7 + bw.x * 0.2) * transformed.y * 0.06;
+        } else {
+          // Glitch: ganze Teile springen kurz in Stufen zur Seite
+          float gs = floor(uTime * 9.0) + aCenter.x * 3.1 + aCenter.z * 1.7 + aCenter.y;
+          float gj = step(0.9, fract(sin(gs) * 4375.5)) * (floor(fract(sin(gs * 1.3) * 917.1) * 3.0) - 1.0);
+          bw.x += aSway * gj * 0.35;
+          bw.y += aSway * step(0.96, fract(sin(gs * 0.7) * 311.7)) * 0.25;
+        }
         vSkinWorld = bw.xyz;
         bw = bendWorld(bw);
         vec4 mvPosition = viewMatrix * bw;
         gl_Position = projectionMatrix * mvPosition;
-        vGlow = aGlow; vDim = aDim;`,
+        vGlow = aGlow;
+        // Dimension pro Teil (an seiner Mitte entschieden): Teile der anderen Dimension
+        // fallen zu einem Punkt zusammen – kein discard, Hidden-Surface-Removal bleibt aktiv.
+        vec4 cw = vec4(aCenter, 1.0);
+        #ifdef USE_INSTANCING
+          cw = instanceMatrix * cw;
+        #endif
+        cw = modelMatrix * cw;
+        vDimT = uMode < -0.5 ? (distance(cw.xyz, uWaveOrigin) < uWaveRadius ? uTo : uFrom) : uMode;
+        if (aDim < 1.5 && abs(aDim - vDimT) > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -185,14 +212,13 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
         `#include <common>
         uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo; uniform float uMode;
         uniform vec3 uRimA; uniform vec3 uRimB; uniform float uRim; uniform float uAo; uniform float uSpecA; uniform float uSpecB; uniform float uCalmSat; uniform float uCalmDim;
-        varying float vGlow; varying float vDim; varying vec3 vSkinWorld;`,
+        varying float vGlow; varying float vDimT; varying vec3 vSkinWorld;`,
       )
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
         float wd = distance(vSkinWorld, uWaveOrigin);
-        float dimT = uMode < -0.5 ? (wd < uWaveRadius ? uTo : uFrom) : uMode;
-        if (vDim < 1.5 && abs(vDim - dimT) > 0.5) discard;
+        float dimT = vDimT;
         float front = uMode < -0.5 ? 1.0 - smoothstep(0.0, 3.0, abs(wd - uWaveRadius)) : 0.0;`,
       )
       .replace(
@@ -241,7 +267,7 @@ export function skinGhostMaterial(color: number, dim: 'A' | 'B' | 'any'): THREE.
     uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 0.08 }, uRimK: { value: 0.8 }, uDimSel: { value: dim === 'A' ? 0 : dim === 'B' ? 1 : -1 }, ...bendUniforms },
     vertexShader: `
       ${BEND_GLSL}
-      attribute float aDim;
+      attribute float aDim; uniform float uDimSel;
       varying vec3 vN; varying vec3 vV; varying float vKeep;
       void main() {
         vec4 w = bendWorld(modelMatrix * vec4(position, 1.0));
@@ -250,12 +276,13 @@ export function skinGhostMaterial(color: number, dim: 'A' | 'B' | 'any'): THREE.
         vV = normalize(-mv.xyz);
         vKeep = aDim;
         gl_Position = projectionMatrix * mv;
+        // Teile der anderen Dimension zusammenfallen lassen (statt discard)
+        if (uDimSel > -0.5 && aDim < 1.5 && abs(aDim - uDimSel) > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: `
       uniform vec3 uColor; uniform float uOpacity; uniform float uRimK; uniform float uDimSel;
       varying vec3 vN; varying vec3 vV; varying float vKeep;
       void main() {
-        if (uDimSel > -0.5 && vKeep < 1.5 && abs(vKeep - uDimSel) > 0.5) discard;
         float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.5);
         gl_FragColor = vec4(uColor, uOpacity + rim * uRimK);
       }`,

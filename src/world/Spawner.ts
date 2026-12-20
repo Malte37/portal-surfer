@@ -25,14 +25,19 @@ export class Spawner {
   private nextStart: number = TUNING.spawner.firstChunkBeat;
   private recent: string[] = [];
 
+  private readonly libFor: (index: number) => ChunkLibrary;
+
   constructor(
-    private readonly lib: ChunkLibrary,
+    /** Eine Bibliothek oder eine pro Abschnitt (jede Runde kann in einer anderen Welt spielen). */
+    lib: ChunkLibrary | ((index: number) => ChunkLibrary),
     private readonly spawn: SpawnItemFn,
     private readonly speedFor: (index: number) => number,
     private readonly rnd: () => number = Math.random,
     /** Debug: nur diesen Chunk in Schleife. */
     private readonly fixedId: string | null = null,
-  ) {}
+  ) {
+    this.libFor = typeof lib === 'function' ? lib : () => lib;
+  }
 
   /** startIndex/startBeat: Debug-Einstieg mitten im Run. */
   reset(startIndex = 0, startBeat: number = TUNING.spawner.firstChunkBeat): void {
@@ -45,30 +50,31 @@ export class Spawner {
 
   /** Nächsten Chunk wählen (Kurve, nie zwei ≥ 4 hintereinander, keine Wiederholung). */
   pick(index: number): ChunkDef {
+    const lib = this.libFor(index);
     if (this.fixedId) {
-      const c = this.lib.byId(this.fixedId);
+      const c = lib.byId(this.fixedId);
       if (c) return c;
     }
     const { round, slot } = roleOf(index);
     if (slot === PORTAL_SLOT) {
-      const portal = this.lib.portal;
+      const portal = lib.portal;
       if (portal) return portal;
     }
     if (index === 0) {
-      const intro = this.lib.chunks.find((c) => c.id.endsWith('_intro'));
+      const intro = lib.special('_intro');
       if (intro) return intro;
     }
     // Nach dem Tunnel: Atempause in der neuen Runde/Welt
     if (slot === 0) {
-      const breather = this.lib.chunks.find((c) => c.id.endsWith('_breather'));
+      const breather = lib.special('_breather');
       if (breather) return breather;
     }
     const [min, max] = difficultyRange(index);
     const prev = this.recent[this.recent.length - 1];
     // Nie zwei sehr schwere direkt hintereinander (Runde 1: ab Stufe 4, später ab Stufe 5)
     const hard = round === 0 ? 4 : 5;
-    const prevHard = prev !== undefined && (this.lib.byId(prev)?.difficulty ?? 0) >= hard;
-    let pool = this.lib.withDifficulty(min, max).filter((c) => !c.id.endsWith('_intro') && !c.id.endsWith('_breather'));
+    const prevHard = prev !== undefined && (lib.byId(prev)?.difficulty ?? 0) >= hard;
+    let pool = lib.withDifficulty(min, max).filter((c) => !c.id.endsWith('_intro') && !c.id.endsWith('_breather'));
     if (prevHard) {
       const easier = pool.filter((c) => c.difficulty < hard);
       if (easier.length) pool = easier;
@@ -80,7 +86,7 @@ export class Spawner {
     }
     const fresh = pool.filter((c) => !this.recent.includes(c.id));
     if (fresh.length) pool = fresh;
-    if (!pool.length) pool = this.lib.chunks;
+    if (!pool.length) pool = lib.chunks;
     return pool[Math.floor(this.rnd() * pool.length) % pool.length];
   }
 

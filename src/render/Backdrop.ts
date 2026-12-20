@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
 import { skinMaterial } from './skin';
-import { buildBackdrop } from '../world/worlds/pumpkinArt';
+import type { WorldConfig } from '../world/worlds/WorldConfig';
 
 export class Backdrop {
   readonly sky: THREE.Mesh;
@@ -15,9 +15,11 @@ export class Backdrop {
     uNight: { value: 1 },
     uTime: { value: 0 },
     uAspect: { value: 1 },
+    uStyle: { value: 0 },
   };
+  private readonly geos = new Map<string, THREE.BufferGeometry>();
 
-  constructor() {
+  constructor(world: WorldConfig) {
     // Himmel: Vollbild-Fläche ganz hinten (Tiefe ≈ 1), füllt immer das ganze Bild
     this.sky = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -27,22 +29,40 @@ export class Backdrop {
           varying vec2 vUv;
           void main() { vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`,
         fragmentShader: `
-          uniform vec3 uTop; uniform vec3 uHorizon; uniform float uNight; uniform float uTime; uniform float uAspect;
+          uniform vec3 uTop; uniform vec3 uHorizon; uniform float uNight; uniform float uTime; uniform float uAspect; uniform float uStyle;
           varying vec2 vUv;
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           void main() {
-            float h = smoothstep(0.35, 1.0, vUv.y);
+            vec2 uv = vUv;
+            if (uStyle > 0.5) {
+              // Pixel-Himmel: grobe Raster, Glitch-Nacht verschiebt ganze Zeilen
+              float row = floor(uv.y * 90.0);
+              float gl = step(0.93, fract(sin(row * 12.9 + floor(uTime * 6.0) * 7.1) * 4375.5)) * uNight;
+              uv.x += gl * (fract(sin(row * 3.7 + floor(uTime * 6.0)) * 917.3) - 0.5) * 0.08;
+            }
+            float h = smoothstep(0.35, 1.0, uv.y);
+            if (uStyle > 0.5) h = floor(h * 12.0) / 12.0; // Farbstufen wie alte Konsolen
             vec3 col = mix(uHorizon, uTop, h);
-            vec2 p = vec2(vUv.x * uAspect, vUv.y) * 60.0;
+            vec2 p = vec2(uv.x * uAspect, uv.y) * 60.0;
             // Sterne (Nacht)
             vec2 id = floor(p);
             float s = step(0.985, hash(id));
             float tw = 0.6 + 0.4 * sin(uTime * 3.0 + hash(id + 3.1) * 40.0);
-            float d = length(fract(p) - 0.5);
-            col += vec3(1.0, 0.9, 1.0) * s * tw * smoothstep(0.18, 0.0, d) * uNight * h;
-            // Weiche Wolkenbänder (Tag)
-            float c = sin(vUv.x * 9.0 + uTime * 0.05) * sin(vUv.y * 23.0 + vUv.x * 4.0) ;
-            col = mix(col, vec3(1.0), (1.0 - uNight) * smoothstep(0.55, 1.0, c) * 0.35 * (1.0 - h * 0.5));
+            vec2 fp = fract(p) - 0.5;
+            float d = uStyle > 0.5 ? max(abs(fp.x), abs(fp.y)) * 1.6 : length(fp);
+            vec3 starCol = uStyle > 0.5 ? mix(vec3(1.0, 0.25, 0.95), vec3(0.3, 1.0, 1.0), hash(id + 7.7)) : vec3(1.0, 0.9, 1.0);
+            col += starCol * s * tw * smoothstep(0.18, 0.0, d) * uNight * h;
+            if (uStyle < 0.5) {
+              // Weiche Wolkenbänder (Tag)
+              float c = sin(uv.x * 9.0 + uTime * 0.05) * sin(uv.y * 23.0 + uv.x * 4.0);
+              col = mix(col, vec3(1.0), (1.0 - uNight) * smoothstep(0.55, 1.0, c) * 0.35 * (1.0 - h * 0.5));
+            } else {
+              // Block-Wolken (Tag): Raster aus Rauschen, ziehen langsam
+              vec2 cp = floor(vec2(uv.x * uAspect * 14.0 + uTime * 0.25, uv.y * 30.0));
+              float n = hash(floor(cp / vec2(4.0, 2.0))) * 0.7 + hash(cp) * 0.3;
+              float band = smoothstep(0.5, 0.62, uv.y) * smoothstep(0.95, 0.78, uv.y);
+              col = mix(col, vec3(1.0), (1.0 - uNight) * step(0.86, n) * band * 0.7);
+            }
             gl_FragColor = vec4(col, 1.0);
             #include <colorspace_fragment>
           }`,
@@ -54,7 +74,8 @@ export class Backdrop {
     this.sky.frustumCulled = false;
     this.sky.renderOrder = -10;
 
-    this.skyline = new THREE.Mesh(buildBackdrop(), skinMaterial('wave', { fog: false }));
+    this.skyline = new THREE.Mesh(this.prepare(world), skinMaterial('wave', { fog: false }));
+    this.uni.uStyle.value = world.style;
     this.skyline.position.set(0, -2, -TUNING.world.viewDistance - 8);
     this.skyline.frustumCulled = false;
     this.skyline.renderOrder = -5;
@@ -112,6 +133,21 @@ export class Backdrop {
     this.rays.frustumCulled = false;
     this.rays.renderOrder = -4;
     this.skyline.add(this.rays);
+  }
+
+  /** Horizont einer Welt bauen (einmalig). */
+  prepare(world: WorldConfig): THREE.BufferGeometry {
+    let g = this.geos.get(world.id);
+    if (!g) {
+      g = world.art.backdrop();
+      this.geos.set(world.id, g);
+    }
+    return g;
+  }
+
+  setWorld(world: WorldConfig): void {
+    this.skyline.geometry = this.prepare(world);
+    this.uni.uStyle.value = world.style;
   }
 
   /** Farben aus der Dimensions-Überblendung; night = 1 in A (Sterne), 0 in B (Wolken). */

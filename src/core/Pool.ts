@@ -24,6 +24,12 @@ export class Pool<T> {
     this.free.push(item);
   }
 
+  /** Alle Objekte (aktiv und frei), z. B. für einen Weltwechsel. */
+  each(fn: (item: T) => void): void {
+    for (const it of this.active) fn(it);
+    for (const it of this.free) fn(it);
+  }
+
   releaseAll(): void {
     while (this.active.length) this.free.push(this.active.pop()!);
   }

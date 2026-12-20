@@ -1,0 +1,57 @@
+import { describe, expect, test } from 'vitest';
+import { WORLDS, worldForRound } from '../src/world/worlds';
+import { TUNING } from '../src/config/tuning';
+import { ChunkLibrary, ALL_CHUNKS } from '../src/world/ChunkLibrary';
+import { Spawner } from '../src/world/Spawner';
+import { roleOf, CHUNKS_PER_ROUND } from '../src/world/RunPlan';
+import type * as THREE from 'three';
+
+const tris = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.attributes.position.count) / 3;
+
+describe('Welten', () => {
+  test('Reihenfolge: Kürbis-Nacht, dann Pixel-Reich, dann wieder von vorn', () => {
+    expect(worldForRound(0).id).toBe('pumpkin');
+    expect(worldForRound(1).id).toBe('pixel');
+    expect(worldForRound(2).id).toBe('pumpkin');
+    expect(worldForRound(0, 'pixel').id).toBe('pixel');
+    expect(worldForRound(1, 'pixel').id).toBe('pumpkin');
+    expect(worldForRound(0, 'gibtsnicht').id).toBe('pumpkin');
+  });
+
+  for (const w of WORLDS) {
+    test(`${w.id}: Skins vollständig und im Dreiecks-Budget`, () => {
+      const check = (g: THREE.BufferGeometry): void => {
+        expect(g.attributes.aDim).toBeDefined();
+        expect(g.attributes.aCenter).toBeDefined();
+      };
+      for (let i = 1; i <= TUNING.scenery.variants; i++) {
+        const g = w.art.scenery(i, TUNING.scenery.blockLength);
+        check(g);
+        expect(tris(g)).toBeLessThan(12000);
+      }
+      const o = w.art.obstacles(TUNING.obstacles);
+      expect(o.lowVariants.length).toBeGreaterThanOrEqual(2);
+      expect(o.wallVariants.length).toBeGreaterThanOrEqual(2);
+      [...o.lowVariants, ...o.wallVariants, o.mover, o.riftFrame, o.tentacle].forEach(check);
+      const wg = w.art.wagons(TUNING.wagon);
+      check(wg.car);
+      check(wg.ramp);
+      check(w.art.backdrop());
+    });
+  }
+
+  test('Pixel-Reich leiht sich Abschnitte, hat aber eine eigene Atempause', () => {
+    const lib = new ChunkLibrary('pixel', ALL_CHUNKS, 'pumpkin');
+    expect(lib.chunks.some((c) => c.world === 'pumpkin')).toBe(true);
+    expect(lib.special('_breather')?.id).toBe('pixel_breather');
+    expect(lib.chunks.some((c) => c.id === 'pumpkin_breather')).toBe(false);
+    expect(lib.portal).toBeDefined();
+  });
+
+  test('Spawner wählt pro Runde aus der Bibliothek ihrer Welt', () => {
+    const libs = new Map(WORLDS.map((w) => [w.id, new ChunkLibrary(w.id, ALL_CHUNKS, w.borrow)]));
+    const sp = new Spawner((i) => libs.get(worldForRound(roleOf(i).round).id)!, () => {}, () => 20, () => 0.3);
+    expect(sp.pick(CHUNKS_PER_ROUND).id).toBe('pixel_breather');
+    expect(sp.pick(2 * CHUNKS_PER_ROUND).id).toBe('pumpkin_breather');
+  });
+});

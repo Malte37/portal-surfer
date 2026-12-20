@@ -1,4 +1,5 @@
-// Typ-Definition einer Welt (Farben pro Dimension, später Skins/Deko/Song).
+// Typ-Definition einer Welt: Farben pro Dimension, Bauplan der Optik (Skins), Stil der Shader.
+import type * as THREE from 'three';
 
 export interface DimColors {
   sky: number;
@@ -11,11 +12,50 @@ export interface DimColors {
   jet: number;
   hemiSky: number;
   hemiGround: number;
+  /** Lichtkegel der Pfosten auf der Fahrbahn. */
+  pool: number;
+  /** Randlicht der Comic-Skins. */
+  rim: number;
+  /** 1 = Nacht (Sterne), 0 = Tag (Wolken). */
+  night: number;
+}
+
+export interface ObstacleSkins {
+  low: THREE.BufferGeometry;
+  wall: THREE.BufferGeometry;
+  /** Weitere Aussehen mit gleicher Hitbox (Index 0 = low/wall). */
+  lowVariants: THREE.BufferGeometry[];
+  wallVariants: THREE.BufferGeometry[];
+  mover: THREE.BufferGeometry;
+  riftFrame: THREE.BufferGeometry;
+  tentacle: THREE.BufferGeometry;
+}
+
+export interface WagonSkins {
+  /** Ein Wagen, Länge L (z von −L/2 bis +L/2), Dach auf Höhe H. */
+  car: THREE.BufferGeometry;
+  /** Auffahrrampe: Länge RL, hinten (−z) auf Dachhöhe, vorne (+z) am Boden. */
+  ramp: THREE.BufferGeometry;
+}
+
+/** Baut die Geometrien einer Welt (beide Dimensionen in einer Geometrie). */
+export interface WorldArt {
+  scenery(seed: number, L: number): THREE.BufferGeometry;
+  obstacles(o: { width: number; lowHeight: number; wallHeight: number; riftHeight: number }): ObstacleSkins;
+  wagons(o: { height: number; carLength: number; rampLength: number }): WagonSkins;
+  backdrop(): THREE.BufferGeometry;
 }
 
 export interface WorldConfig {
   id: string;
   name: string;
+  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch). */
+  style: number;
   A: DimColors;
   B: DimColors;
+  art: WorldArt;
+  /** Kulisse beruhigen: Sättigung und Helligkeit (Standard aus tuning.render). */
+  calm?: { sat: number; dim: number };
+  /** Solange die Welt zu wenige eigene Abschnitte hat, leiht sie sich diese. */
+  borrow?: string;
 }

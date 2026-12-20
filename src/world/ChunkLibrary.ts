@@ -9,9 +9,23 @@ export const ALL_CHUNKS: ChunkDef[] = Object.values(modules).sort((a, b) => a.id
 export class ChunkLibrary {
   readonly chunks: ChunkDef[];
 
-  constructor(world: string, all: readonly ChunkDef[] = ALL_CHUNKS) {
+  /** borrow: Welt, deren Abschnitte mitbenutzt werden, solange eigene fehlen. */
+  constructor(
+    readonly world: string,
+    all: readonly ChunkDef[] = ALL_CHUNKS,
+    borrow?: string,
+  ) {
     // Unfaire Chunks werden nie geladen (der Test lässt den Build ohnehin scheitern)
-    this.chunks = all.filter((c) => (c.world === world || c.world === 'any') && checkFairness(c).length === 0);
+    const ok = (c: ChunkDef): boolean => checkFairness(c).length === 0;
+    const own = all.filter((c) => (c.world === world || c.world === 'any') && ok(c));
+    // Geliehene Sonder-Abschnitte (Intro, Atempause) nur, wenn die Welt keine eigenen hat
+    const borrowed = borrow ? all.filter((c) => c.world === borrow && ok(c) && !own.some((o) => special(o) !== '' && special(o) === special(c))) : [];
+    this.chunks = [...own, ...borrowed];
+  }
+
+  /** Sonder-Abschnitt mit dieser Endung (_intro, _breather), eigene Welt bevorzugt. */
+  special(suffix: string): ChunkDef | undefined {
+    return this.chunks.find((c) => c.id.endsWith(suffix) && c.world === this.world) ?? this.chunks.find((c) => c.id.endsWith(suffix));
   }
 
   byId(id: string): ChunkDef | undefined {
@@ -26,4 +40,9 @@ export class ChunkLibrary {
   withDifficulty(min: number, max: number): ChunkDef[] {
     return this.chunks.filter((c) => c.difficulty >= min && c.difficulty <= max && !c.id.endsWith('_portal'));
   }
+}
+
+function special(c: ChunkDef): string {
+  const m = /_(intro|breather|portal)$/.exec(c.id);
+  return m ? m[1] : '';
 }

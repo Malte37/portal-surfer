@@ -9,6 +9,9 @@ import { bendUniforms, BEND_GLSL } from './bend';
 
 const GAP_DEPTH = 5.0;
 
+/** Stil der Welt (0 = Kürbis-Nacht, 1 = Pixel-Reich), für alle Gruben geteilt. */
+export const hazardStyle = { value: 0 };
+
 /** mode: 'wave' = folgt der Dimensionswelle, 'A'/'B' = feste Optik. */
 export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -17,6 +20,7 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
       ...bendUniforms,
       uMode: { value: mode === 'wave' ? -1 : mode === 'A' ? 0 : 1 },
       uDanger: { value: new THREE.Color(PALETTE.danger) },
+      uStyle: hazardStyle,
     },
     vertexShader: /* glsl */ `
       ${BEND_GLSL}
@@ -32,7 +36,7 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo;
-      uniform float uMode; uniform float uTime; uniform vec3 uDanger;
+      uniform float uMode; uniform float uTime; uniform vec3 uDanger; uniform float uStyle;
       varying vec3 vLocal; varying vec3 vCam; varying vec2 vSize; varying vec3 vWorld;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
@@ -77,6 +81,21 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           vec3 cake = cl < 0.5 ? vec3(0.95, 0.72, 0.38) : cl < 1.5 ? vec3(1.0, 0.97, 0.92) : vec3(0.92, 0.25, 0.45);
           cake *= 0.85 + 0.15 * smoothstep(0.0, 0.15, band) * smoothstep(1.0, 0.85, band);
           colB = cake + vec3(0.25, 0.1, 0.0) * step(0.9, hash(floor(vec2(along, y) * 9.0)));
+        }
+        if (uStyle > 0.5) {
+          // Pixel-Reich: A = Erd- und Steinblöcke, unten tiefe Leere mit fallenden Pixeln;
+          // B = schwarzer Schacht mit magenta Gitter (Drahtgitter-Glitch)
+          vec2 wc = bottom ? h.xz : vec2(along, -h.y);
+          vec2 cell = floor(wc * 2.2);
+          vec2 f = abs(fract(wc * 2.2) - 0.5);
+          float edge = smoothstep(0.42, 0.5, max(f.x, f.y));
+          float lay = floor(-h.y * 2.2);
+          vec3 dirt = lay < 1.0 ? vec3(0.23, 0.72, 0.32) : lay < 3.0 ? vec3(0.45, 0.3, 0.18) : vec3(0.32, 0.32, 0.4);
+          dirt *= (0.8 + 0.3 * hash(cell)) * (1.0 - edge * 0.45);
+          float fall = step(0.93, hash(vec2(cell.x, floor(wc.y * 2.2 + uTime * 6.0))));
+          colA = bottom ? vec3(0.02, 0.03, 0.1) + vec3(0.3, 0.6, 1.0) * fall * 0.5 : dirt;
+          float scan = 0.6 + 0.4 * sin(-h.y * 6.0 + uTime * 5.0);
+          colB = vec3(0.02, 0.0, 0.04) + vec3(0.9, 0.2, 1.0) * edge * scan;
         }
         vec3 col = mix(colA, colB, dimT);
         // Tiefe: Wände werden nach unten dunkler, Boden glüht etwas

@@ -77,7 +77,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 ## M6 – Weitere Welten
 
 - [x] Weltwechsel: Portal, Tunnel-Sequenz, Atempause-Chunk (läuft am Rundenende; der eigentliche Welt-Tausch kommt mit der zweiten Welt)
-- [ ] Pixel-Reich (A/B, Twist, Song, 12 Chunks)
+- [ ] Pixel-Reich (A/B, Twist, Song, 12 Chunks) – Etappe 1 ✓: Look A/B, Kachel-Twist, Weltwechsel im Tunnel; offen: eigene Abschnitte, eigener Song
 - [ ] Kipp-Wüste (A/B, Roll-Twist, Song, 12 Chunks)
 - [ ] Nexus-Modus nach der letzten Welt
 - [ ] 10 weltneutrale Chunks
@@ -185,6 +185,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 19.12.2026: Dimensionssprung spektakulär: Riss-Kugel (Waben-Gitter, Blitze), Boden-Welle, Splitter der alten Welt, Bildschirm-Schockwelle mit Farbumkehr, FOV-Stoß. Randblitz dafür dezenter.
 - 19.12.2026: Kulisse entsättigt/abgedunkelt (scenerySat 0.6, sceneryDim 0.72), Hindernisse bekommen weiche Bodenschatten – bessere Lesbarkeit.
 - 19.12.2026: Top-HUD ruhiger: Score/Kollaps bleiben prominent, Meter, Combo, Power-Anzeige und „RUNDE N“ kleiner.
+- 20.12.2026: Welt-System: jede Welt liefert ihre Skins (Kulisse, Hindernisse, Waggons, Horizont) und einen Shader-Stil; der Tausch passiert beim Eintritt in den Tunnel (unsichtbar). Reihenfolge vorerst Kürbis-Nacht ↔ Pixel-Reich im Wechsel, bis die Kipp-Wüste kommt. Geometrie der anderen Welt wird auf dem Startbildschirm vorgebaut.
+- 20.12.2026: Pixel-Reich-Twist: Fahrbahn-Kacheln steigen ab 60 m vor dir einzeln aus der Tiefe auf (spätestens bei ~30 m komplett, ≈ 1,5 s) und zerfallen hinter dir. Glitch-Dimension: schwarzes Kachelraster mit Neon-Fugen, Teile der Kulisse zucken.
+- 20.12.2026: Pixel-Reich leiht sich vorerst die Kürbis-Abschnitte (eigene Atempause); eigene Abschnitte und Song folgen in den nächsten Etappen.
+- 20.12.2026: Optimierung bei gleicher Optik: Skin-Teile der verdeckten Dimension fallen im Vertex-Shader zusammen statt per discard (iPhone-GPU kann Verdecktes wieder früh verwerfen); alle Bodenschatten in einem Draw Call; 16-Bit-Indizes; Pflaster-Muster läuft jetzt mit der Strecke mit (stand vorher still).
 
 ## Offene Fragen
 

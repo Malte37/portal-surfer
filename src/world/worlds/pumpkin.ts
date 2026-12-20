@@ -1,10 +1,13 @@
 // Kürbis-Nacht: A = Halloween-Stadt bei Nacht, B = Bonbon-Welt.
 import { PALETTE } from '../../config/palette';
 import type { WorldConfig } from './WorldConfig';
+import { buildBackdrop, buildObstacleSkins, buildSceneryBlock, buildWagonSkins } from './pumpkinArt';
 
 export const PUMPKIN: WorldConfig = {
   id: 'pumpkin',
   name: 'Kürbis-Nacht',
+  style: 0,
+  art: { scenery: buildSceneryBlock, obstacles: buildObstacleSkins, wagons: buildWagonSkins, backdrop: buildBackdrop },
   A: {
     sky: 0x160826,
     fog: 0x2a0f4a,
@@ -15,6 +18,9 @@ export const PUMPKIN: WorldConfig = {
     jet: PALETTE.jetA,
     hemiSky: 0xb088ff,
     hemiGround: 0x200830,
+    pool: 0xffa64a,
+    rim: 0xff7b00,
+    night: 1,
   },
   B: {
     sky: 0x8fd3f4,
@@ -26,5 +32,8 @@ export const PUMPKIN: WorldConfig = {
     jet: PALETTE.jetB,
     hemiSky: 0xe8eeff,
     hemiGround: 0xd9a6cc,
+    pool: 0xfff0f8,
+    rim: 0x5ff0ff,
+    night: 0,
   },
 };

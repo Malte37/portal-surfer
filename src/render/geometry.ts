@@ -1,7 +1,7 @@
 // Geometrie-Helfer.
 import * as THREE from 'three';
 
-/** Kleines Merge ohne Zusatzmodul (nur Position, Normal, Index). */
+/** Kleines Merge ohne Zusatzmodul (Position, Normal, Index; aTile, wenn alle es haben). */
 export function mergeSimple(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   let vCount = 0;
   let iCount = 0;
@@ -11,12 +11,16 @@ export function mergeSimple(geos: THREE.BufferGeometry[]): THREE.BufferGeometry 
   }
   const pos = new Float32Array(vCount * 3);
   const nor = new Float32Array(vCount * 3);
-  const idx = new Uint32Array(iCount);
+  const withTile = geos.every((g) => g.attributes.aTile);
+  const tile = withTile ? new Float32Array(vCount * 4) : null;
+  // 16-Bit-Indizes, wo es reicht (halber Speicher und Bandbreite)
+  const idx = vCount > 65535 ? new Uint32Array(iCount) : new Uint16Array(iCount);
   let vo = 0;
   let io = 0;
   for (const g of geos) {
     pos.set(g.attributes.position.array as Float32Array, vo * 3);
     nor.set(g.attributes.normal.array as Float32Array, vo * 3);
+    if (tile) tile.set(g.attributes.aTile.array as Float32Array, vo * 4);
     const gi = g.index!.array;
     for (let i = 0; i < gi.length; i++) idx[io + i] = gi[i] + vo;
     vo += g.attributes.position.count;
@@ -26,6 +30,7 @@ export function mergeSimple(geos: THREE.BufferGeometry[]): THREE.BufferGeometry 
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (tile) out.setAttribute('aTile', new THREE.BufferAttribute(tile, 4));
   out.setIndex(new THREE.BufferAttribute(idx, 1));
   return out;
 }

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../../config/palette';
 import { SkinBuilder, rng, tf, type SkinDim } from '../../render/skin';
+import type { ObstacleSkins, WagonSkins } from './WorldConfig';
 
 const D = PALETTE.danger;
 const OL = 0.035; // Outline-Dicke für Hindernisse
@@ -395,17 +396,6 @@ export function buildSceneryBlock(seed: number, L: number): THREE.BufferGeometry
 
 // ================= Hindernis-Skins (Hitbox bleibt gleich) =================
 
-export interface ObstacleSkins {
-  low: THREE.BufferGeometry;
-  wall: THREE.BufferGeometry;
-  /** Weitere Aussehen mit gleicher Hitbox (Index 0 = low/wall). */
-  lowVariants: THREE.BufferGeometry[];
-  wallVariants: THREE.BufferGeometry[];
-  mover: THREE.BufferGeometry;
-  riftFrame: THREE.BufferGeometry;
-  tentacle: THREE.BufferGeometry;
-}
-
 /** Gefahren-Sprache für beide Dimensionen: pink-rote Leuchtkante mit Zacken. */
 function dangerBar(b: SkinBuilder, w: number, y: number, z: number, n: number): void {
   b.add(box(w, 0.08, 0.12), { color: D, glow: 1 }, tf(0, y, z));
@@ -637,15 +627,8 @@ function wallStack(): THREE.BufferGeometry {
 
 // ================= Waggons (zweite Ebene) =================
 
-export interface WagonSkins {
-  /** Ein Wagen, Länge L (z von −L/2 bis +L/2), Dach auf Höhe H. */
-  car: THREE.BufferGeometry;
-  /** Auffahrrampe: Länge RL, hinten (−z) auf Dachhöhe, vorne (+z) am Boden. */
-  ramp: THREE.BufferGeometry;
-}
-
 /** Keil (für Rampen) als eigene Geometrie mit Normalen. */
-function wedgeGeo(w: number, h: number, l: number): THREE.BufferGeometry {
+export function wedgeGeo(w: number, h: number, l: number): THREE.BufferGeometry {
   const hw = w / 2;
   const v = [[-hw, 0, l / 2], [hw, 0, l / 2], [hw, 0, -l / 2], [-hw, 0, -l / 2], [-hw, h, -l / 2], [hw, h, -l / 2]];
   const tri = [[0, 1, 5], [0, 5, 4], [3, 4, 5], [3, 5, 2], [0, 4, 3], [1, 2, 5], [0, 3, 2], [0, 2, 1]];

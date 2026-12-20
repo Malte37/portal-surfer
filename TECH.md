@@ -200,8 +200,10 @@ Eine Runde = 9 Chunks (8 + Portal-Chunk `any_portal`). Spawner (Schwierigkeit), 
 
 ## Look (M5)
 
-- `src/render/skin.ts`: `SkinBuilder` fügt Primitive mit Farbe, Leuchten (`aGlow`), Dimension (`aDim`: 0 = A, 1 = B, 2 = beide) und Wackeln (`aSway`) zu einer Geometrie zusammen; Outline als umgedrehte, aufgeblasene Kopie. `skinMaterial('wave'|'A'|'B')` = Toon-Material, das Teile der falschen Dimension verwirft (bei `wave` je nach Wellenfront).
-- `src/world/worlds/pumpkinArt.ts`: alle Formen der Kürbis-Nacht (Deko-Blöcke, Hindernis-Skins, Horizont).
+- `src/render/skin.ts`: `SkinBuilder` fügt Primitive mit Farbe, Leuchten (`aGlow`), Dimension (`aDim`: 0 = A, 1 = B, 2 = beide) und Wackeln (`aSway`) zu einer Geometrie zusammen; Outline als umgedrehte, aufgeblasene Kopie. `skinMaterial('wave'|'A'|'B')` = Toon-Material; Teile der falschen Dimension fallen im Vertex-Shader zu einem Punkt zusammen (entschieden an der Teil-Mitte `aCenter`, bei `wave` je nach Wellenfront) – kein `discard`, damit die iPhone-GPU Verdecktes früh verwerfen kann. Outline optional farbig/leuchtend (Neon-Kanten im Glitch-Reich).
+- `src/world/worlds/pumpkinArt.ts`, `pixelArt.ts`: alle Formen einer Welt (Deko-Blöcke, Hindernis-Skins, Waggons, Horizont).
+- Welten (`src/world/worlds/index.ts`): `WorldConfig` = Farben je Dimension + `art` (Bauplan) + `style` (Shader-Stil: Fahrbahn, Himmel, Gruben, Teilchen, Glitch-Zucken). `Game.setWorld` tauscht beim Tunnel-Eintritt Geometrien und Farben aller Teile; jede Runde spielt in `worldForRound(r)`, der Spawner nimmt die Abschnitte dieser Welt (`borrow` = geliehene Abschnitte, solange eigene fehlen).
+- `src/world/Track.ts`: Stil 1 = jede Kachel ein eigener Block mit `aTile` (Mitte, Zufall); der Vertex-Shader lässt sie ab `TUNING.pixel.buildFar` aufsteigen.
 - `src/world/Scenery.ts`: 4 Deko-Varianten à 40 m, recycelt und gespiegelt.
 - `src/render/bend.ts`: Curved-World (Versatz = Faktor × Abstand²), `bendMaterial` patcht eingebaute Materialien.
 - `src/render/PostFX.ts`: Bloom, Radial-Blur (Boost), Farbsaum (Dimensionssprung), Vignette.

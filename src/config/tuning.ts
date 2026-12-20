@@ -236,6 +236,12 @@ export const TUNING = {
     reactionGap: 0.3, // s Mindestabstand nach Zwang
     minForcedShiftGap: 0.35, // s
   },
+  /** Pixel-Reich: Kacheln steigen vor dir aus der Tiefe auf. */
+  pixel: {
+    buildFar: 60, // m: ab hier beginnen die Kacheln aufzusteigen
+    buildLength: 30, // m: Strecke, auf der sie hochkommen (pro Kachel versetzt)
+    buildDrop: 7, // m: so tief starten sie
+  },
   world: {
     viewDistance: 140, // m
     fogStart: 90, // m

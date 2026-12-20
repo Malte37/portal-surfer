@@ -11,7 +11,7 @@ import { JetParticles } from '../render/Particles';
 import { Ambient } from '../render/Ambient';
 import { GroundFog } from '../render/GroundFog';
 import { Powers, POWER_NAMES } from '../player/Powers';
-import { skinGhostMaterial } from '../render/skin';
+import { setSkinRim, skinGhostMaterial, skinUniforms } from '../render/skin';
 import type { PowerKind } from '../world/PickupField';
 import { DimensionWave } from '../render/materials';
 import { BendDriver, bendMaterial, bendTree, bendUniforms } from '../render/bend';
@@ -30,7 +30,8 @@ import type { ChunkItem } from '../world/Chunk';
 import { BeatClock } from '../audio/BeatClock';
 import { AudioEngine } from '../audio/AudioEngine';
 import { collides, inDim, isFree, obstacleLength, otherDim, type PlayerProbe } from '../world/Collision';
-import { PUMPKIN } from '../world/worlds/pumpkin';
+import { worldForRound, WORLDS } from '../world/worlds';
+import { hazardStyle } from '../render/hazards';
 import type { WorldConfig } from '../world/worlds/WorldConfig';
 import { DimensionSystem, forcingThreat, isPerfectTime } from '../dimension/DimensionSystem';
 import { Gestures, type Gesture } from '../input/Gestures';
@@ -51,7 +52,10 @@ const hex = (n: number): string => '#' + n.toString(16).padStart(6, '0');
 export class Game {
   state: GameState = 'boot';
   readonly events = new Events();
-  private readonly world: WorldConfig = PUMPKIN;
+  private world: WorldConfig = worldForRound(0, DEBUG.world);
+  private readonly libs = new Map<string, ChunkLibrary>();
+  /** Welten, deren Geometrie noch vorgebaut werden muss (auf dem Startbildschirm). */
+  private prepQueue: (() => void)[] = [];
   private readonly gfx: Renderer;
   private readonly loop: Loop;
   private readonly model = new PlayerModel();
@@ -62,7 +66,7 @@ export class Game {
   private readonly wave = new DimensionWave();
   private readonly track: Track;
   private readonly obstacles: ObstacleField;
-  private readonly pickups = new PickupField();
+  private readonly pickups = new PickupField(this.world);
   private readonly boost = new Boost();
   private readonly pickProbe: PickupProbe = { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false };
   private readonly powers = new Powers();
@@ -94,6 +98,8 @@ export class Game {
   private gateZ = 999;
   private readonly tunnel = new Tunnel();
   private inTunnel = false;
+  /** Zuletzt angekündigte Welt (Popup mit Weltnamen beim ersten Betreten). */
+  private worldShown = '';
   /** Pause (App-Wechsel oder Pause-Knopf); Countdown > 0 = gleich geht es weiter. */
   private paused = false;
   private resumeIn = 0;
@@ -107,8 +113,8 @@ export class Game {
   private readonly screens: Screens;
   private readonly hud: Hud;
   private readonly debug: DebugOverlay | null;
-  private readonly scenery = new Scenery();
-  private readonly backdrop = new Backdrop();
+  private readonly scenery = new Scenery(this.world);
+  private readonly backdrop = new Backdrop(this.world);
   private readonly bend = new BendDriver();
   private ambient!: Ambient;
   private readonly groundFog = new GroundFog();
@@ -156,7 +162,7 @@ export class Game {
     this.track = new Track(this.world);
     this.obstacles = new ObstacleField(this.world);
     this.spawner = new Spawner(
-      new ChunkLibrary(this.world.id),
+      (index) => this.libFor(index),
       (item, beatsAhead, speed) => this.spawnItem(item, beatsAhead, speed),
       (index) => this.chunkSpeed(index),
       Math.random,
@@ -225,8 +231,10 @@ export class Game {
     this.obstacles.bend();
     this.pickups.bend();
     this.bend.reset();
+    this.applyWorld(this.world);
     this.applyDimInstant('A');
     this.prewarm();
+    this.queueWorldPrep();
 
     // Audio: Tone.js im Hintergrund vorladen, bei jeder Berührung (Capture) freischalten/fortsetzen
     setTimeout(() => this.audio.preload(), 300);
@@ -335,6 +343,7 @@ export class Game {
       this.pickups.clear();
       this.loop.timeScale = 1;
       this.dim.reset('A');
+      this.setWorld(worldForRound(0, DEBUG.world));
       this.applyDimInstant('A');
       this.audio.sfx?.setJet(0, false);
       this.audio.sfx?.setCollapse(100, false);
@@ -382,6 +391,8 @@ export class Game {
     if (DEBUG.power !== null) this.powers.grant(DEBUG.power);
     this.player.reset();
     this.dim.reset(DEBUG.dim);
+    this.setWorld(worldForRound(DEBUG.round, DEBUG.world));
+    this.worldShown = this.world.id;
     this.applyDimInstant(DEBUG.dim);
     this.obstacles.clear();
     this.pickups.clear();
@@ -518,6 +529,58 @@ export class Game {
     this.events.emit('shift', { to: d });
   }
 
+  // ---------- Welten ----------
+
+  /** Chunk-Bibliothek für Abschnitt `index` (jede Runde ihre Welt). */
+  private libFor(index: number): ChunkLibrary {
+    const w = worldForRound(roleOf(index).round, DEBUG.world);
+    let lib = this.libs.get(w.id);
+    if (!lib) {
+      lib = new ChunkLibrary(w.id, undefined, w.borrow);
+      this.libs.set(w.id, lib);
+    }
+    return lib;
+  }
+
+  /** Welt wechseln (im Tunnel bzw. beim Start): Optik, Farben, Shader-Stil. */
+  private setWorld(w: WorldConfig): void {
+    if (w === this.world) return;
+    this.world = w;
+    this.applyWorld(w);
+    const d = this.dim.active;
+    this.startColorBlend(d, d);
+    this.blendColors(1);
+    this.setJetColor(w[d].jet);
+  }
+
+  private applyWorld(w: WorldConfig): void {
+    this.track.setWorld(w);
+    this.scenery.setWorld(w);
+    this.backdrop.setWorld(w);
+    this.obstacles.setWorld(w);
+    this.pickups.setWorld(w);
+    this.ambient.setWorld(w.A.edge, w.B.edge, w.style);
+    setSkinRim(w.A.rim, w.B.rim);
+    skinUniforms.uSkinStyle.value = w.style;
+    skinUniforms.uCalmSat.value = w.calm?.sat ?? TUNING.render.scenerySat;
+    skinUniforms.uCalmDim.value = w.calm?.dim ?? TUNING.render.sceneryDim;
+    hazardStyle.value = w.style;
+  }
+
+  /** Geometrie der anderen Welten auf dem Startbildschirm vorbauen (ein Teil pro Frame). */
+  private queueWorldPrep(): void {
+    for (const w of WORLDS) {
+      if (w === this.world) continue;
+      this.prepQueue.push(
+        () => this.track.prepare(w),
+        () => this.scenery.prepare(w),
+        () => this.backdrop.prepare(w),
+        () => this.obstacles.prepare(w),
+        () => this.pickups.prepare(w),
+      );
+    }
+  }
+
   // ---------- Farben ----------
 
   private setCols(target: typeof this.colTo, d: 'A' | 'B'): void {
@@ -533,7 +596,7 @@ export class Game {
     this.setCols(this.colFrom, from);
     this.setCols(this.colTo, to);
     this.nightFrom = this.night;
-    this.nightTo = to === 'A' ? 1 : 0;
+    this.nightTo = this.world[to].night;
   }
 
   private applyDimInstant(d: 'A' | 'B'): void {
@@ -582,7 +645,11 @@ export class Game {
       // Tor erreicht das Board auf seinem Beat, dahinter der Tunnel bis zum Rundenwechsel (Abschnittsende)
       this.gateZ = -beatsAhead * m;
       this.gate.visible = true;
-      if (DEBUG.tunnel) this.tunnel.spawn(this.gateZ, (TUNING.chunk.beats - item.beat) * m);
+      if (DEBUG.tunnel) {
+        // Tunnel färbt sich von dieser Welt in die nächste
+        this.tunnel.setColors(this.world.A.jet, worldForRound(this.round + 1, DEBUG.world).A.edge);
+        this.tunnel.spawn(this.gateZ, (TUNING.chunk.beats - item.beat) * m);
+      }
       return;
     }
     if (item.type === 'wagon') {
@@ -633,7 +700,10 @@ export class Game {
     this.t += dt;
     if (this.state === 'run' && !this.paused) this.updateRun(dt, realDt);
     else if (this.state === 'dying') this.updateDying(dt, realDt);
-    else if (this.state === 'title') this.updateTitle(dt);
+    else if (this.state === 'title') {
+      this.updateTitle(dt);
+      this.prepQueue.shift()?.();
+    }
     // Riss-Licht und Warnpfeile pulsieren im Beat der Musik
     this.obstacles.pulse(this.state === 'run' ? this.clock.beat % 1 : (this.t / SECONDS_PER_BEAT) % 1);
 
@@ -774,6 +844,8 @@ export class Game {
     this.shiftFx.update(dt, dz);
     if (this.tunnel.inside > 0.5 && !this.inTunnel) {
       this.inTunnel = true;
+      // Im Tunnel unsichtbar: Welt der nächsten Runde einsetzen
+      this.setWorld(worldForRound(this.round + 1, DEBUG.world));
       this.audio.sfx?.tunnel();
       this.hud.flashShift('#ffffff', false);
     } else if (this.tunnel.inside < 0.5) this.inTunnel = false;
@@ -844,14 +916,19 @@ export class Game {
 
   /** Durchs Portal: neue Runde – schneller, andere Song-Variation, neue Himmelsfarbe. */
   private startRound(r: number): void {
+    const before = this.world;
+    this.setWorld(worldForRound(r, DEBUG.world));
+    const fresh = before !== this.world || this.worldShown !== this.world.id;
+    this.worldShown = this.world.id;
     this.round = r;
-    this.hue = r * TUNING.run.hueShift;
+    // Himmelsfarbe dreht sich erst weiter, wenn eine Welt erneut drankommt
+    this.hue = Math.floor(r / WORLDS.length) * TUNING.run.hueShift;
     this.startColorBlend(this.dim.active, this.dim.active);
     this.blendColors(1);
     this.collapse.portal();
     this.rig.kick();
     this.hud.flashShift('#ffffff', true);
-    this.hud.popup(`RUNDE ${r + 1}`, 'round');
+    this.hud.popup(fresh ? this.world.name.toUpperCase() : `RUNDE ${r + 1}`, 'round');
     this.audio.sfx?.portal();
   }
 

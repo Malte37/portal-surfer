@@ -41,6 +41,7 @@ export class Ambient {
         uColA: { value: new THREE.Color(colorA) },
         uColB: { value: new THREE.Color(colorB) },
         uPx: { value: 1 },
+        uStyle: { value: 0 },
       },
       vertexShader: /* glsl */ `
         ${BEND_GLSL}
@@ -66,7 +67,7 @@ export class Ambient {
           gl_PointSize = uSize * uPx * (0.6 + aSeed * 0.8) / max(1.0, -mv.z) * 10.0;
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 uColA; uniform vec3 uColB;
+        uniform vec3 uColA; uniform vec3 uColB; uniform float uStyle;
         varying float vDim; varying float vTw; varying float vFade;
         void main() {
           vec2 q = gl_PointCoord - 0.5;
@@ -75,6 +76,8 @@ export class Ambient {
           float star = max(0.0, 1.0 - abs(q.x) * 9.0) * max(0.0, 1.0 - abs(q.y) * 2.2) + max(0.0, 1.0 - abs(q.y) * 9.0) * max(0.0, 1.0 - abs(q.x) * 2.2);
           float soft = smoothstep(0.5, 0.0, r);
           float a = mix(soft * soft, max(soft * soft * soft, star * 0.8), vDim) * vTw * vFade;
+          // Pixel-Reich: eckige Pixel statt runder Glut
+          if (uStyle > 0.5) a = step(max(abs(q.x), abs(q.y)), 0.3) * vTw * vFade;
           if (a < 0.01) discard;
           gl_FragColor = vec4(mix(uColA, uColB, vDim) * a * 1.6, a);
         }`,
@@ -85,6 +88,12 @@ export class Ambient {
     this.points = new THREE.Points(g, this.mat);
     this.points.frustumCulled = false;
     this.points.renderOrder = 2;
+  }
+
+  setWorld(colorA: number, colorB: number, style: number): void {
+    (this.mat.uniforms.uColA.value as THREE.Color).setHex(colorA);
+    (this.mat.uniforms.uColB.value as THREE.Color).setHex(colorB);
+    this.mat.uniforms.uStyle.value = style;
   }
 
   /** scroll = gefahrene Strecke (m), px = aktuelle Pixel-Ratio. */

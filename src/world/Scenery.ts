@@ -1,19 +1,20 @@
 // Deko neben der Strecke: wenige vorgebaute Blöcke (beide Dimensionen in einer Geometrie),
-// recycelt wie die Fahrbahn. Ein Draw Call pro Block.
+// recycelt wie die Fahrbahn. Ein Draw Call pro Block. Pro Welt eigener Satz (zwischengespeichert).
 import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
 import { skinMaterial } from '../render/skin';
-import { buildSceneryBlock } from './worlds/pumpkinArt';
+import type { WorldConfig } from './worlds/WorldConfig';
 
 export class Scenery {
   readonly root = new THREE.Group();
   private readonly blocks: THREE.Mesh[] = [];
-  private readonly geos: THREE.BufferGeometry[] = [];
+  private readonly sets = new Map<string, THREE.BufferGeometry[]>();
+  private geos: THREE.BufferGeometry[] = [];
   private next = 0;
 
-  constructor() {
+  constructor(world: WorldConfig) {
     const L = TUNING.scenery.blockLength;
-    for (let i = 0; i < TUNING.scenery.variants; i++) this.geos.push(buildSceneryBlock(i + 1, L));
+    this.geos = this.prepare(world);
     const mat = skinMaterial('wave', { calm: true });
     const count = Math.ceil((TUNING.world.viewDistance + 20) / L) + 1;
     for (let i = 0; i < count; i++) {
@@ -23,6 +24,24 @@ export class Scenery {
       this.blocks.push(m);
     }
     this.next = count;
+  }
+
+  /** Blöcke einer Welt bauen (einmalig). */
+  prepare(world: WorldConfig): THREE.BufferGeometry[] {
+    let set = this.sets.get(world.id);
+    if (!set) {
+      const L = TUNING.scenery.blockLength;
+      set = [];
+      for (let i = 0; i < TUNING.scenery.variants; i++) set.push(world.art.scenery(i + 1, L));
+      this.sets.set(world.id, set);
+    }
+    return set;
+  }
+
+  /** Alle Blöcke sofort auf die neue Welt umstellen (im Tunnel). */
+  setWorld(world: WorldConfig): void {
+    this.geos = this.prepare(world);
+    for (let i = 0; i < this.blocks.length; i++) this.blocks[i].geometry = this.geos[(i * 3) % this.geos.length];
   }
 
   advance(dz: number): void {

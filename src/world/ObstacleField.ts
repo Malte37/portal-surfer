@@ -5,13 +5,12 @@ import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
-import { setSkinRim, skinGhostMaterial, skinMaterial } from '../render/skin';
+import { skinGhostMaterial, skinMaterial } from '../render/skin';
 import { gapMaterial, riftMembraneMaterial } from '../render/hazards';
 import { bendMaterial, bendTree } from '../render/bend';
-import { buildObstacleSkins } from './worlds/pumpkinArt';
 import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
-import type { WorldConfig } from './worlds/WorldConfig';
+import type { ObstacleSkins, WorldConfig } from './worlds/WorldConfig';
 
 type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow';
 
@@ -80,18 +79,21 @@ export class ObstacleField {
   /** Blinkt im Beat: Warnpfeile, Mover-Pfeil. */
   private readonly blinkMat: THREE.MeshBasicMaterial;
   /** Verschiedene Aussehen pro Typ (gleiche Hitbox). */
-  private readonly variants: { low: THREE.BufferGeometry[]; wall: THREE.BufferGeometry[] };
+  private variants: { low: THREE.BufferGeometry[]; wall: THREE.BufferGeometry[] };
+  private readonly skinSets = new Map<string, ObstacleSkins>();
   private variantSeed = 0;
   /** Loch mit Tiefe (Shader) und Riss-Membran je Dimension. */
   private readonly gapMats: Record<DimTag, THREE.ShaderMaterial>;
   private readonly membraneMats: Record<Dim, THREE.ShaderMaterial>;
+  /** Alle Bodenschatten in einem Draw Call. */
+  private readonly blobs: THREE.InstancedMesh;
+  private readonly blobM = new THREE.Matrix4();
 
   constructor(world: WorldConfig) {
     this.ghostMats = { A: skinGhostMaterial(world.A.ghost, 'any'), B: skinGhostMaterial(world.B.ghost, 'any') };
     this.skinGhost = { A: skinGhostMaterial(world.A.ghost, 'A'), B: skinGhostMaterial(world.B.ghost, 'B') };
-    setSkinRim(world.A.edge, world.B.ghost);
     this.skinMats = { both: skinMaterial('wave', { fog: false }), A: skinMaterial('A', { fog: false }), B: skinMaterial('B', { fog: false }) };
-    const skins = buildObstacleSkins(O);
+    const skins = this.prepare(world);
     this.variants = { low: skins.lowVariants, wall: skins.wallVariants };
     this.riftBase = { A: new THREE.Color(world.B.ghost), B: new THREE.Color(world.A.ghost) };
     this.riftMats = {
@@ -172,18 +174,17 @@ export class ObstacleField {
     blobGeo.rotateX(-Math.PI / 2);
     blobGeo.translate(0, 0.035, 0);
     const blobMat = new THREE.MeshBasicMaterial({ map: softShadowTexture(), color: 0x000000, transparent: true, opacity: O.shadowOpacity, depthWrite: false });
+    this.blobs = new THREE.InstancedMesh(blobGeo, blobMat, 32);
+    this.blobs.frustumCulled = false;
+    this.blobs.renderOrder = -1;
+    this.blobs.count = 0;
+    this.root.add(this.blobs);
 
     // --- Pools ---
     const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, spike?: THREE.BufferGeometry, rift?: THREE.BufferGeometry, blob?: [number, number]) => () => {
       const m = new THREE.Mesh(geo, mat);
       m.userData.solid = mat;
-      if (blob) {
-        const b = new THREE.Mesh(blobGeo, blobMat);
-        b.scale.set(blob[0], 1, blob[1]);
-        b.renderOrder = -1;
-        m.add(b);
-        m.userData.blob = b;
-      }
+      if (blob) m.userData.blob = blob;
       if (spike) {
         const s = new THREE.Mesh(spike, glowMat);
         m.add(s);
@@ -244,6 +245,41 @@ export class ObstacleField {
     };
   }
 
+  /** Skins einer Welt bauen (einmalig). */
+  prepare(world: WorldConfig): ObstacleSkins {
+    let sk = this.skinSets.get(world.id);
+    if (!sk) {
+      sk = world.art.obstacles(O);
+      this.skinSets.set(world.id, sk);
+    }
+    return sk;
+  }
+
+  /** Neue Welt: Aussehen und Farben aller Hindernisse (auch gerade sichtbarer) tauschen. */
+  setWorld(world: WorldConfig): void {
+    const sk = this.prepare(world);
+    this.variants = { low: sk.lowVariants, wall: sk.wallVariants };
+    const pick = (list: THREE.BufferGeometry[]) => (m: THREE.Mesh) => {
+      m.geometry = list[((m.userData.variant as number | undefined) ?? 0) % list.length];
+    };
+    this.pools.low.each(pick(sk.lowVariants));
+    this.pools.wall.each(pick(sk.wallVariants));
+    this.pools.mover.each((m) => (m.geometry = sk.mover));
+    this.pools.riftwall.each((m) => (m.geometry = sk.riftFrame));
+    this.pools.tentacle.each((m) => (m.geometry = sk.tentacle));
+    const { A, B } = world;
+    (this.ghostMats.A.uniforms.uColor.value as THREE.Color).setHex(A.ghost);
+    (this.ghostMats.B.uniforms.uColor.value as THREE.Color).setHex(B.ghost);
+    (this.skinGhost.A.uniforms.uColor.value as THREE.Color).setHex(A.ghost);
+    (this.skinGhost.B.uniforms.uColor.value as THREE.Color).setHex(B.ghost);
+    this.riftBase.A.setHex(B.ghost);
+    this.riftBase.B.setHex(A.ghost);
+    this.gapWallMats.A.color.setHex(B.ghost);
+    this.gapWallMats.B.color.setHex(A.ghost);
+    (this.membraneMats.A.uniforms.uOther.value as THREE.Color).setHex(B.ghost);
+    (this.membraneMats.B.uniforms.uOther.value as THREE.Color).setHex(A.ghost);
+  }
+
   spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0): void {
     const o: Obstacle = this.free.pop() ?? {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
@@ -283,6 +319,7 @@ export class ObstacleField {
         const v = this.variants[kind];
         this.variantSeed = (this.variantSeed + 1 + Math.floor(Math.random() * (v.length - 1))) % v.length;
         m.geometry = v[this.variantSeed];
+        m.userData.variant = this.variantSeed;
       }
       const rift = m.userData.rift as THREE.Mesh | undefined;
       if (rift && dim !== 'both') rift.material = this.riftMats[dim];
@@ -347,8 +384,6 @@ export class ObstacleField {
       const s = m.userData.spikes as THREE.Mesh | undefined;
       const r = m.userData.rift as THREE.Mesh | undefined;
       if (s) s.visible = !ghost;
-      const blob = m.userData.blob as THREE.Mesh | undefined;
-      if (blob) blob.visible = !ghost;
       if (r) r.visible = !ghost && o.dim !== 'both';
       if (m.userData.hideWhenGhost) m.visible = !ghost;
       const arrow = m.userData.arrow as THREE.Mesh | undefined;
@@ -406,6 +441,24 @@ export class ObstacleField {
         this.place(o);
       }
     }
+    this.syncBlobs();
+  }
+
+  /** Bodenschatten unter sichtbaren, festen Hindernissen (ein InstancedMesh). */
+  private syncBlobs(): void {
+    let n = 0;
+    const max = this.blobs.instanceMatrix.count;
+    for (const o of this.active) {
+      if (o.ghost || o.smashT >= 0) continue;
+      for (const m of o.pieces) {
+        const b = m.userData.blob as [number, number] | undefined;
+        if (!b || !m.visible || n >= max) continue;
+        this.blobM.makeScale(b[0], 1, b[1]).setPosition(m.position.x, 0, m.position.z);
+        this.blobs.setMatrixAt(n++, this.blobM);
+      }
+    }
+    this.blobs.count = n;
+    if (n) this.blobs.instanceMatrix.needsUpdate = true;
   }
 
   /** Tentakel: Schatten wandert vor, dann schlägt er von oben auf die Spur. */
@@ -481,11 +534,12 @@ export class ObstacleField {
 
   bend(): void {
     bendTree(this.root);
-    for (const m of [...Object.values(this.gapWallMats), ...Object.values(this.riftMats), this.blinkMat, ...Object.values(this.skinMats)]) bendMaterial(m);
+    for (const m of [...Object.values(this.gapWallMats), ...Object.values(this.riftMats), this.blinkMat, ...Object.values(this.skinMats), this.blobs.material as THREE.Material]) bendMaterial(m);
   }
 
   clear(): void {
     while (this.active.length) this.recycle(this.active.pop()!);
+    this.blobs.count = 0;
   }
 
   private recycle(o: Obstacle): void {

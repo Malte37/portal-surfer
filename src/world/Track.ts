@@ -1,73 +1,176 @@
-// Endlose Fahrbahn aus recycelten 20-m-Segmenten, 3 Spuren.
+// Endlose Fahrbahn aus recycelten 20-m-Segmenten, 3 Spuren. Zwei Bauarten je nach Welt:
+// Stil 0 = nasses Pflaster (Kürbis-Nacht), Stil 1 = Voxel-Kacheln, die vor dir aus der Tiefe
+// aufsteigen und hinter dir zerfallen (Pixel-Reich).
 import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
-import { dimMaterial } from '../render/materials';
+import { dimMaterial, waveUniforms } from '../render/materials';
 import { mergeSimple } from '../render/geometry';
 import type { DimColors, WorldConfig } from './worlds/WorldConfig';
 import { bendUniforms } from '../render/bend';
 
 const ROAD_W = 7.8;
+/** Voxel-Kachel: 7 Spalten (Spuren liegen mittig auf Kacheln), 16 Reihen pro Segment. */
+const TILE_W = ROAD_W / 7;
+const TILE_L = 1.25;
 
-/**
- * Nasse Fahrbahn (gefakt): verschwommene Spiegelstreifen der leuchtenden Ränder und Spurlinien,
- * leicht flimmernd wie Pfützen. Läuft im Shader, kostet keine zusätzlichen Draw Calls.
- */
-/** Phase der Pfosten (z des ersten Segments), damit die Lichtkegel mitlaufen. */
-const roadPhase = { value: 0 };
+/** Geteilte Uniforms der Fahrbahn (alle drei Materialien). */
+const roadUni = {
+  /** Phase der Pfosten (z des ersten Segments), damit Muster und Lichtkegel mitlaufen. */
+  uRoadPhase: { value: 0 },
+  uStyle: { value: 0 },
+  uBuildFar: { value: TUNING.pixel.buildFar },
+  uBuildLen: { value: TUNING.pixel.buildLength },
+  uBuildDrop: { value: TUNING.pixel.buildDrop },
+};
 
-function wetRoad(mat: THREE.MeshStandardMaterial, A: DimColors, B: DimColors): THREE.MeshStandardMaterial {
+/** Kacheln steigen auf (Stil 1): Vertex-Patch für alle Fahrbahn-Materialien. */
+function buildPatch(shader: THREE.WebGLProgramParametersWithUniforms): void {
+  Object.assign(shader.uniforms, roadUni, waveUniforms, { uTime: bendUniforms.uTime });
+  // uTime deklariert der Biege-Patch (BEND_GLSL) – hier nur nutzen
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+      attribute vec4 aTile;
+      uniform float uStyle; uniform float uBuildFar; uniform float uBuildLen; uniform float uBuildDrop;
+      uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo;
+      varying vec3 vTileLocal; varying float vTileRnd;`,
+    )
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vTileLocal = vec3(0.0); vTileRnd = 0.0;
+      if (uStyle > 0.5) {
+        vec3 c = vec3(aTile.x, 0.0, aTile.y);
+        vTileLocal = transformed - c;
+        vTileRnd = aTile.z;
+        vec4 tw = modelMatrix * vec4(c, 1.0);
+        float d = -tw.z;
+        // vorn: Kachel steigt aus der Tiefe (jede mit eigenem Zeitversatz), hinten: zerfällt
+        float far = uBuildFar - aTile.z * uBuildLen * 0.8;
+        float k = 1.0 - smoothstep(far - uBuildLen, far, d);
+        k *= smoothstep(-9.0 - aTile.z * 6.0, -3.0 - aTile.z * 4.0, d);
+        float e = k * k * (3.0 - 2.0 * k);
+        transformed = c + vTileLocal * mix(0.35, 1.0, e);
+        transformed.y -= (1.0 - e) * uBuildDrop * (0.6 + aTile.z * 0.8);
+        // Glitch-Dimension: Randkacheln zucken in kleinen Stufen
+        float dimT = distance(tw.xyz, uWaveOrigin) < uWaveRadius ? uTo : uFrom;
+        float g = step(0.86, fract(sin(aTile.z * 91.7 + floor(uTime * 7.0)) * 437.5)) * step(2.9, abs(aTile.x));
+        transformed.y += dimT * g * (aTile.w - 0.5) * 0.5;
+      }`,
+    );
+}
+
+function patched<T extends THREE.Material>(mat: T, key: string, frag?: (shader: THREE.WebGLProgramParametersWithUniforms) => void): T {
   const prev = mat.onBeforeCompile.bind(mat);
-  const uEdgeA = { value: new THREE.Color(A.edge) };
-  const uEdgeB = { value: new THREE.Color(B.edge) };
-  const uLineA = { value: new THREE.Color(A.line) };
-  const uLineB = { value: new THREE.Color(B.line) };
-  const uPoolA = { value: new THREE.Color(0xffa64a) };
-  const uPoolB = { value: new THREE.Color(0xfff0f8) };
   mat.onBeforeCompile = (shader, r) => {
     prev(shader, r);
-    Object.assign(shader.uniforms, { uEdgeA, uEdgeB, uLineA, uLineB, uPoolA, uPoolB, uWetTime: bendUniforms.uTime, uRoadPhase: roadPhase, uRoadLight: { value: TUNING.render.roadLight } });
+    buildPatch(shader);
+    frag?.(shader);
+  };
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
+/**
+ * Fahrbahn-Shader: Stil 0 = Pflaster mit gefakten nassen Spiegelstreifen und Lichtkegeln,
+ * Stil 1 = Voxel-Kacheln mit Kanten-Glanz, in der Glitch-Dimension leuchtet das Raster.
+ * Muster laufen in Fahrbahn-Koordinaten (z minus Phase) mit der Strecke mit.
+ */
+function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMaterial; uni: Record<string, { value: THREE.Color }> } {
+  const uni = {
+    uEdgeA: { value: new THREE.Color(A.edge) },
+    uEdgeB: { value: new THREE.Color(B.edge) },
+    uLineA: { value: new THREE.Color(A.line) },
+    uLineB: { value: new THREE.Color(B.line) },
+    uPoolA: { value: new THREE.Color(A.pool) },
+    uPoolB: { value: new THREE.Color(B.pool) },
+  };
+  const mat = dimMaterial(new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.2 }), A.road, B.road);
+  patched(mat, 'road', (shader) => {
+    Object.assign(shader.uniforms, uni, { uWetTime: bendUniforms.uTime, uRoadLight: { value: TUNING.render.roadLight } });
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uEdgeA; uniform vec3 uEdgeB; uniform vec3 uLineA; uniform vec3 uLineB; uniform float uWetTime; uniform vec3 uPoolA; uniform vec3 uPoolB; uniform float uRoadPhase; uniform float uRoadLight;')
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uEdgeA; uniform vec3 uEdgeB; uniform vec3 uLineA; uniform vec3 uLineB; uniform float uWetTime; uniform vec3 uPoolA; uniform vec3 uPoolB;
+        uniform float uRoadPhase; uniform float uRoadLight; uniform float uStyle;
+        varying vec3 vTileLocal; varying float vTileRnd;`,
+      )
       .replace(
         '#include <alphamap_fragment>',
         `#include <alphamap_fragment>
-        // Pflaster: versetzte Steine mit Fugen, leicht unterschiedliche Helligkeit
-        vec2 tc = vec2(vDimWorld.x * 1.25, vDimWorld.z * 0.8);
-        tc.x += step(1.0, mod(floor(tc.y), 2.0)) * 0.5;
-        vec2 tf = abs(fract(tc) - 0.5);
-        float seam = smoothstep(0.41, 0.48, max(tf.x, tf.y));
-        float stoneH = fract(sin(dot(floor(tc), vec2(12.9898, 78.233))) * 43758.5453);
-        diffuseColor.rgb *= (0.82 + 0.3 * stoneH) * (1.0 - seam * 0.6);`,
+        float rz = vDimWorld.z - uRoadPhase;
+        float seam; float stoneH;
+        if (uStyle < 0.5) {
+          // Pflaster: versetzte Steine mit Fugen, leicht unterschiedliche Helligkeit
+          vec2 tc = vec2(vDimWorld.x * 1.25, rz * 0.8);
+          tc.x += step(1.0, mod(floor(tc.y), 2.0)) * 0.5;
+          vec2 tf = abs(fract(tc) - 0.5);
+          seam = smoothstep(0.41, 0.48, max(tf.x, tf.y));
+          stoneH = fract(sin(dot(floor(tc), vec2(12.9898, 78.233))) * 43758.5453);
+          diffuseColor.rgb *= (0.82 + 0.3 * stoneH) * (1.0 - seam * 0.6);
+        } else {
+          // Voxel-Kachel: Kante, Glanz oben links, Schatten unten rechts, leichte Farbstreuung
+          vec2 q = vTileLocal.xz / vec2(${(TILE_W / 2).toFixed(4)}, ${(TILE_L / 2).toFixed(4)});
+          float side = step(0.02, -vTileLocal.y);
+          float m = max(abs(q.x), abs(q.y));
+          seam = max(smoothstep(0.86, 0.96, m), side);
+          stoneH = vTileRnd;
+          float bevel = step(0.74, -q.x) + step(0.74, -q.y) - step(0.74, q.x) - step(0.74, q.y);
+          float lane = step(abs(abs(vDimWorld.x) - ${TILE_W.toFixed(4)}), ${(TILE_W / 2).toFixed(4)});
+          diffuseColor.rgb *= (0.86 + 0.18 * stoneH) * (1.0 + bevel * 0.12) * (1.0 - lane * 0.12) * (1.0 - seam * 0.5);
+        }`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        // Fugen matt, Steine nass glänzend
-        roughnessFactor = mix(roughnessFactor * (0.7 + 0.5 * stoneH), 0.95, seam);`,
+        // Fugen matt, Steine nass glänzend; Voxel eher matt
+        roughnessFactor = uStyle < 0.5 ? mix(roughnessFactor * (0.7 + 0.5 * stoneH), 0.95, seam) : mix(0.55 + 0.2 * stoneH, 0.95, seam);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         {
           float ax = abs(vDimWorld.x);
-          float puddle = 0.55 + 0.45 * sin(vDimWorld.z * 0.37 + sin(vDimWorld.x * 1.7) * 2.0) * sin(vDimWorld.z * 0.11 - uWetTime * 0.4);
+          float wet = uStyle < 0.5 ? 1.0 : 0.35;
+          float puddle = 0.55 + 0.45 * sin(rz * 0.349 + sin(vDimWorld.x * 1.7) * 2.0) * sin(rz * 0.1047 - uWetTime * 0.4);
           float edge = exp(-pow((ax - 3.55) / 0.45, 2.0));
-          float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(vDimWorld.z * 1.256));
+          float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(rz * 1.2566));
           vec3 ec = mix(uEdgeA, uEdgeB, dimT);
           vec3 lc = mix(uLineA, uLineB, dimT);
-          totalEmissiveRadiance += (ec * edge * 0.55 + lc * line * 0.18) * puddle * (1.0 - seam * 0.7);
-          // Lichtkegel der Laternenpfosten (alle 10 m an beiden Rändern)
-          float pz = mod(vDimWorld.z - uRoadPhase + 5.0, 10.0) - 5.0;
+          totalEmissiveRadiance += (ec * edge * 0.55 + lc * line * 0.18) * puddle * (1.0 - seam * 0.7) * wet;
+          // Lichtkegel der Pfosten (alle 10 m an beiden Rändern)
+          float pz = mod(rz + 5.0, 10.0) - 5.0;
           float pool = exp(-pz * pz / 5.0) * exp(-pow(ax - 3.0, 2.0) / 1.6);
           totalEmissiveRadiance += mix(uPoolA, uPoolB, dimT) * pool * uRoadLight * (0.75 + 0.25 * puddle);
+          // Glitch-Dimension: Raster glimmt, Lauflicht zieht über die Kacheln
+          if (uStyle > 0.5) {
+            float sweep = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(rz * 0.6981 + uWetTime * 3.0), 6.0);
+            totalEmissiveRadiance += lc * seam * (1.0 - step(0.02, -vTileLocal.y)) * dimT * sweep * 0.6;
+          }
         }`,
       );
-  };
-  mat.customProgramCacheKey = () => 'wetRoad';
-  return mat;
+  });
+  return { mat, uni };
 }
 
-function buildSegmentGeometry(): { road: THREE.BufferGeometry; lines: THREE.BufferGeometry; edges: THREE.BufferGeometry } {
+/** Kachel-Attribut: Mitte (x, z), Zufall, zweiter Zufall. */
+function withTile(g: THREE.BufferGeometry, cx: number, cz: number, rnd: number, rnd2: number): THREE.BufferGeometry {
+  const n = g.attributes.position.count;
+  const a = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) a.set([cx, cz, rnd, rnd2], i * 4);
+  g.setAttribute('aTile', new THREE.BufferAttribute(a, 4));
+  return g;
+}
+
+interface SegGeo {
+  road: THREE.BufferGeometry;
+  lines: THREE.BufferGeometry;
+  edges: THREE.BufferGeometry;
+}
+
+function buildSegmentGeometry(): SegGeo {
   const L = TUNING.world.segmentLength;
   const road = new THREE.PlaneGeometry(ROAD_W, L, 1, 10); // Zwischenschritte für die Biegung
   road.rotateX(-Math.PI / 2);
@@ -107,24 +210,113 @@ function buildSegmentGeometry(): { road: THREE.BufferGeometry; lines: THREE.Buff
   return { road, lines, edges: mergeSimple(e) };
 }
 
+/** Pixel-Reich: jede Kachel ein eigener flacher Block (Deckel + Seiten), Rand aus Leuchtwürfeln. */
+function buildPixelSegment(): SegGeo {
+  const L = TUNING.world.segmentLength;
+  let seed = 917;
+  const rnd = (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const tiles: THREE.BufferGeometry[] = [];
+  const lines: THREE.BufferGeometry[] = [];
+  const edges: THREE.BufferGeometry[] = [];
+  const rows = Math.round(L / TILE_L);
+  for (let j = 0; j < rows; j++) {
+    const cz = -L / 2 + (j + 0.5) * TILE_L;
+    for (let i = -3; i <= 3; i++) {
+      const cx = i * TILE_W;
+      const r = rnd();
+      const r2 = rnd();
+      const g = new THREE.BoxGeometry(TILE_W, 0.6, TILE_L);
+      // Unterseite weglassen (nie sichtbar): Index-Gruppe 3 ist −y
+      const idx = Array.from(g.index!.array);
+      idx.splice(3 * 6, 6);
+      g.setIndex(idx);
+      g.translate(cx, -0.3, cz);
+      tiles.push(withTile(g, cx, cz, r, r2));
+      // Spurtrenner: kleine Leuchtquadrate auf den Trenn-Kacheln, jede zweite Reihe
+      if (Math.abs(i) === 1 && j % 2 === 0) {
+        const d = new THREE.PlaneGeometry(0.16, 0.55);
+        d.rotateX(-Math.PI / 2);
+        d.translate(cx > 0 ? 1.1 : -1.1, 0.012, cz);
+        lines.push(withTile(d, cx, cz, r, r2));
+      }
+    }
+    // Rand: Leuchtwürfel-Reihe, alle 10 m ein Fackel-Pfeiler
+    for (const sx of [-1, 1]) {
+      const r = rnd();
+      const ex = sx * (ROAD_W / 2 + 0.12);
+      const b = new THREE.BoxGeometry(0.3, 0.26, TILE_L * 0.82);
+      b.translate(ex, 0.13, cz);
+      edges.push(withTile(b, ex, cz, r, rnd()));
+      if (j % 8 === 0) {
+        const px = sx * (ROAD_W / 2 + 0.45);
+        const p = new THREE.BoxGeometry(0.22, 1.5, 0.22);
+        p.translate(px, 0.75, cz);
+        const h = new THREE.BoxGeometry(0.42, 0.42, 0.42);
+        h.translate(px, 1.7, cz);
+        edges.push(withTile(mergeSimple([p, h]), px, cz, r, 0.5));
+      }
+    }
+  }
+  return { road: mergeSimple(tiles), lines: mergeSimple(lines), edges: mergeSimple(edges) };
+}
+
 export class Track {
   readonly root = new THREE.Group();
   private readonly segments: THREE.Group[] = [];
+  private readonly geos: SegGeo[] = [];
+  private readonly road: ReturnType<typeof roadMaterial>;
+  private readonly lineMat: THREE.MeshBasicMaterial;
+  private readonly edgeMat: THREE.MeshBasicMaterial;
+
   constructor(world: WorldConfig) {
     const L = TUNING.world.segmentLength;
-    const { road, lines, edges } = buildSegmentGeometry();
+    this.geos[0] = buildSegmentGeometry();
     const { A, B } = world;
-    const roadMat = wetRoad(dimMaterial(new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.2 }), A.road, B.road), A, B);
-    const lineMat = dimMaterial(new THREE.MeshBasicMaterial(), A.line, B.line);
-    const edgeMat = dimMaterial(new THREE.MeshBasicMaterial(), A.edge, B.edge);
+    this.road = roadMaterial(A, B);
+    this.lineMat = patched(dimMaterial(new THREE.MeshBasicMaterial(), A.line, B.line), 'roadLine');
+    this.edgeMat = patched(dimMaterial(new THREE.MeshBasicMaterial(), A.edge, B.edge), 'roadEdge');
     const count = Math.ceil(TUNING.world.viewDistance / L) + 2;
+    const g = this.geos[0];
     for (let i = 0; i < count; i++) {
       const seg = new THREE.Group();
-      seg.add(new THREE.Mesh(road, roadMat), new THREE.Mesh(lines, lineMat), new THREE.Mesh(edges, edgeMat));
+      seg.add(new THREE.Mesh(g.road, this.road.mat), new THREE.Mesh(g.lines, this.lineMat), new THREE.Mesh(g.edges, this.edgeMat));
       seg.position.z = L - i * L;
       this.root.add(seg);
       this.segments.push(seg);
     }
+    this.setWorld(world);
+  }
+
+  /** Farben und Bauart der Welt übernehmen (im Tunnel, nicht sichtbar). */
+  setWorld(world: WorldConfig): void {
+    const { A, B } = world;
+    const u = this.road.uni;
+    u.uEdgeA.value.setHex(A.edge);
+    u.uEdgeB.value.setHex(B.edge);
+    u.uLineA.value.setHex(A.line);
+    u.uLineB.value.setHex(B.line);
+    u.uPoolA.value.setHex(A.pool);
+    u.uPoolB.value.setHex(B.pool);
+    setDimColors(this.road.mat, A.road, B.road);
+    setDimColors(this.lineMat, A.line, B.line);
+    setDimColors(this.edgeMat, A.edge, B.edge);
+    roadUni.uStyle.value = world.style;
+    this.geos[world.style] ??= world.style === 1 ? buildPixelSegment() : buildSegmentGeometry();
+    const g = this.geos[world.style];
+    for (const seg of this.segments) {
+      const [r, l, e] = seg.children as THREE.Mesh[];
+      r.geometry = g.road;
+      l.geometry = g.lines;
+      e.geometry = g.edges;
+    }
+  }
+
+  /** Geometrie vorab bauen (Ladebildschirm statt Tunnel). */
+  prepare(world: WorldConfig): void {
+    this.geos[world.style] ??= world.style === 1 ? buildPixelSegment() : buildSegmentGeometry();
   }
 
   /** Welt bewegt sich um dz auf den Spieler zu. */
@@ -135,6 +327,13 @@ export class Track {
       seg.position.z += dz;
       if (seg.position.z > L * 1.5) seg.position.z -= total;
     }
-    roadPhase.value = this.segments[0].position.z;
+    roadUni.uRoadPhase.value = this.segments[0].position.z;
   }
+}
+
+/** Grundfarben eines dimMaterial nachträglich ändern. */
+function setDimColors(mat: THREE.Material, a: number, b: number): void {
+  const d = mat.userData.dimColors as { a: THREE.Color; b: THREE.Color } | undefined;
+  d?.a.setHex(a);
+  d?.b.setHex(b);
 }

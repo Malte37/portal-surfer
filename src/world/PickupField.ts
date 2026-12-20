@@ -7,7 +7,8 @@ import { Pool } from '../core/Pool';
 import { bendMaterial } from '../render/bend';
 import { mergeSimple, zigzag } from '../render/geometry';
 import { skinMaterial } from '../render/skin';
-import { buildPowerSkins, buildWagonSkins } from './worlds/pumpkinArt';
+import { buildPowerSkins } from './worlds/pumpkinArt';
+import type { WagonSkins, WorldConfig } from './worlds/WorldConfig';
 import type { Dim, DimTag } from './Collision';
 
 export type PickupType = 'ramp' | 'rail' | 'ring' | 'wagon' | 'power';
@@ -178,7 +179,9 @@ export class PickupField {
   readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0 };
   private readonly tmpMat = new THREE.Matrix4();
 
-  constructor() {
+  private readonly wagonSets = new Map<string, WagonSkins>();
+
+  constructor(world: WorldConfig) {
     const lime = PALETTE.boost;
     const ghostOf = (c: number): THREE.MeshBasicMaterial =>
       new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.16, depthWrite: false, fog: false });
@@ -261,7 +264,7 @@ export class PickupField {
 
     // Waggon (gibt es in beiden Dimensionen) und Power-up-Kapseln: Comic-Skins
     const skin = skinMaterial('wave', { fog: false });
-    const wagonSkins = buildWagonSkins(WG);
+    const wagonSkins = this.prepare(world);
     const powerSkins = buildPowerSkins();
 
     this.solid = {
@@ -303,6 +306,26 @@ export class PickupField {
       }, 4),
       power: new Pool(() => group(powerSkins.map((g) => new THREE.Mesh(g, skin))), 2),
     };
+  }
+
+  /** Waggons einer Welt bauen (einmalig). */
+  prepare(world: WorldConfig): WagonSkins {
+    let w = this.wagonSets.get(world.id);
+    if (!w) {
+      w = world.art.wagons(WG);
+      this.wagonSets.set(world.id, w);
+    }
+    return w;
+  }
+
+  /** Neue Welt: Waggons (auch gerade sichtbare) tauschen. */
+  setWorld(world: WorldConfig): void {
+    const w = this.prepare(world);
+    this.pools.wagon.each((g) => {
+      const [ramp, cars] = g.children as THREE.Mesh[];
+      ramp.geometry = w.ramp;
+      cars.geometry = w.car;
+    });
   }
 
   /** Alle Materialien biegen (Kurven/Hügel). */

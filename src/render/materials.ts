@@ -49,6 +49,7 @@ export class DimensionWave {
 export function dimMaterial<T extends THREE.MeshStandardMaterial | THREE.MeshBasicMaterial>(mat: T, colorA: number, colorB: number): T {
   const uColA = { value: new THREE.Color(colorA) };
   const uColB = { value: new THREE.Color(colorB) };
+  mat.userData.dimColors = { a: uColA.value, b: uColB.value };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, waveUniforms, { uColA, uColB });
     shader.vertexShader = shader.vertexShader
