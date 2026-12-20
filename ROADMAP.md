@@ -77,7 +77,8 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 ## M6 – Weitere Welten
 
 - [x] Weltwechsel: Portal, Tunnel-Sequenz, Atempause-Chunk (läuft am Rundenende; der eigentliche Welt-Tausch kommt mit der zweiten Welt)
-- [ ] Pixel-Reich (A/B, Twist, Song, 12 Chunks) – Etappe 1 ✓: Look A/B, Kachel-Twist, Weltwechsel im Tunnel; Etappe 2 ✓: 12 eigene Abschnitte + Atempause, Bröckel-Gruben; offen: eigener Song
+- [x] Pixel-Reich (A/B, Twist, Song, 12 Chunks) – Etappe 1 ✓: Look A/B, Kachel-Twist, Weltwechsel im Tunnel; Etappe 2 ✓: 12 eigene Abschnitte + Atempause, Bröckel-Gruben; Etappe 3 ✓: eigener Chiptune-Song „Letztes Leben“
+- [x] Seitenwand-Fahren (Wallride) in allen Welten, 4 Abschnitte (Kürbis d2/d3, Pixel d2/d4)
 - [ ] Kipp-Wüste (A/B, Roll-Twist, Song, 12 Chunks)
 - [ ] Nexus-Modus nach der letzten Welt
 - [ ] 10 weltneutrale Chunks
@@ -193,6 +194,9 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 20.12.2026: Optimierung bei gleicher Optik: Skin-Teile der verdeckten Dimension fallen im Vertex-Shader zusammen statt per discard (iPhone-GPU kann Verdecktes wieder früh verwerfen); alle Bodenschatten in einem Draw Call; 16-Bit-Indizes; Pflaster-Muster läuft jetzt mit der Strecke mit (stand vorher still).
 - 20.12.2026: Musik-Start auf dem iPhone: Pegel der Musik-Busse werden hart neu gesetzt, sobald die Audio-Uhr wirklich läuft (vorher kam Musik erst nach dem ersten Dimensionswechsel).
 - 20.12.2026: Grind-Rails in Weltfarben (DimColors.rail): Kürbis A orange/lila Spirale, B Zuckerstange, Pixel A Gold-Blöcke, B Cyan/Magenta. Pfeile auf der Fahrbahn bleiben gelb als Spiel-Signal.
+- 20.12.2026: Jede Welt hat ihren Song (gleiches Tempo 150 BPM, damit der Takt der Abschnitte bleibt). Die Song-Variation richtet sich nach dem wievielten Besuch der Welt. Songs können eine leise Strophe (Einstieg, Aufbau, Portal-Pause, mit Melodie) und einen Refrain (Höhepunkt) haben.
+- 20.12.2026: Pixel-Song „Letztes Leben“ (C-Dur mit Moll-Schatten): Teil 1 sehnsüchtig (Royal-Road-Refrain), Teil 2 dramatisch (andalusische Kadenz), Teil 3 Hymne. A = 8-Bit (Dreieck-Bass, Puls-Lead mit Echo), B = Glitch (verzerrte Säge, verstimmtes Lead mit Stottern).
+- 20.12.2026: Seitenwand: Fairness-Prüfung kennt das Wandfahren (an der Wand nur die Riss-Wand gefährlich; Abspringen landet sofort in der Randspur – konservativ). Wand-Ringe ohne Innenscheibe (Draw Calls). Hinweis „AN DIE WAND“ in den ersten Runs. Debug: `wallride=0`.
 
 ## Offene Fragen
 

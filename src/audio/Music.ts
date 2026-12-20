@@ -3,7 +3,7 @@
 import type * as ToneNS from 'tone';
 import { TUNING } from '../config/tuning';
 import { melodyEvents, transpose, type NoteEvent, type SongDef, type SongPart } from './songs/SongDef';
-import { arrangementAt } from './levels';
+import { arrangementAt, partForRound } from './levels';
 
 /** Song-Teil in einer Tonart, fertig umgerechnet (wird zwischengespeichert). */
 interface PreparedPart {
@@ -15,7 +15,12 @@ interface PreparedPart {
   leads: NoteEvent[][];
   leadsUp: string[][];
   bassNotes: Record<string, string>[];
+  /** Eine Oktave höher (Dreieck-Bass, sonst auf Handy-Lautsprechern unhörbar). */
+  bassUp: Record<string, string>[];
 }
+
+/** Welcher Song in welcher Runde läuft (visit = wievielter Besuch der Welt). */
+export type SongSelect = (round: number) => { id: string; visit: number };
 
 type T = typeof ToneNS;
 
@@ -35,6 +40,16 @@ const DB = {
   arpB: -28,
   leadA: -17,
   leadB: -22,
+  cBassA: -9,
+  cLeadA: -19,
+  cArpA: -29,
+  cStabA: -27,
+  cPadA: -25,
+  cBassB: -14,
+  cLeadB: -22,
+  cArpB: -29,
+  cStabB: -30,
+  cPadB: -28,
 };
 
 export class Music {
@@ -88,6 +103,22 @@ export class Music {
   private dropHit = false;
   private danger = 0;
 
+  // Pixel-Reich (Chiptune): A 8-Bit, B Glitch
+  private readonly cBassA: ToneNS.Synth;
+  private readonly cLeadA: ToneNS.Synth;
+  private readonly cArpA: ToneNS.Synth;
+  private readonly cStabA: ToneNS.PolySynth;
+  private readonly cPadA: ToneNS.PolySynth;
+  private readonly cBassB: ToneNS.MonoSynth;
+  private readonly cLeadB: ToneNS.Synth;
+  private readonly cArpB: ToneNS.Synth;
+  private readonly cStabB: ToneNS.PolySynth;
+  private readonly cPadB: ToneNS.PolySynth;
+
+  private readonly songs = new Map<string, SongDef>();
+  private readonly song: SongDef;
+  /** Vom Spiel gesetzt: Song pro Runde (Welt). */
+  songFor: SongSelect | null = null;
   private readonly prepared = new Map<string, PreparedPart>();
   private readonly riserNoise: ToneNS.NoiseSynth;
   private readonly riserFilter: ToneNS.Filter;
@@ -98,10 +129,13 @@ export class Music {
 
   constructor(
     private readonly Tone: T,
-    private readonly song: SongDef,
+    songs: SongDef[],
     destination: ToneNS.InputNode,
   ) {
     const t = Tone;
+    const song = songs[0];
+    this.song = song;
+    for (const sd of songs) this.songs.set(sd.id, sd);
     this.stepDur = 60 / song.bpm / 4;
     // Offener Filter knapp unter Nyquist (manche iPhones laufen mit niedriger Abtastrate)
     this.openFreq = Math.min(18000, t.getContext().sampleRate * 0.45);
@@ -239,6 +273,39 @@ export class Music {
       envelope: { attack: 0.005, decay: 0.1, sustain: 0.5, release: 0.08 },
       volume: DB.leadB,
     }).connect(leadBVib);
+
+    // --- Pixel A: sonniger 8-Bit-Klang ---
+    this.cBassA = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.002, decay: 0.1, sustain: 0.8, release: 0.04 }, volume: DB.cBassA }).connect(this.busA);
+    const cLeadAVib = new t.Vibrato({ frequency: 5.5, depth: 0.06 }).connect(this.busA);
+    cLeadAVib.connect(delSendA); // Echo wie auf alten Konsolen
+    cLeadAVib.connect(revSend);
+    this.cLeadA = new t.Synth({ oscillator: { type: 'pulse', width: 0.25 }, envelope: { attack: 0.003, decay: 0.1, sustain: 0.7, release: 0.08 }, volume: DB.cLeadA }).connect(cLeadAVib);
+    this.cArpA = new t.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0.2, release: 0.02 }, volume: DB.cArpA }).connect(this.busA);
+    this.cStabA = new t.PolySynth(t.Synth, { oscillator: { type: 'pulse', width: 0.125 }, envelope: { attack: 0.002, decay: 0.12, sustain: 0.25, release: 0.06 }, volume: DB.cStabA }).connect(this.busA);
+    this.cStabA.maxPolyphony = 8;
+    this.cPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'triangle' }, envelope: { attack: 0.4, decay: 0.3, sustain: 0.8, release: 1.2 }, volume: DB.cPadA }).connect(this.busA);
+    this.cPadA.connect(revSend);
+
+    // --- Pixel B: Glitch-Nacht, verzerrt und verstimmt ---
+    const cBassBDist = new t.Distortion(0.5).connect(this.busB);
+    this.cBassB = new t.MonoSynth({
+      oscillator: { type: 'sawtooth' },
+      filter: { Q: 4, type: 'lowpass', rolloff: -24 },
+      envelope: { attack: 0.002, decay: 0.15, sustain: 0.35, release: 0.05 },
+      filterEnvelope: { attack: 0.002, decay: 0.12, sustain: 0.2, release: 0.08, baseFrequency: 110, octaves: 3.5 },
+      volume: DB.cBassB,
+    }).connect(cBassBDist);
+    const cLeadBDist = new t.Distortion(0.25).connect(this.busB);
+    cLeadBDist.connect(delSendB);
+    const cLeadBVib = new t.Vibrato({ frequency: 7, depth: 0.12 }).connect(cLeadBDist);
+    this.cLeadB = new t.Synth({ oscillator: { type: 'fatsquare', count: 2, spread: 28 }, envelope: { attack: 0.004, decay: 0.12, sustain: 0.6, release: 0.1 }, volume: DB.cLeadB }).connect(cLeadBVib);
+    const cArpBFilter = new t.Filter({ type: 'lowpass', frequency: 3200, Q: 3 }).connect(this.busB);
+    this.cArpB = new t.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.001, decay: 0.07, sustain: 0.1, release: 0.03 }, volume: DB.cArpB }).connect(cArpBFilter);
+    const cStabBDist = new t.Distortion(0.4).connect(this.busB);
+    this.cStabB = new t.PolySynth(t.Synth, { oscillator: { type: 'sawtooth' }, envelope: { attack: 0.002, decay: 0.15, sustain: 0.1, release: 0.08 }, volume: DB.cStabB }).connect(cStabBDist);
+    this.cStabB.maxPolyphony = 8;
+    const cPadBFilter = new t.Filter({ type: 'lowpass', frequency: 900 }).connect(this.busB);
+    this.cPadB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 2, spread: 40 }, envelope: { attack: 0.5, decay: 0.3, sustain: 0.8, release: 1.4 }, volume: DB.cPadB }).connect(cPadBFilter);
 
   }
 
@@ -398,12 +465,14 @@ export class Music {
     f.exponentialRampToValueAtTime(this.openFreq, now + 1.4);
   }
 
-  /** Song-Teil in Tonart vorbereiten (einmal pro Kombination, danach aus dem Speicher). */
-  private part(index: number, key: number): PreparedPart {
-    const id = `${index}:${key}`;
+  /** Song-Teil in Tonart vorbereiten (einmal pro Kombination, danach aus dem Speicher). verse: Strophe statt Refrain. */
+  private part(song: SongDef, index: number, key: number, verse = false): PreparedPart {
+    const id = `${song.id}:${index}:${key}:${verse ? 1 : 0}`;
     let p = this.prepared.get(id);
     if (p) return p;
-    const src = this.song.parts[index % this.song.parts.length];
+    const full = song.parts[index % song.parts.length];
+    const v = verse ? full.verse : undefined;
+    const src: SongPart = v ? { ...full, chords: v.chords, roots: v.roots, leads: [v.lead] } : full;
     const tr = (n: string, k = 0): string => transpose(n, key + k);
     const chords = src.chords.map((c) => c.map((n) => tr(n)));
     const roots = src.roots.map((n) => tr(n));
@@ -417,6 +486,7 @@ export class Music {
       leads,
       leadsUp: leads.map((l) => l.map((e) => transpose(e.note, 12))),
       bassNotes: roots.map((r) => ({ R: r, O: transpose(r, 12), F: transpose(r, 7) })),
+      bassUp: roots.map((r) => ({ R: transpose(r, 12), O: transpose(r, 24), F: transpose(r, 19) })),
     };
     this.prepared.set(id, p);
     return p;
@@ -427,7 +497,10 @@ export class Music {
     const step = idx % 16;
     const bar = Math.floor(idx / 16);
     const arr = arrangementAt(bar, this.combo);
-    const P = this.part(arr.part, arr.key);
+    const sel = this.songFor?.(arr.round);
+    const song = (sel && this.songs.get(sel.id)) || this.song;
+    const partIdx = sel ? partForRound(sel.visit) : arr.part;
+    const P = this.part(song, partIdx, arr.key);
     const src = P.src;
     const cb = arr.chordBar;
     const B = this.boosting;
@@ -505,6 +578,12 @@ export class Music {
       }
     }
 
+    if (song.style === 'chip') {
+      const verse = src.verse !== undefined && arr.phase !== 'drop';
+      this.stepChip(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse);
+      return;
+    }
+
     // --- Bass ---
     if (L >= 1 && !brk) {
       const a = src.bassA[step];
@@ -551,6 +630,67 @@ export class Music {
         this.leadB.triggerAttackRelease(e.note, dur, time, 0.8);
         // Glockenspiel verdoppelt die Melodie eine Oktave höher (B)
         this.glockB.triggerAttackRelease(ups[i], '8n', time, 0.35);
+      }
+    }
+  }
+
+  /** Pixel-Reich: Chiptune-Instrumente. Strophe leise mit Melodie, Refrain mit Hook, Glitch-Stottern in B. */
+  private stepChip(time: number, step: number, P: PreparedPart, lead: number, L: number, brk: boolean, cb: number, verse: boolean): void {
+    const src = P.src;
+    const up = P.chordsUp[cb];
+    const up2 = P.chordsUp2[cb];
+
+    // --- Bass: A Dreieck eine Oktave höher, B verzerrte Säge ---
+    if (L >= 1 && !brk) {
+      const a = src.bassA[step];
+      if (a) this.cBassA.triggerAttackRelease(P.bassUp[cb][a], '16n', time, 0.9);
+      const b = src.bassB[step];
+      if (b) this.cBassB.triggerAttackRelease(P.bassNotes[cb][b], '16n', time, 0.85);
+    } else if (brk && step === 0) {
+      // Portal-Pause: lang gehaltener Grundton
+      this.cBassA.triggerAttackRelease(P.bassUp[cb].R, '2n', time, 0.55);
+    }
+
+    // --- Pad: trägt die Harmonie, in der Pause lauter ---
+    if (step === 0) {
+      this.cPadA.triggerAttackRelease(up, '1m', time, brk ? 0.8 : 0.5);
+      this.cPadB.triggerAttackRelease(P.chords[cb], '1m', time, brk ? 0.75 : 0.5);
+    }
+
+    // --- Akkord-Stiche ---
+    if (L >= 2 && !brk) {
+      const len = src.stabs[step];
+      if (len) {
+        this.cStabA.triggerAttackRelease(up, len, time, step === 0 ? 0.85 : 0.65);
+        this.cStabB.triggerAttackRelease(up, len, time, step === 0 ? 0.85 : 0.65);
+      }
+    }
+
+    // --- Arpeggien: A klassische Dreiklang-Schleife, B springende Säge ---
+    if (L >= 3 || brk) {
+      this.cArpA.triggerAttackRelease(up2[[0, 1, 2, 3, 2, 1, 2, 3][step % 8]], '32n', time, brk ? 0.45 : 0.7);
+      this.cArpB.triggerAttackRelease(up[[0, 2, 1, 2][step % 4]], '32n', time, brk ? 0.4 : 0.6);
+    }
+
+    // --- Melodie: Strophe schon ab Stufe 2 (und in der Pause), Refrain-Hook im Höhepunkt ---
+    const playLead = verse ? L >= 2 || brk : L >= 4 && !brk;
+    if (!playLead) return;
+    const events = P.leads[verse ? 0 : lead % P.leads.length];
+    const cycStep = cb * 16 + step;
+    const vel = verse ? (brk ? 0.5 : 0.65) : 0.85;
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
+      if (e.step !== cycStep) continue;
+      const dur = e.len * this.stepDur * 0.92;
+      this.cLeadA.triggerAttackRelease(e.note, dur, time, vel);
+      if (!verse && step === 0 && e.len >= 4) {
+        // Glitch: kurzes Stottern mit Oktav-Blip, dann die Note
+        const s = this.stepDur;
+        this.cLeadB.triggerAttackRelease(e.note, s * 0.45, time, vel);
+        this.cLeadB.triggerAttackRelease(transpose(e.note, 12), s * 0.4, time + s * 0.5, vel * 0.8);
+        this.cLeadB.triggerAttackRelease(e.note, dur - s, time + s, vel);
+      } else {
+        this.cLeadB.triggerAttackRelease(e.note, dur, time, vel);
       }
     }
   }

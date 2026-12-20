@@ -162,3 +162,83 @@ export function setRailColors(A: [number, number], B: [number, number], style: n
   railUniforms.uRailB2.value.setHex(B[1]);
   railUniforms.uRailStyle.value = style;
 }
+
+/** Seitenwand-Stil der Welt (0 = Kürbis: Friedhofsmauer / Waffel, 1 = Pixel: Blöcke / Neon-Gitter). */
+export const wallUniforms = {
+  uWallStyle: { value: 0 },
+  uWallEdgeA: { value: new THREE.Color() },
+  uWallEdgeB: { value: new THREE.Color() },
+  uWallArrow: { value: new THREE.Color() },
+  uWallPulse: { value: 1 },
+};
+
+/** Material der Seitenwand: Muster in Weltkoordinaten (streckt sich nicht), Leuchtpfeile auf Fahrhöhe. */
+export function wallMaterial(height: number, rideY: number): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, waveUniforms, wallUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWl; varying vec3 vWw;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWl = transformed; vWw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vWl; varying vec3 vWw;
+        uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo;
+        uniform float uWallStyle; uniform vec3 uWallEdgeA; uniform vec3 uWallEdgeB; uniform vec3 uWallArrow; uniform float uWallPulse;
+        float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float dimT = distance(vWw, uWaveOrigin) < uWaveRadius ? uTo : uFrom;
+        float y = vWl.y;
+        vec2 uv = vec2(vWw.z, y);
+        vec3 a; vec3 b;
+        if (uWallStyle < 0.5) {
+          // A: Friedhofsmauer – versetzte Steinquader, Moos unten
+          vec2 q = uv * vec2(1.1, 2.0);
+          q.x += step(1.0, mod(floor(q.y), 2.0)) * 0.5;
+          vec2 f = fract(q);
+          float h = wHash(floor(q));
+          float mortar = clamp(step(f.x, 0.05) + step(f.y, 0.08), 0.0, 1.0);
+          a = mix(vec3(0.2, 0.16, 0.28), vec3(0.34, 0.28, 0.42), h) * (1.0 - mortar * 0.65);
+          a = mix(a, vec3(0.12, 0.3, 0.14), smoothstep(0.9, 0.0, y) * (0.3 + 0.4 * h));
+          // B: Waffel – Rautengitter
+          vec2 w = uv * 2.4;
+          vec2 d = abs(fract(vec2(w.x + w.y, w.x - w.y) * 0.5) - 0.5);
+          float ridge = smoothstep(0.1, 0.0, min(d.x, d.y));
+          b = mix(vec3(0.82, 0.52, 0.24), vec3(1.0, 0.82, 0.5), ridge);
+        } else {
+          // A: Erd- und Grasblöcke, B: schwarze Glitch-Fläche mit Neon-Gitter
+          vec2 q = uv * 1.8;
+          vec2 cell = floor(q);
+          vec2 f = abs(fract(q) - 0.5);
+          float edge = smoothstep(0.42, 0.5, max(f.x, f.y));
+          vec3 dirt = y > ${(height - 0.56).toFixed(2)} ? vec3(0.23, 0.72, 0.32) : (cell.y < 1.0 ? vec3(0.4, 0.4, 0.48) : vec3(0.45, 0.3, 0.18));
+          a = dirt * (0.8 + 0.3 * wHash(cell)) * (1.0 - edge * 0.45);
+          b = vec3(0.03, 0.0, 0.06) + uWallEdgeB * edge * 0.8;
+        }
+        // Muster-Farben sind sRGB-Werte: in den linearen Farbraum (wie die Uniform-Farben)
+        vec3 col = pow(mix(a, b, dimT), vec3(2.2));
+        // Leuchtpfeile auf Fahrhöhe: zeigen nach vorn, „hier entlang“
+        float dy = abs(y - ${rideY.toFixed(2)});
+        float v = fract(vWw.z * 0.32 + dy * 0.42);
+        float arrow = smoothstep(0.09, 0.0, abs(v - 0.5)) * step(dy, 0.75);
+        col = mix(col, uWallArrow * 1.4, arrow * 0.85 * uWallPulse);
+        // Leuchtende Oberkante in Weltfarbe
+        col += mix(uWallEdgeA, uWallEdgeB, dimT) * smoothstep(${(height - 0.18).toFixed(2)}, ${height.toFixed(2)}, y) * 1.2;
+        diffuseColor.rgb = col;`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'wallMat';
+  return mat;
+}
+
+export function setWallStyle(style: number, edgeA: number, edgeB: number, arrow: number): void {
+  wallUniforms.uWallStyle.value = style;
+  wallUniforms.uWallEdgeA.value.setHex(edgeA);
+  wallUniforms.uWallEdgeB.value.setHex(edgeB);
+  wallUniforms.uWallArrow.value.setHex(arrow);
+}

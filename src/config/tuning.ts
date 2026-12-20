@@ -40,6 +40,21 @@ export const TUNING = {
     growth: 0.5, // Punkte pro Sekunde wachsen mit der Grind-Dauer
     boostPerSec: 0.05,
   },
+  wallride: {
+    wallX: 4.25, // m – Innenseite der Seitenwand (verdeckt die Randpfosten)
+    rideX: 3.95, // m – Board an der Wand
+    rideY: 1.5, // m – Höhe an der Wand
+    height: 3.4, // m Wandhöhe
+    roll: 72, // Grad – Board fast senkrecht an der Wand
+    attachTime: 0.2, // s – Rüberschwingen an die Wand
+    camRoll: 14, // Grad – Kamera neigt sich mit
+    hopVel: 5.5, // m/s – Absprung zurück auf die Straße
+    stylePerSec: 120,
+    endBonus: 250, // bis zum Wandende drangeblieben
+    boostPerSec: 0.08,
+    ringY: 1.9, // m Ringmitte an der Wand
+    ringX: 3.2, // m
+  },
   ring: {
     height: 1.1, // m Ringmitte (Boden-Ring), hoher Ring +2,2 m
     radius: 1.0,

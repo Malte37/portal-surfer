@@ -5,14 +5,14 @@ import { PALETTE } from '../config/palette';
 import { TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
 import { bendMaterial } from '../render/bend';
-import { railMaterial, railUniforms, setRailColors } from '../render/materials';
+import { railMaterial, railUniforms, setRailColors, setWallStyle, wallMaterial, wallUniforms } from '../render/materials';
 import { mergeSimple, zigzag } from '../render/geometry';
 import { skinMaterial } from '../render/skin';
 import { buildPowerSkins } from './worlds/pumpkinArt';
 import type { WagonSkins, WorldConfig } from './worlds/WorldConfig';
 import type { Dim, DimTag } from './Collision';
 
-export type PickupType = 'ramp' | 'rail' | 'ring' | 'wagon' | 'power';
+export type PickupType = 'ramp' | 'rail' | 'ring' | 'wagon' | 'power' | 'wall';
 /** 0 = Zweites Ich, 1 = Mondsprung, 2 = Phasenriss. */
 export type PowerKind = 0 | 1 | 2;
 
@@ -33,6 +33,8 @@ export interface Pickup {
   /** Waggon mit Auffahrrampe / Ring oder Power-up auf dem Waggondach. */
   ramp: boolean;
   deck: boolean;
+  /** Ring an der Seitenwand. */
+  wallRing: boolean;
   power: PowerKind;
   /** Rail: Pfostenabstand (m, = halber Beat → Klacken im Achteltakt), zuletzt passierter Pfosten. */
   spacing: number;
@@ -61,6 +63,9 @@ export interface PickupResult {
   /** x des zuletzt eingesammelten Rings (für Partikel). */
   ringX: number;
   ringY: number;
+  /** Seitenwand links/rechts neben dem Board (in der aktiven Dimension). */
+  wallL: boolean;
+  wallR: boolean;
 }
 
 export interface PickupProbe {
@@ -72,6 +77,8 @@ export interface PickupProbe {
   vy: number;
   /** Boost/Unverwundbar: wird auf Waggons hochgehoben statt zu crashen. */
   lift: boolean;
+  /** An der Seitenwand: −1 links, 1 rechts, 0 nein. */
+  wall?: number;
 }
 
 const LANES = TUNING.lanes.x;
@@ -83,7 +90,10 @@ const inDim = (tag: DimTag, d: Dim): boolean => tag === 'both' || tag === d;
 const MAX_POSTS = 64;
 const MAX_CARS = 6;
 
+const WR = TUNING.wallride;
+
 function ringY(k: Pickup): number {
+  if (k.wallRing) return WR.ringY;
   return TUNING.ring.height + (k.high ? 2.2 : k.onRail ? TUNING.grind.railHeight : 0) + (k.deck ? WG.height : 0);
 }
 
@@ -98,8 +108,30 @@ export function interact(list: readonly Pickup[], p: PickupProbe, d: Dim, out: P
   out.onDeck = false;
   out.power = -1;
   out.rings = 0;
+  out.wallL = out.wallR = false;
   const H = TUNING.grind.railHeight;
   for (const k of list) {
+    if (k.type === 'wall') {
+      // Wand neben dem Board? (ein Stück Vorlauf, damit man rechtzeitig rüberkommt)
+      if (inDim(k.dim, d) && k.z + k.length / 2 >= -0.5 && k.z - k.length / 2 < 0) {
+        if (k.lane === 0) out.wallL = true;
+        else out.wallR = true;
+      }
+      continue;
+    }
+    const pw = p.wall ?? 0;
+    if (pw !== 0 || k.wallRing) {
+      // An der Wand zählen nur die Wand-Ringe dieser Seite – und die nur dort
+      k.riding = false;
+      if (pw === 0 || !k.wallRing || k.used || !inDim(k.dim, d) || (k.lane === 0 ? -1 : 1) !== pw) continue;
+      if (k.z + k.length / 2 >= 0 && k.z - k.length / 2 < 0.6) {
+        k.used = true;
+        out.rings++;
+        out.ringX = pw * WR.ringX;
+        out.ringY = WR.ringY;
+      }
+      continue;
+    }
     if (k.lane !== p.lane || !inDim(k.dim, d)) {
       k.riding = false;
       continue;
@@ -172,12 +204,12 @@ export function interact(list: readonly Pickup[], p: PickupProbe, d: Dim, out: P
 export class PickupField {
   readonly root = new THREE.Group();
   readonly active: Pickup[] = [];
-  private readonly free: Record<PickupType, Pickup[]> = { ramp: [], rail: [], ring: [], wagon: [], power: [] };
+  private readonly free: Record<PickupType, Pickup[]> = { ramp: [], rail: [], ring: [], wagon: [], power: [], wall: [] };
   private readonly pools: Record<PickupType, Pool<THREE.Group>>;
   private readonly solid: Record<PickupType, THREE.Material[]>;
   private readonly ghost: Record<PickupType, THREE.Material[]>;
   private readonly glowMats: THREE.MeshBasicMaterial[] = [];
-  readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0 };
+  readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0, wallL: false, wallR: false };
   private readonly tmpMat = new THREE.Matrix4();
 
   private readonly wagonSets = new Map<string, WagonSkins>();
@@ -270,7 +302,14 @@ export class PickupField {
     const wagonSkins = this.prepare(world);
     const powerSkins = buildPowerSkins();
 
+    // Seitenwand: Einheitslänge in z (skaliert), viele Unterteilungen für die Biegung
+    const wallGeo = new THREE.BoxGeometry(0.3, WR.height, 1, 1, 1, 40);
+    wallGeo.translate(0, WR.height / 2, 0);
+    const wallMat = wallMaterial(WR.height, WR.rideY);
+    setWallStyle(world.style, world.A.edge, world.B.edge, lime);
+
     this.solid = {
+      wall: [wallMat],
       ramp: [rampBody, rampGlow],
       rail: [railTube, postMat, railTube, railTube, railGlow],
       ring: [ringGlow, ringInner],
@@ -278,6 +317,7 @@ export class PickupField {
       power: [skin, skin, skin],
     };
     this.ghost = {
+      wall: [ghostOf(lime)],
       ramp: [ghostOf(lime), ghostOf(lime)],
       rail: [ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail), ghostOf(PALETTE.rail)],
       ring: [ghostOf(lime), ghostOf(lime)],
@@ -308,6 +348,7 @@ export class PickupField {
         return group([ramp, cars]);
       }, 4),
       power: new Pool(() => group(powerSkins.map((g) => new THREE.Mesh(g, skin))), 2),
+      wall: new Pool(() => group([new THREE.Mesh(wallGeo, wallMat)]), 2),
     };
   }
 
@@ -324,6 +365,7 @@ export class PickupField {
   /** Neue Welt: Waggons (auch gerade sichtbare) tauschen. */
   setWorld(world: WorldConfig): void {
     setRailColors(world.A.rail, world.B.rail, world.style);
+    setWallStyle(world.style, world.A.edge, world.B.edge, PALETTE.boost);
     const w = this.prepare(world);
     this.pools.wagon.each((g) => {
       const [ramp, cars] = g.children as THREE.Mesh[];
@@ -337,15 +379,16 @@ export class PickupField {
     for (const list of [...Object.values(this.solid), ...Object.values(this.ghost)]) list.forEach(bendMaterial);
   }
 
-  /** flags: 1 = Waggon mit Rampe, 2 = auf dem Waggondach. power: Art des Power-ups. */
+  /** flags: 1 = Waggon mit Rampe, 2 = auf dem Waggondach, 4 = Ring an der Seitenwand. power: Art des Power-ups. */
   spawn(type: PickupType, lane: number, dim: DimTag, length: number, z: number, high: boolean, active: Dim, onRail = false, spacing = 1, flags = 0, power: PowerKind = 0): void {
     const k: Pickup = this.free[type].pop() ?? {
       type, lane: 0, dim: 'both', z: 0, length: 0, high: false, used: false, riding: false, onRail: false, spacing: 1, lastPost: -1,
-      ramp: false, deck: false, power: 0,
+      ramp: false, deck: false, wallRing: false, power: 0,
       mesh: this.pools[type].acquire(),
     };
     k.ramp = (flags & 1) !== 0;
     k.deck = (flags & 2) !== 0;
+    k.wallRing = type === 'ring' && (flags & 4) !== 0;
     k.power = power;
     k.onRail = onRail;
     k.spacing = Math.max(length / (MAX_POSTS - 1), spacing);
@@ -376,6 +419,12 @@ export class PickupField {
       posts.instanceMatrix.needsUpdate = true;
     } else if (type === 'ring') {
       m.position.y = ringY(k);
+      m.position.x = k.wallRing ? (lane === 0 ? -1 : 1) * WR.ringX : LANES[lane];
+      // Wand-Ringe ohne Innenscheibe (spart Draw Calls, die Wand dahinter bleibt sichtbar)
+      m.children[1].visible = !k.wallRing;
+    } else if (type === 'wall') {
+      m.position.x = (lane === 0 ? -1 : 1) * (WR.wallX + 0.15);
+      m.children[0].scale.z = length;
     } else if (type === 'power') {
       m.position.y = ringY(k) + 0.1;
       for (let i = 0; i < m.children.length; i++) m.children[i].visible = i === power;
@@ -410,7 +459,7 @@ export class PickupField {
   /** Alle Wechsel-Materialien (zum Vorkompilieren beim Start). */
   materials(): THREE.Material[] {
     const out: THREE.Material[] = [];
-    for (const t of ['ramp', 'rail', 'ring', 'wagon', 'power'] as const) out.push(...this.solid[t], ...this.ghost[t]);
+    for (const t of ['ramp', 'rail', 'ring', 'wagon', 'power', 'wall'] as const) out.push(...this.solid[t], ...this.ghost[t]);
     return out;
   }
 
@@ -423,6 +472,7 @@ export class PickupField {
   update(dt: number, beatPhase: number): void {
     const k = 0.75 + 0.25 * Math.cos(beatPhase * Math.PI * 2);
     railUniforms.uRailPulse.value = 0.75 + 0.25 * k;
+    wallUniforms.uWallPulse.value = 0.55 + 0.45 * k;
     for (const m of this.glowMats) m.color.setHex(m === this.glowMats[1] ? PALETTE.rail : PALETTE.boost).multiplyScalar(0.6 + 0.4 * k);
     for (const p of this.active) {
       if (p.type === 'power') {

@@ -4,6 +4,7 @@ import type * as ToneNS from 'tone';
 import { Music } from './Music';
 import { Sfx } from './Sfx';
 import { PUMPKIN_SONG } from './songs/pumpkin';
+import { PIXEL_SONG } from './songs/pixel';
 
 type T = typeof ToneNS;
 
@@ -64,7 +65,7 @@ export class AudioEngine {
       const comp = new Tone.Compressor({ threshold: -16, ratio: 3, attack: 0.005, release: 0.15 }).connect(makeup);
       this.musicVol = new Tone.Gain(this.vol.music).connect(comp);
       this.sfxVol = new Tone.Gain(this.vol.sfx).connect(comp);
-      this.music = new Music(Tone, PUMPKIN_SONG, this.musicVol);
+      this.music = new Music(Tone, [PUMPKIN_SONG, PIXEL_SONG], this.musicVol);
       this.sfx = new Sfx(Tone, this.sfxVol);
       this.onReady?.();
     });

@@ -124,8 +124,8 @@ describe('Spieler: Rampe, Kickflip, Landung', () => {
 
 describe('Bonus-Elemente', () => {
   const mk = (type: Pickup['type'], z: number, length: number, high = false): Pickup =>
-    ({ type, lane: 1, dim: 'both', z, length, high, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, ramp: false, deck: false, power: 0, mesh: null as never }) as Pickup;
-  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0 });
+    ({ type, lane: 1, dim: 'both', z, length, high, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, ramp: false, deck: false, wallRing: false, power: 0, mesh: null as never }) as Pickup;
+  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0, wallL: false, wallR: false });
 
   it('Rampe hebt das Board an und startet an der Kante', () => {
     const r = mk('ramp', 0, 3.2);
@@ -181,8 +181,8 @@ describe('Kollision im Rampensprung', () => {
 
 describe('Waggons und Power-ups', () => {
   const mk = (type: Pickup['type'], z: number, length: number): Pickup =>
-    ({ type, lane: 1, dim: 'both', z, length, high: false, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, ramp: false, deck: false, power: 0, mesh: null as never }) as Pickup;
-  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0 });
+    ({ type, lane: 1, dim: 'both', z, length, high: false, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, ramp: false, deck: false, wallRing: false, power: 0, mesh: null as never }) as Pickup;
+  const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0, wallL: false, wallR: false });
 
   it('Waggon: Front massiv, Rampe führt aufs Dach, am Ende fällt man runter', () => {
     const H = TUNING.wagon.height;

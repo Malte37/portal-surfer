@@ -1,9 +1,9 @@
 // Chunk-Format, Prüfung des Formats und Fairness-Simulation (TECH.md → Fairness-Prüfung).
 import type { DimTag } from './Collision';
 
-export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal';
+export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride';
 /** Bonus-Elemente: keine Gefahr, zählen nicht als Hindernis-Ereignis. */
-export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'power', 'portal'];
+export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'power', 'portal', 'wallride'];
 
 export interface ChunkItem {
   beat: number;
@@ -17,6 +17,8 @@ export interface ChunkItem {
   high?: boolean;
   /** ring: über einer Rail (Höhe der Rail kommt dazu). */
   onRail?: boolean;
+  /** ring: an der Seitenwand (nur beim Wandfahren erreichbar). */
+  wall?: boolean;
   /** wagon: Auffahrrampe vorne (sonst massive Front). ring/power: auf dem Waggondach. */
   ramp?: boolean;
   deck?: boolean;
@@ -34,7 +36,7 @@ export interface ChunkDef {
   items: ChunkItem[];
 }
 
-const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal'];
+const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride'];
 /** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
 export const MIN_GAP_BEATS: Record<number, number> = { 1: 2, 2: 1.5, 3: 1.5, 4: 1, 5: 1 };
 /** Mover muss so viele Beats vor dem Aufprall die Spur wechseln. */
@@ -88,6 +90,13 @@ export function validateChunk(c: ChunkDef): string[] {
         if (end > it.beat - 0.5 && o.beat < it.beat + L) e.push(`${p}: Hindernis ${o.type}@${o.beat} kollidiert mit dem Waggon`);
       }
     }
+    if (it.type === 'wallride') {
+      const L = it.length ?? 0;
+      if (!isHalf(L) || L < 2 || L > 8) e.push(`${p}: wallride length 2–8`);
+      if (it.beat + L > c.beats) e.push(`${p}: Seitenwand ragt über das Chunk-Ende`);
+      if (it.lanes?.length !== 1 || it.lanes[0] === 1) e.push(`${p}: Seitenwand nur links (0) oder rechts (2)`);
+    }
+    if (it.type === 'ring' && it.wall && (it.lanes?.[0] === 1 || it.high || it.onRail || it.deck)) e.push(`${p}: Wand-Ring nur links/rechts, ohne high/onRail/deck`);
     if ((it.type === 'rail' || it.type === 'ring' || it.type === 'tentacle' || it.type === 'power') && it.lanes?.length !== 1) e.push(`${p}: genau eine Spur`);
     if (it.type === 'ramp' && it.beat < 3) e.push(`${p}: Rampe frühestens ab Beat 3 (Anlauf)`);
     if (it.type === 'mover') {
@@ -115,6 +124,7 @@ interface SimState {
   big: 0 | 1; // Rampensprung: überfliegt auch lange Lücken
   rail: 0 | 1; // grindet auf einer (hohen) Rail – sicher über Lücken und niedrigen Hindernissen
   deck: 0 | 1; // oben auf einem Waggon (oder in der Luft darüber)
+  wall: 0 | 1; // fährt an der Seitenwand (links in Spur 0, rechts in Spur 2) – nur die Riss-Wand zählt
   sinceShift: number;
 }
 
@@ -168,6 +178,15 @@ function wagonAt(c: ChunkDef, lane: number, beat: number): ChunkItem | null {
   return null;
 }
 
+/** Seitenwand neben dieser Spur (in dieser Dimension) zum Zeitpunkt beat? */
+function wallAt(c: ChunkDef, lane: number, d: 0 | 1, beat: number): boolean {
+  for (const it of c.items) {
+    if (it.type !== 'wallride' || !inDimTag(it.dim, d) || !it.lanes!.includes(lane)) continue;
+    if (beat >= it.beat - 1e-9 && beat < it.beat + (it.length ?? 0) - 1e-9) return true;
+  }
+  return false;
+}
+
 /** Oben auf dem Dach zählt nur die Riss-Wand (geht bis in den Himmel). */
 function riftAt(c: ChunkDef, d: 0 | 1, beat: number): boolean {
   for (const it of c.items) if (it.type === 'riftwall' && inDimTag(it.dim, d) && Math.abs(beat - it.beat) <= 0.25 - 1e-9) return true;
@@ -190,21 +209,35 @@ function wagonStep(c: ChunkDef, prevDeck: 0 | 1, lane: number, sameLane: boolean
 /** Gibt es von diesem Startzustand einen kollisionsfreien Weg durch den Chunk? */
 function solvableFrom(c: ChunkDef, lane: number, dim: 0 | 1): boolean {
   const total = c.beats * STEPS_PER_BEAT;
-  const key = (s: SimState): number => (((((s.lane * 2 + s.dim) * 8 + s.air) * 2 + s.big) * 2 + s.rail) * 2 + s.deck) * 3 + Math.min(s.sinceShift, 2);
-  let cur = new Map<number, SimState>([[0, { lane, dim, air: 0, big: 0, rail: 0, deck: 0, sinceShift: 2 }]]);
+  const key = (s: SimState): number => ((((((s.lane * 2 + s.dim) * 8 + s.air) * 2 + s.big) * 2 + s.rail) * 2 + s.deck) * 2 + s.wall) * 3 + Math.min(s.sinceShift, 2);
+  let cur = new Map<number, SimState>([[0, { lane, dim, air: 0, big: 0, rail: 0, deck: 0, wall: 0, sinceShift: 2 }]]);
   for (let k = 0; k < total; k++) {
     const next = new Map<number, SimState>();
     const beat = (k + 1) / STEPS_PER_BEAT;
     for (const s of cur.values()) {
       // Höchstens eine Aktion pro Halb-Beat (realistische Reaktion)
       const options: SimState[] = [{ ...s }];
-      if (s.lane > 0) options.push({ ...s, lane: s.lane - 1 });
-      if (s.lane < 2) options.push({ ...s, lane: s.lane + 1 });
+      if (s.wall) {
+        // An der Wand: abspringen (landet konservativ sofort in der Randspur) oder Dimension wechseln
+        options.push({ ...s, wall: 0, air: 0 });
+      } else {
+        if (s.lane > 0) options.push({ ...s, lane: s.lane - 1 });
+        if (s.lane < 2) options.push({ ...s, lane: s.lane + 1 });
+        if (s.air === 0) options.push({ ...s, air: JUMP_STEPS + 1, big: 0, rail: 0 });
+        // Von der Randspur nach außen wischen: an die Wand (auch aus der Luft)
+        if (s.lane !== 1 && !s.deck && wallAt(c, s.lane, s.dim, k / STEPS_PER_BEAT)) options.push({ ...s, wall: 1, air: 0, big: 0, rail: 0 });
+      }
       if (s.sinceShift >= SHIFT_GAP_STEPS) options.push({ ...s, dim: s.dim === 0 ? 1 : 0, sinceShift: 0 });
-      if (s.air === 0) options.push({ ...s, air: JUMP_STEPS + 1, big: 0, rail: 0 });
       for (const o of options) {
         const air = Math.max(0, o.air - 1);
-        const n: SimState = { lane: o.lane, dim: o.dim, air, big: air > 0 ? o.big : 0, rail: 0, deck: 0, sinceShift: Math.min(o.sinceShift + 1, 2) };
+        const n: SimState = { lane: o.lane, dim: o.dim, air, big: air > 0 ? o.big : 0, rail: 0, deck: 0, wall: 0, sinceShift: Math.min(o.sinceShift + 1, 2) };
+        // Seitenwand: sicher vor allem außer der Riss-Wand; endet sie (oder fehlt in der Dimension), fällt man in die Randspur
+        if (o.wall && wallAt(c, n.lane, n.dim, beat)) {
+          if (riftAt(c, n.dim, beat)) continue;
+          n.wall = 1;
+          next.set(key(n), n);
+          continue;
+        }
         // Waggons: zweite Ebene
         const ws = wagonStep(c, s.deck, n.lane, n.lane === s.lane, n.air, beat);
         if (!ws) continue;

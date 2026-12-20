@@ -22,11 +22,15 @@ export interface SongPart {
   snare: number[];
   /** Finale: Hats auf jedem Sechzehntel, offene Hats auf den Offbeats. */
   drive?: boolean;
+  /** Strophe für Einstieg, Aufbau und Portal-Pause (sonst gelten die Refrain-Akkorde überall). */
+  verse?: { chords: string[][]; roots: string[]; lead: MelodyBar[] };
 }
 
 export interface SongDef {
   id: string;
   bpm: number;
+  /** Instrumente: Orgel/Glockenspiel (Kürbis) oder Chiptune (Pixel). */
+  style?: 'organ' | 'chip';
   /** Variation 0 = Runde 1, danach wechseln 1 und 2 ab. */
   parts: SongPart[];
 }

@@ -42,6 +42,11 @@ export class Player {
   tumble = 0; // verbleibende Tumble-Zeit
   invulnerable = 0;
   private recover = 0; // verbleibende Erholungszeit fürs Tempo
+  /** Seitenwand: −1 links, 1 rechts, 0 = auf der Straße. */
+  wall = 0;
+  /** Fortschritt des Rüberschwingens an die Wand 0..1. */
+  wallT = 0;
+  private wallFromY = 0;
   private fromX: number = LANES[1];
   private laneT = 1; // Fortschritt des Spurwechsels 0..1
   private laneDir = 0;
@@ -62,6 +67,30 @@ export class Player {
     this.tumble = this.invulnerable = this.recover = 0;
     this.laneT = 1;
     this.laneDir = 0;
+    this.wall = 0;
+    this.wallT = 0;
+  }
+
+  /** An die Seitenwand (auch aus der Luft). */
+  attachWall(side: -1 | 1): void {
+    this.wall = side;
+    this.wallT = 0;
+    this.fromX = this.x;
+    this.wallFromY = this.y;
+    this.airborne = this.fastLanding = false;
+    this.vy = 0;
+    this.laneT = 1;
+    this.spinT = this.flipT = 1;
+  }
+
+  /** Von der Wand zurück in die Randspur: kleiner Hüpfer. */
+  leaveWall(): void {
+    if (this.wall === 0) return;
+    this.wall = 0;
+    this.fromX = this.x;
+    this.laneT = 0;
+    this.laneDir = 0;
+    this.takeOff(TUNING.wallride.hopVel, GRAVITY, false);
   }
 
   get canAct(): boolean {
@@ -162,6 +191,19 @@ export class Player {
   }
 
   update(dt: number): void {
+    this.justLanded = false;
+    if (this.wall !== 0) {
+      // An der Wand: weich rüberschwingen, dann gleiten (keine Schwerkraft)
+      const W = TUNING.wallride;
+      this.wallT = Math.min(1, this.wallT + dt / W.attachTime);
+      const k = this.wallT * this.wallT * (3 - 2 * this.wallT);
+      this.x = this.fromX + (this.wall * W.rideX - this.fromX) * k;
+      this.y = this.wallFromY + (W.rideY - this.wallFromY) * k;
+      this.tilt = 0;
+      this.tickTimers(dt);
+      return;
+    }
+    if (this.wallT > 0) this.wallT = Math.max(0, this.wallT - dt / TUNING.wallride.attachTime);
     // Spurwechsel mit weicher Kurve
     if (this.laneT < 1) {
       this.laneT = Math.min(1, this.laneT + dt / TUNING.lanes.changeTime);
@@ -174,7 +216,6 @@ export class Player {
     }
 
     // Sprung
-    this.justLanded = false;
     if (this.airborne) {
       this.airT += dt;
       this.vy -= this.gravity * dt;
@@ -205,6 +246,10 @@ export class Player {
       this.flipT = Math.min(1, this.flipT + dt * rate);
     }
 
+    this.tickTimers(dt);
+  }
+
+  private tickTimers(dt: number): void {
     if (this.tumble > 0) this.tumble = Math.max(0, this.tumble - dt);
     if (this.invulnerable > 0) this.invulnerable = Math.max(0, this.invulnerable - dt);
     if (this.recover > 0) this.recover = Math.max(0, this.recover - dt);

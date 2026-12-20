@@ -3,6 +3,7 @@
 import { sectionAt, type Phase } from '../world/RunPlan';
 
 export interface Arrangement {
+  round: number;
   part: number;
   /** Transposition in Halbtönen (ab Runde 4 höher). */
   key: number;
@@ -34,6 +35,7 @@ export function arrangementAt(bar: number, combo: number): Arrangement {
   const s = sectionAt(bar);
   const chordBar = ((s.barInRound % 8) + 8) % 8;
   const a: Arrangement = {
+    round: Math.max(0, s.round),
     part: partForRound(s.round),
     key: keyForRound(s.round),
     level: 0,

@@ -85,6 +85,8 @@ tests/
   "beats": 16,
   "items": [
     { "beat": 3,  "type": "riftwall", "dim": "A" },
+    { "beat": 4,  "type": "wallride", "dim": "both", "lanes": [0], "length": 6 },
+    { "beat": 5,  "type": "ring",     "dim": "both", "lanes": [0], "wall": true },
     { "beat": 5,  "type": "wall",     "dim": "B", "lanes": [0, 1] },
     { "beat": 7,  "type": "riftwall", "dim": "B" },
     { "beat": 8,  "type": "shard",    "dim": "A", "lanes": [2] },
@@ -193,6 +195,7 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `tunnel=0` | Tunnel-Sequenz hinter dem Portal aus |
 | `autopause=0` | Keine Pause bei App-Wechsel |
 | `shiftfx=0` | Spektakulärer Dimensionssprung-Effekt (Riss-Kugel, Splitter, Schockwelle) aus |
+| `wallride=0` | Seitenwände (und Wand-Ringe) werden nicht gesetzt |
 
 ## Run-Ablauf (`src/world/RunPlan.ts`)
 

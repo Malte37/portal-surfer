@@ -29,6 +29,8 @@ export class CameraRig {
   /** Geglättete Bodenhöhe (Waggondach, Rail): Kamera steigt voll mit, nur der Sprung zählt halb. */
   private floor = 0;
   private roll = 0;
+  /** Seitenwand −1..1: Kamera neigt sich mit. */
+  wall = 0;
 
   crash(): void {
     this.crashShake = 1;
@@ -89,7 +91,7 @@ export class CameraRig {
     const la2 = B.camLookDist * B.camLookDist;
     this.target.set(this.x * 0.8 + bend.x * la2 * B.camLook, C.lookHeight + this.floor + jumpY * 0.4 + bend.y * la2 * B.camLook, -C.lookAhead);
     this.cam.lookAt(this.target);
-    const roll = (-bend.x / (B.side * B.maxScale)) * B.camRoll * RAD;
+    const roll = (-bend.x / (B.side * B.maxScale)) * B.camRoll * RAD + this.wall * TUNING.wallride.camRoll * RAD;
     this.roll += (roll - this.roll) * k;
     this.tt += dt;
     this.cam.rotateZ(this.roll + Math.sin(this.tt * 1.4) * TUNING.tunnel.roll * this.tunnel);

@@ -26,6 +26,8 @@ export interface DebugFlags {
   autoPause: boolean;
   /** Power-up beim Start und für alle Kapseln: 0 = Zweites Ich, 1 = Mondsprung, 2 = Phasenriss. */
   power: 0 | 1 | 2 | null;
+  /** Seitenwände zum Wandfahren (wallride=0 aus). */
+  wallride: boolean;
 }
 
 export function parseDebugFlags(search: string): DebugFlags {
@@ -53,6 +55,7 @@ export function parseDebugFlags(search: string): DebugFlags {
     tunnel: p.get('tunnel') !== '0',
     shiftFx: p.get('shiftfx') !== '0',
     autoPause: p.get('autopause') !== '0',
+    wallride: p.get('wallride') !== '0',
     power: (({ echo: 0, moon: 1, phase: 2 }) as Record<string, 0 | 1 | 2>)[p.get('power') ?? ''] ?? null,
   };
 }

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { melodyEvents, transpose } from '../src/audio/songs/SongDef';
 import { PUMPKIN_SONG } from '../src/audio/songs/pumpkin';
+import { PIXEL_SONG } from '../src/audio/songs/pixel';
+import { WORLDS } from '../src/world/worlds';
 import { arrangementAt, partForRound, keyForRound } from '../src/audio/levels';
 import { sectionAt, roleOf, roundAtBeat, roundStartBeat } from '../src/world/RunPlan';
 
@@ -48,6 +50,32 @@ describe('Song-Daten', () => {
       const all = [...s.chords.flat(), ...s.roots, ...s.leads.flat(2).filter((n): n is string => !!n && n !== '~')];
       for (const n of all) expect(() => transpose(n, 5)).not.toThrow();
     }
+  });
+});
+
+describe('Pixel-Song', () => {
+  it('3 Teile mit Strophe und Refrain, gleiches Tempo, gültige Noten', () => {
+    expect(PIXEL_SONG.bpm).toBe(PUMPKIN_SONG.bpm);
+    expect(PIXEL_SONG.style).toBe('chip');
+    expect(PIXEL_SONG.parts).toHaveLength(3);
+    for (const s of PIXEL_SONG.parts) {
+      expect(s.chords).toHaveLength(8);
+      expect(s.leads).toHaveLength(2);
+      for (const lead of s.leads) for (const bar of lead) expect(bar).toHaveLength(8);
+      expect(s.verse).toBeDefined();
+      const v = s.verse!;
+      expect(v.chords).toHaveLength(8);
+      expect(v.roots).toHaveLength(8);
+      expect(v.lead).toHaveLength(8);
+      for (const bar of v.lead) expect(bar).toHaveLength(8);
+      const all = [...s.chords.flat(), ...s.roots, ...v.chords.flat(), ...v.roots, ...[...s.leads.flat(2), ...v.lead.flat()].filter((n): n is string => !!n && n !== '~')];
+      for (const n of all) expect(() => transpose(n, 5)).not.toThrow();
+    }
+  });
+
+  it('jede Welt hat einen eigenen Song', () => {
+    const ids = [PUMPKIN_SONG.id, PIXEL_SONG.id];
+    for (const w of WORLDS) expect(ids).toContain(w.id);
   });
 });
 

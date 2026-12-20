@@ -88,6 +88,12 @@ export class Game {
   private lastLaneFrom = -1;
   private lastLaneChange = -99;
   private grinding = false;
+  /** Seitenwand: zuletzt benutzte Seite (für das Zurückneigen), Zeit an der Wand. */
+  private wallSide = 0;
+  private wallTime = 0;
+  /** Hinweis „an die Wand wischen“: in den ersten Runs je einmal. */
+  private wallHints = 0;
+  private wallHinted = false;
   private grindSpark = 0;
   private boostHints = 0;
   /** Aktuelle Runde (0 = erste). */
@@ -243,6 +249,8 @@ export class Game {
     this.clock.setSource(() => this.audio.music?.time() ?? null);
     this.audio.onReady = () => {
       this.audio.music!.syncSource = () => this.clock.time;
+      // Jede Welt hat ihren Song; Teil richtet sich nach dem wievielten Besuch
+      this.audio.music!.songFor = (round) => ({ id: worldForRound(round, DEBUG.world).id, visit: Math.floor(round / WORLDS.length) });
       // Erster Run: Musik setzt an der aktuellen Stelle ein
       if (this.state === 'run') this.audio.music!.start(this.dim.active, this.clock.time);
     };
@@ -406,6 +414,9 @@ export class Game {
     this.lastLaneFrom = -1;
     this.lastLaneChange = -99;
     this.grinding = false;
+    this.wallHinted = false;
+    this.wallTime = 0;
+    this.wallSide = 0;
     this.grindTime = 0;
     this.slide = 0;
     this.recordShown = false;
@@ -435,10 +446,32 @@ export class Game {
     if (this.state !== 'run' || this.paused) return;
     const p = this.player;
     const sfx = this.audio.sfx;
+    if (p.wall !== 0) {
+      // An der Wand: zur Mitte wischen oder hoch = abspringen, runter = Boost, Tippen = Dimension
+      const dir = g === 'swipeL' ? -1 : g === 'swipeR' ? 1 : 0;
+      if (dir === -p.wall || g === 'swipeUp') this.leaveWall(false);
+      else if (g === 'swipeDown' && this.boost.full) this.igniteBoost();
+      else if (g === 'tap') this.onTap();
+      return;
+    }
     if (g === 'swipeL' || g === 'swipeR') {
       const air = p.airborne;
       const dir = g === 'swipeL' ? -1 : 1;
       const from = p.lane;
+      // Von der Randspur nach außen: an die Seitenwand
+      const r = this.pickups.result;
+      const wallHere = dir === -1 ? from === 0 && r.wallL : from === 2 && r.wallR;
+      if (wallHere && p.canAct && !this.grinding && !r.onDeck) {
+        p.attachWall(dir);
+        this.wallSide = dir;
+        this.wallTime = 0;
+        this.tricks.length = 0;
+        sfx?.trick(dir);
+        sfx?.grindStart();
+        this.rig.kick();
+        this.sparks.burst(dir * TUNING.wallride.rideX, TUNING.wallride.rideY, 0.3, 16, this.speed);
+        return;
+      }
       // Auf der Rail: Wischen = Absprung mit Drehung zur Nachbarspur (Rail-Hüpfer)
       if (this.grinding && !air && p.canAct) p.jump();
       if (p.move(dir)) {
@@ -662,6 +695,16 @@ export class Game {
       this.pickups.spawn('power', item.lanes![0], 'both', 0.6, -beatsAhead * m, item.high === true, this.dim.active, false, 1, item.deck ? 2 : 0, kind);
       return;
     }
+    if (item.type === 'wallride') {
+      if (!DEBUG.wallride) return;
+      const len = (item.length ?? 2) * m;
+      this.pickups.spawn('wall', item.lanes![0], item.dim, len, -beatsAhead * m - len / 2, false, this.dim.active);
+      return;
+    }
+    if (item.type === 'ring' && item.wall) {
+      if (DEBUG.wallride) this.pickups.spawn('ring', item.lanes![0], item.dim, 0.3, -beatsAhead * m, false, this.dim.active, false, 1, 4);
+      return;
+    }
     if (item.type === 'ramp' || item.type === 'rail' || item.type === 'ring') {
       const lane = item.lanes![0];
       const lanes = item.type === 'ramp' ? item.lanes! : [lane];
@@ -772,6 +815,7 @@ export class Game {
       return;
     }
     if (!this.player.crash()) return;
+    if (this.player.wall !== 0) this.leaveWall(false);
     this.tricks.length = 0;
     this.crashes++;
     this.rig.crash();
@@ -865,6 +909,8 @@ export class Game {
         this.checkNearMiss(o);
       }
       if (o.hit || !collides(this.probe, o, this.dim.active)) continue;
+      // An der Seitenwand: über allem – nur die Riss-Wand reicht bis dorthin
+      if (p.wall !== 0 && o.type !== 'riftwall') continue;
       // Phasenriss: Hindernisse nur einer Dimension sind durchlässig
       if (this.powers.phase && o.dim !== 'both') continue;
       o.hit = true;
@@ -886,7 +932,8 @@ export class Game {
     this.updateCue();
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
-    this.rig.update(dt, p.x, p.y, this.speed, p.groundY);
+    this.rig.wall = this.wallSide * p.wallT * p.wallT * (3 - 2 * p.wallT);
+    this.rig.update(dt, p.x, p.y, this.speed, p.groundY + (p.wall !== 0 ? TUNING.wallride.rideY : 0));
     this.hud.setStats(this.score, this.distance, this.collapse.value);
     if (!this.recordShown && this.save.data.bestScore > 0 && this.score > this.save.data.bestScore) {
       this.recordShown = true;
@@ -1030,7 +1077,26 @@ export class Game {
     pr.prevY = this.prevY;
     pr.vy = p.vy;
     pr.lift = this.boost.active || p.invulnerable > 0;
+    pr.wall = p.wall;
     const r = interact(this.pickups.active, pr, this.dim.active, this.pickups.result);
+    if (p.wall === 0 && (r.wallL || r.wallR) && !this.wallHinted && this.wallHints < TUNING.boost.hintRuns) {
+      this.wallHinted = true;
+      this.wallHints++;
+      this.hud.popup(r.wallL ? '← AN DIE WAND' : 'AN DIE WAND →', 'boost');
+    }
+    if (p.wall !== 0) {
+      // Seitenwand: Punkte und Boost laden, Funken an der Wand; Wand zu Ende (oder weg in dieser Dimension) → runter
+      if (!(p.wall < 0 ? r.wallL : r.wallR)) this.leaveWall(true);
+      else {
+        this.wallTime += dt;
+        this.boost.add(TUNING.wallride.boostPerSec * dt);
+        this.grindSpark -= dt;
+        if (this.grindSpark <= 0) {
+          this.grindSpark = 0.04;
+          this.sparks.burst(p.wall * (TUNING.wallride.wallX - 0.05), p.y - 0.3, 0.4, 2, this.speed);
+        }
+      }
+    }
     p.groundY = r.groundY;
     // Rail ist massiv: am Boden dagegen = Crash (im Boost schwebt man durch)
     if ((r.railHit || r.wagonHit) && p.invulnerable <= 0 && !this.dim.rescuing) this.crash();
@@ -1081,6 +1147,24 @@ export class Game {
       this.audio.sfx?.ring();
       this.jets.burst(r.ringX, r.ringY, 0, 14, this.speed);
     }
+  }
+
+  /** Von der Seitenwand runter: Punkte für die Zeit, Bonus wer bis zum Ende drangeblieben ist. */
+  private leaveWall(ended: boolean): void {
+    const p = this.player;
+    if (p.wall === 0) return;
+    p.leaveWall();
+    this.audio.sfx?.setGrind(false);
+    this.audio.sfx?.jump();
+    const W = TUNING.wallride;
+    const full = ended && this.wallTime > 0.8;
+    const pts = Math.round((W.stylePerSec * this.wallTime + (full ? W.endBonus : 0)) * this.combo);
+    if (pts > 0) {
+      this.style += pts;
+      this.hud.gain(pts);
+    }
+    if (full) this.hud.popup('WALLRIDE!', 'boost');
+    this.wallTime = 0;
   }
 
   /** Landung: Tricks werten – sauber gelandet = Style + Boost, sonst nichts. */
@@ -1153,7 +1237,11 @@ export class Game {
     // Auf der Rail gleitet das Board sichtbar höher, mit leichtem Wackeln
     // Auf der Rail sitzt das Brett direkt auf dem Rohr (weniger Schweben)
     this.slide += ((this.grinding ? 1 : 0) - this.slide) * Math.min(1, dt * 18);
-    this.model.root.position.set(p.x, p.y + hover * (1 - this.slide * 0.75), 0);
+    // Seitenwand: Board quer an der Wand, Figur zeigt zur Straße
+    const wt = p.wallT * p.wallT * (3 - 2 * p.wallT);
+    const hov = hover * (1 - this.slide * 0.75) * (1 - wt);
+    this.model.root.position.set(p.x - this.wallSide * hover * 0.6 * wt, p.y + hov, 0);
+    this.model.root.rotation.z = this.wallSide * TUNING.wallride.roll * RAD * wt;
     // Kickflip: nur das Brett dreht sich um die Längsachse
     const kf = p.flipT;
     this.model.deck.rotation.z = kf < 1 ? (kf * kf * (3 - 2 * kf)) * Math.PI * 2 : 0;
@@ -1190,7 +1278,7 @@ export class Game {
     this.model.root.visible = p.invulnerable <= 0 || p.tumble > 0 || this.echoFade > 0 || Math.floor(this.t * 16) % 2 === 0;
     this.updatePowerVisuals(dt);
     this.shadow.position.set(p.x, p.groundY + 0.02, 0.2);
-    const sh = Math.max(0.3, 1 - (p.y - p.groundY) / 4);
+    const sh = Math.max(0.3, 1 - (p.y - p.groundY) / 4) * (1 - wt);
     this.shadow.scale.set(0.8 * sh, 1.6 * sh, 1);
 
     // Düsenfarbe = Dimension, flackert kurz in der anderen Farbe als Warnung
