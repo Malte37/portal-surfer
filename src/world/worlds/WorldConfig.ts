@@ -58,6 +58,8 @@ export interface WorldConfig {
   art: WorldArt;
   /** Kulisse beruhigen: Sättigung und Helligkeit (Standard aus tuning.render). */
   calm?: { sat: number; dim: number };
+  /** Farbe der schwebenden Teilchen [A, B] (Standard: Randfarben). */
+  particles?: [number, number];
   /** Solange die Welt zu wenige eigene Abschnitte hat, leiht sie sich diese. */
   borrow?: string;
 }

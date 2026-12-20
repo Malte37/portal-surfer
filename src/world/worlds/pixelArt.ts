@@ -215,6 +215,84 @@ function blockArch(b: SkinBuilder, z: number): void {
   g.c(-3.0, 7.4, 0, 1.0, 0.5, 0.8, G.black, 0, { sway: 1 });
 }
 
+
+// ================= Wahrzeichen (Block 1 und 3) =================
+// Über der Strecke bleibt alles über 8 m (höchster Sprung ≈ 5,5 m).
+
+/** Pixel-Burg: Mauern mit Zinnen, vier Türme, Fahnen, leuchtendes Tor ↔ Drahtgitter-Burg, die in Würfel zerfällt. */
+function pixelCastle(b: SkinBuilder, z: number, side: number): void {
+  const X = side * 15;
+  const a = vox(b, X, 0, z, side < 0 ? 0.3 : -0.3, 1, 0);
+  const g = vox(b, X, 0, z, side < 0 ? 0.3 : -0.3, 1, 1, G.mag, NEON_FAR);
+  const W = 12;
+  const H = 6;
+  // Mauern + Zinnen
+  a.c(0, 0, 0, W, H, 7, A.stone);
+  for (let i = 0; i < 7; i++) a.c(-W / 2 + 0.6 + i * ((W - 1.2) / 6), H, 3.2, 0.9, 0.9, 0.6, A.stoneDark);
+  g.c(0, 0, 0, W, H, 7, G.black, 0, { neon: G.cyan });
+  for (let i = 0; i < 7; i++) g.c(-W / 2 + 0.6 + i * ((W - 1.2) / 6), H + 0.4 + (i % 2) * 0.6, 3.2, 0.9, 0.9, 0.6, G.black, 0, { sway: 1 });
+  // Tor mit Leuchtportal
+  a.c(0, 0, 3.52, 3, 4, 0.1, A.woodDark);
+  a.c(0, 0.3, 3.56, 2.2, 3.2, 0.1, A.crystal, 1);
+  g.c(0, 0.3, 3.56, 2.2, 3.2, 0.1, G.mag, 1, { ol: 0 });
+  // Türme
+  for (const [tx, tz, h] of [[-W / 2, 3.5, 11], [W / 2, 3.5, 9], [-W / 2 + 2, -3.5, 13], [W / 2 - 2, -3.5, 10]] as const) {
+    a.c(tx, 0, tz, 2.6, h, 2.6, A.stoneDark);
+    a.c(tx, h, tz, 3.2, 0.6, 3.2, A.stone);
+    a.c(tx, h + 0.6, tz, 2.2, 1.4, 2.2, A.roof);
+    a.c(tx, h + 2, tz, 1.2, 1, 1.2, A.roof);
+    a.c(tx, h + 3, tz, 0.14, 2.2, 0.14, A.woodDark);
+    a.c(tx + 0.6, h + 4.4, tz, 1.1, 0.7, 0.08, h > 10 ? A.flower[0] : A.flower[1], 0.6, { sway: 1 });
+    for (let k = 0; k < 2; k++) a.c(tx, 3 + k * 3, tz + 1.32, 0.5, 0.8, 0.06, A.window, 1);
+    // B: Türme zerfallen nach oben in schwebende Würfel
+    g.c(tx, 0, tz, 2.6, h * 0.7, 2.6, G.black, 0, { neon: G.mag });
+    for (let k = 0; k < 4; k++) g.c(tx + ((k % 2) - 0.5) * 1.4, h * 0.7 + 0.8 + k * 1.4, tz, 1 - k * 0.15, 1 - k * 0.15, 1 - k * 0.15, k % 2 ? G.cyan : G.mag, 1, { sway: 1, ol: 0 });
+  }
+  // Pixel-Drache auf der Mauer ↔ Glitch-Schatten
+  a.c(2, H + 0.9, 0, 2.6, 1.2, 1.2, 0x4fbf5a);
+  a.c(3.6, H + 1.6, 0, 1.2, 1, 1, 0x4fbf5a);
+  a.c(4.1, H + 1.9, 0.52, 0.25, 0.25, 0.06, 0xffffff, 1, { ol: 0 });
+  a.c(1.2, H + 2.1, 0, 1.6, 0.2, 2.6, 0x2f9a45, 0, { sway: 1 });
+  a.c(0.4, H + 1.2, 0, 1.2, 0.5, 0.5, 0x4fbf5a);
+  g.c(2, H + 0.9, 0, 2.6, 1.2, 1.2, G.black, 0, { neon: G.mag, sway: 1 });
+  g.c(4.1, H + 1.9, 0.52, 0.25, 0.25, 0.06, G.cyan, 1, { ol: 0 });
+}
+
+/** Schwebende Insel-Brücke über der Straße, Wasserfall stürzt neben der Fahrbahn herab ↔ zerbrochene Datenbrücke mit Datenregen. */
+function islandBridge(b: SkinBuilder, z: number): void {
+  const Y = 9.5;
+  const a = vox(b, 0, Y, z, 0, 1, 0);
+  const g = vox(b, 0, Y, z, 0, 1, 1, G.mag, NEON);
+  // Brückenkörper: Gras oben, Erde, hängende Steine
+  a.c(0, 0, 0, 22, 0.6, 4, A.grass);
+  a.c(0, -1.4, 0, 21, 1.4, 3.6, A.dirt);
+  for (let i = -4; i <= 4; i++) a.c(i * 2.3, -2.2 - (i % 2 ? 0.5 : 0), 0, 1.6, 0.8 + (i % 2) * 0.5, 2.4, i % 2 ? A.stone : A.dirtDark);
+  // Wasser fließt auf der Brücke, stürzt an beiden Enden herab (außerhalb der Fahrbahn)
+  a.c(0, 0.6, 0, 20, 0.12, 1.2, A.water, 0.5);
+  for (const sx of [-1, 1]) {
+    a.c(sx * 10.2, -Y, 0, 1.4, Y + 0.6, 1.4, A.water, 0.55);
+    a.c(sx * 10.2, -Y, 0, 3, 0.4, 3, A.foam, 0.6);
+  }
+  // Baum und Haus auf der Brücke
+  a.c(-5, 0.6, 0, 0.5, 2.2, 0.5, A.wood);
+  a.c(-5, 2.6, 0, 2.6, 1.6, 2.6, A.leaf[0]);
+  a.c(-5, 4.1, 0, 1.6, 0.8, 1.6, A.leaf[1]);
+  a.c(5, 0.6, 0, 2.6, 1.8, 2.2, 0xe9d3a8);
+  a.c(5, 2.4, 0, 3, 0.5, 2.6, A.roof);
+  a.c(5, 2.9, 0, 2, 0.5, 1.8, A.roof);
+  a.c(5.6, 1.2, 1.12, 0.6, 0.5, 0.06, A.window, 1);
+  // Lichtperlen unter der Brücke
+  for (let i = -3; i <= 3; i++) a.c(i * 2.6, -0.3, 1.9, 0.3, 0.3, 0.3, A.window, 1, { ol: 0 });
+  // B: Brücke in der Mitte gebrochen, Teile schweben auseinander, Datenregen statt Wasser
+  for (const sx of [-1, 1]) {
+    g.c(sx * 6, 0, 0, 9, 1.8, 3.6, G.black, 0, { neon: sx < 0 ? G.mag : G.cyan });
+    g.c(sx * 1.4, 0.3, 0, 1.2, 1.2, 1.2, G.black, 0, { sway: 1 });
+    for (let i = 0; i < 4; i++) g.c(sx * 10.2 + (i - 1.5) * 0.4, -2 - i * 2.2, (i % 2) * 0.5, 0.16, 1.6, 0.16, G.cyan, 1, { sway: 1, ol: 0 });
+  }
+  g.c(-5, 1.8, 0, 2.4, 2.4, 2.4, G.black, 0, { neon: G.cyan, sway: 1 });
+  g.c(5, 1.8, 0, 2.6, 1.8, 2.2, G.black, 0, { neon: G.mag });
+}
+
 export function buildPixelScenery(seed: number, L: number): THREE.BufferGeometry {
   const b = new SkinBuilder();
   const r = rng(seed * 7919 + 101);
@@ -244,13 +322,13 @@ export function buildPixelScenery(seed: number, L: number): THREE.BufferGeometry
 
     // Stufenhügel hinter dem Ufer
     for (let i = 0; i < 2; i++) {
-      if (r() < 0.25) continue;
+      if (r() < 0.25 || (seed === 1 && side > 0)) continue;
       const z = -L / 2 + (i + 0.5) * (L / 2) + (r() - 0.5) * 6;
       terrace(b, side * (10.5 + r() * 3), z, 4 + r() * 3, 2 + Math.floor(r() * 2), r);
     }
 
     // Schwebende Inseln
-    const islands = 1 + (r() < 0.5 ? 1 : 0);
+    const islands = seed === 1 && side > 0 ? 0 : 1 + (r() < 0.5 ? 1 : 0); // Platz für die Burg
     for (let i = 0; i < islands; i++) {
       const w = 5 + r() * 5;
       const ix = side * (17 + w * 0.6 + r() * 6);
@@ -258,6 +336,9 @@ export function buildPixelScenery(seed: number, L: number): THREE.BufferGeometry
       island(b, ix, 1.5 + r() * 5, iz, w, side, r, seed * 13 + i);
     }
   }
+  // Wahrzeichen: Pixel-Burg (Block 1) und Insel-Brücke mit Wasserfall (Block 3)
+  if (seed === 1) pixelCastle(b, -L * 0.15, 1);
+  if (seed === 3) islandBridge(b, -L * 0.2);
   // Torbogen (jeder zweite Block)
   if (seed % 2 === 0) blockArch(b, -L * 0.2);
   // Schwebende Datenwürfel (Licht der anderen Dimension leckt durch)

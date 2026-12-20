@@ -11,6 +11,8 @@ export const CLOCKWORK: WorldConfig = {
   borrow: 'pumpkin',
   // Kulisse kaum beruhigen: die Wahrzeichen sollen leuchten
   calm: { sat: 0.9, dim: 0.9 },
+  // A: Messing-Funken, B: goldene Pollen im Abendlicht
+  particles: [0xffc45a, 0xfff0a0],
   A: {
     sky: 0x0e1730,
     fog: 0x1b2a4a,

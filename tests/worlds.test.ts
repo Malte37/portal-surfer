@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { WORLDS, worldForRound } from '../src/world/worlds';
+import { WORLDS, WorldPlan, worldForRound } from '../src/world/worlds';
+import { Save } from '../src/save/Save';
 import { TUNING } from '../src/config/tuning';
 import { ChunkLibrary, ALL_CHUNKS } from '../src/world/ChunkLibrary';
 import { Spawner } from '../src/world/Spawner';
@@ -51,6 +52,45 @@ describe('Welten', () => {
     expect(lib.special('_breather')?.id).toBe('pixel_breather');
     expect(lib.chunks.some((c) => c.world === 'pumpkin')).toBe(false);
     expect(lib.portal).toBeDefined();
+  });
+
+
+  test('Freies Spiel: zufällige Startwelt, jede Welt einmal pro Durchgang, nie zweimal hintereinander', () => {
+    const starts = new Set<string>();
+    for (let seed = 1; seed < 60; seed++) {
+      let x = seed * 2654435761;
+      const rnd = (): number => {
+        x = (x + 0x6d2b79f5) | 0;
+        let t = Math.imul(x ^ (x >>> 15), 1 | x);
+        t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const plan = new WorldPlan('free', null, rnd);
+      starts.add(plan.at(0).id);
+      const ids = Array.from({ length: WORLDS.length * 5 }, (_, r) => plan.at(r).id);
+      for (let i = 0; i < 5; i++) expect(new Set(ids.slice(i * WORLDS.length, (i + 1) * WORLDS.length)).size).toBe(WORLDS.length);
+      for (let i = 1; i < ids.length; i++) expect(ids[i]).not.toBe(ids[i - 1]);
+      // Besuche zählen pro Welt hoch (→ andere Song-Variation)
+      const last = ids.length - 1;
+      expect(plan.visit(last)).toBe(ids.slice(0, last).filter((id) => id === ids[last]).length);
+    }
+    expect(starts.size).toBe(WORLDS.length);
+    expect(new WorldPlan('free', 'pixel').at(0).id).toBe('pixel');
+  });
+
+  test('Level-Modus: immer dieselbe Welt, eigener Rekord', () => {
+    const plan = new WorldPlan('level', 'clockwork');
+    for (let r = 0; r < 6; r++) {
+      expect(plan.at(r).id).toBe('clockwork');
+      expect(plan.visit(r)).toBe(r);
+    }
+    const mem = new Map<string, string>();
+    const save = new Save({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) });
+    expect(save.submitLevel('pixel', 500, 100)).toBe(true);
+    expect(save.submitLevel('pixel', 300, 100)).toBe(false);
+    expect(save.best('pixel')).toBe(500);
+    expect(save.best(null)).toBe(0);
+    expect(new Save({ getItem: (k) => mem.get(k) ?? null, setItem: () => {} }).best('pixel')).toBe(500);
   });
 
   test('Spawner wählt pro Runde aus der Bibliothek ihrer Welt', () => {

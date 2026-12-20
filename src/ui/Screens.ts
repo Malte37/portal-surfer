@@ -10,11 +10,18 @@ export interface RunResult {
   maxCombo: number;
 }
 
+export interface MenuInfo {
+  freeBest: number;
+  worlds: { id: string; name: string; best: number; color: string; colorB: string }[];
+}
+
 export class Screens {
   private readonly title: HTMLDivElement;
   private readonly over: HTMLDivElement;
   private readonly swallow: HTMLDivElement;
   private readonly bestEl: HTMLDivElement;
+  private readonly levelsEl: HTMLDivElement;
+  private onPick: ((world: string | null) => void) | null = null;
   private readonly pauseEl: HTMLDivElement;
   private readonly pauseText: HTMLDivElement;
   private pauseCount = -1;
@@ -24,11 +31,24 @@ export class Screens {
     this.title.className = 'screen screen-title hidden';
     this.title.innerHTML = `
       <h1 class="logo">PORTAL<br><span>SURFER</span></h1>
-      <div class="title-bottom">
+      <div class="title-menu">
+        <button class="btn-free">FREIES SPIEL</button>
         <div class="title-best"></div>
-        <p class="tap-hint">Tippen zum Starten</p>
+        <div class="menu-sub">Alle Welten · zufällige Reihenfolge</div>
+        <div class="menu-head">LEVEL</div>
+        <div class="menu-levels"></div>
         <div class="title-version">Version ${__BUILD__}</div>
       </div>`;
+    this.levelsEl = this.title.querySelector('.menu-levels')!;
+    this.title.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // Menü-Tipp nicht als Dimensionssprung werten
+      const btn = (e.target as HTMLElement).closest('button');
+      if (!btn || !this.onPick) return;
+      const pick = this.onPick;
+      this.onPick = null;
+      pick(btn.dataset.world ?? null);
+    });
     this.bestEl = this.title.querySelector('.title-best')!;
 
     this.swallow = document.createElement('div');
@@ -46,16 +66,17 @@ export class Screens {
     parent.appendChild(this.over);
   }
 
-  showTitle(best: number, onStart: () => void): void {
-    this.bestEl.textContent = best > 0 ? `Rekord ${best.toLocaleString('de-DE')}` : '';
+  /** Startmenü: Freies Spiel (world = null) oder Level einer Welt. */
+  showTitle(info: MenuInfo, onPick: (world: string | null) => void): void {
+    this.bestEl.textContent = info.freeBest > 0 ? `Rekord ${info.freeBest.toLocaleString('de-DE')}` : '';
+    this.levelsEl.innerHTML = info.worlds
+      .map(
+        (w) => `<button class="btn-level" data-world="${w.id}" style="--wa:${w.color};--wb:${w.colorB}">
+          <b>${w.name}</b><span>${w.best > 0 ? `Rekord ${w.best.toLocaleString('de-DE')}` : 'Noch nicht gespielt'}</span></button>`,
+      )
+      .join('');
+    this.onPick = onPick;
     this.title.classList.remove('hidden');
-    const handler = (e: Event): void => {
-      e.preventDefault();
-      e.stopPropagation(); // Start-Tipp nicht als Dimensionssprung werten
-      this.title.removeEventListener('pointerdown', handler);
-      onStart();
-    };
-    this.title.addEventListener('pointerdown', handler);
   }
 
   /** Pause: Tippen startet den Countdown (onResume). */

@@ -30,7 +30,7 @@ import type { ChunkItem } from '../world/Chunk';
 import { BeatClock } from '../audio/BeatClock';
 import { AudioEngine } from '../audio/AudioEngine';
 import { collides, inDim, isFree, obstacleLength, otherDim, type PlayerProbe } from '../world/Collision';
-import { worldForRound, WORLDS } from '../world/worlds';
+import { WorldPlan, WORLDS, type PlayMode } from '../world/worlds';
 import { hazardCrumble, hazardStyle } from '../render/hazards';
 import type { WorldConfig } from '../world/worlds/WorldConfig';
 import { DimensionSystem, forcingThreat, isPerfectTime } from '../dimension/DimensionSystem';
@@ -52,7 +52,11 @@ const hex = (n: number): string => '#' + n.toString(16).padStart(6, '0');
 export class Game {
   state: GameState = 'boot';
   readonly events = new Events();
-  private world: WorldConfig = worldForRound(0, DEBUG.world);
+  /** Spielmodus: free = Welten zufällig hintereinander, level = nur eine Welt. */
+  private mode: PlayMode = 'free';
+  private levelWorld: string | null = null;
+  private plan = new WorldPlan('free', DEBUG.world);
+  private world: WorldConfig = this.plan.at(0);
   private readonly libs = new Map<string, ChunkLibrary>();
   /** Welten, deren Geometrie noch vorgebaut werden muss (auf dem Startbildschirm). */
   private prepQueue: (() => void)[] = [];
@@ -250,7 +254,7 @@ export class Game {
     this.audio.onReady = () => {
       this.audio.music!.syncSource = () => this.clock.time;
       // Jede Welt hat ihren Song; Teil richtet sich nach dem wievielten Besuch
-      this.audio.music!.songFor = (round) => ({ id: worldForRound(round, DEBUG.world).id, visit: Math.floor(round / WORLDS.length) });
+      this.audio.music!.songFor = (round) => ({ id: this.plan.at(round).id, visit: this.plan.visit(round) });
       // Erster Run: Musik setzt an der aktuellen Stelle ein
       if (this.state === 'run') this.audio.music!.start(this.dim.active, this.clock.time);
     };
@@ -351,11 +355,24 @@ export class Game {
       this.pickups.clear();
       this.loop.timeScale = 1;
       this.dim.reset('A');
-      this.setWorld(worldForRound(0, DEBUG.world));
+      // Titel zeigt schon die (zufällige) Startwelt des nächsten freien Spiels
+      this.plan = new WorldPlan('free', DEBUG.world);
+      this.setWorld(this.plan.at(0));
       this.applyDimInstant('A');
       this.audio.sfx?.setJet(0, false);
       this.audio.sfx?.setCollapse(100, false);
-      this.screens.showTitle(this.save.data.bestScore, () => this.setState('run'));
+      const hexCss = (n: number): string => '#' + n.toString(16).padStart(6, '0');
+      this.screens.showTitle(
+        { freeBest: this.save.data.bestScore, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, best: this.save.best(w.id), color: hexCss(w.A.edge), colorB: hexCss(w.B.edge) })) },
+        (world) => {
+          this.audio.sfx?.uiClick();
+          this.mode = world ? 'level' : 'free';
+          this.levelWorld = world;
+          // Freies Spiel startet in der Welt, die schon im Titel zu sehen ist
+          if (world) this.plan = new WorldPlan('level', world);
+          this.setState('run');
+        },
+      );
     } else if (s === 'run') {
       this.screens.hideAll();
       this.startRun();
@@ -377,12 +394,14 @@ export class Game {
       this.audio.sfx?.setCollapse(100, false);
       this.hud.show(false);
       const score = this.score;
-      const prevBest = this.save.data.bestScore;
-      const record = this.save.submitRun(score, this.distance, 0);
+      const prevBest = this.save.best(this.levelWorld);
+      const record = this.mode === 'level' && this.levelWorld ? this.save.submitLevel(this.levelWorld, score, this.distance) : this.save.submitRun(score, this.distance, 0);
       this.screens.showGameOver(
-        { score, distance: this.distance, world: `${this.world.name} · Runde ${this.round + 1}`, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo },
+        { score, distance: this.distance, world: `${this.mode === 'level' ? 'Level ' : ''}${this.world.name} · Runde ${this.round + 1}`, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo },
         () => {
           this.audio.sfx?.uiClick();
+          // Nochmal: gleicher Modus, im freien Spiel neue zufällige Reihenfolge
+          this.plan = this.mode === 'level' ? new WorldPlan('level', this.levelWorld) : new WorldPlan('free', DEBUG.world);
           this.setState('run');
         },
         () => {
@@ -399,7 +418,7 @@ export class Game {
     if (DEBUG.power !== null) this.powers.grant(DEBUG.power);
     this.player.reset();
     this.dim.reset(DEBUG.dim);
-    this.setWorld(worldForRound(DEBUG.round, DEBUG.world));
+    this.setWorld(this.plan.at(DEBUG.round));
     this.worldShown = this.world.id;
     this.applyDimInstant(DEBUG.dim);
     this.obstacles.clear();
@@ -566,7 +585,7 @@ export class Game {
 
   /** Chunk-Bibliothek für Abschnitt `index` (jede Runde ihre Welt). */
   private libFor(index: number): ChunkLibrary {
-    const w = worldForRound(roleOf(index).round, DEBUG.world);
+    const w = this.plan.at(roleOf(index).round);
     let lib = this.libs.get(w.id);
     if (!lib) {
       lib = new ChunkLibrary(w.id, undefined, w.borrow);
@@ -592,7 +611,7 @@ export class Game {
     this.backdrop.setWorld(w);
     this.obstacles.setWorld(w);
     this.pickups.setWorld(w);
-    this.ambient.setWorld(w.A.edge, w.B.edge, w.style);
+    this.ambient.setWorld(w.particles?.[0] ?? w.A.edge, w.particles?.[1] ?? w.B.edge, w.style);
     setSkinRim(w.A.rim, w.B.rim);
     skinUniforms.uSkinStyle.value = w.style;
     skinUniforms.uCalmSat.value = w.calm?.sat ?? TUNING.render.scenerySat;
@@ -680,7 +699,7 @@ export class Game {
       this.gate.visible = true;
       if (DEBUG.tunnel) {
         // Tunnel färbt sich von dieser Welt in die nächste
-        this.tunnel.setColors(this.world.A.jet, worldForRound(this.round + 1, DEBUG.world).A.edge);
+        this.tunnel.setColors(this.world.A.jet, this.plan.at(this.round + 1).A.edge);
         this.tunnel.spawn(this.gateZ, (TUNING.chunk.beats - item.beat) * m);
       }
       return;
@@ -890,7 +909,7 @@ export class Game {
     if (this.tunnel.inside > 0.5 && !this.inTunnel) {
       this.inTunnel = true;
       // Im Tunnel unsichtbar: Welt der nächsten Runde einsetzen
-      this.setWorld(worldForRound(this.round + 1, DEBUG.world));
+      this.setWorld(this.plan.at(this.round + 1));
       this.audio.sfx?.tunnel();
       this.hud.flashShift('#ffffff', false);
     } else if (this.tunnel.inside < 0.5) this.inTunnel = false;
@@ -936,7 +955,8 @@ export class Game {
     this.rig.wall = this.wallSide * p.wallT * p.wallT * (3 - 2 * p.wallT);
     this.rig.update(dt, p.x, p.y, this.speed, p.groundY + (p.wall !== 0 ? TUNING.wallride.rideY : 0));
     this.hud.setStats(this.score, this.distance, this.collapse.value);
-    if (!this.recordShown && this.save.data.bestScore > 0 && this.score > this.save.data.bestScore) {
+    const best = this.save.best(this.levelWorld);
+    if (!this.recordShown && best > 0 && this.score > best) {
       this.recordShown = true;
       this.hud.popup('NEUER REKORD!', 'record');
     }
@@ -966,12 +986,12 @@ export class Game {
   /** Durchs Portal: neue Runde – schneller, andere Song-Variation, neue Himmelsfarbe. */
   private startRound(r: number): void {
     const before = this.world;
-    this.setWorld(worldForRound(r, DEBUG.world));
+    this.setWorld(this.plan.at(r));
     const fresh = before !== this.world || this.worldShown !== this.world.id;
     this.worldShown = this.world.id;
     this.round = r;
     // Himmelsfarbe dreht sich erst weiter, wenn eine Welt erneut drankommt
-    this.hue = Math.floor(r / WORLDS.length) * TUNING.run.hueShift;
+    this.hue = this.plan.visit(r) * TUNING.run.hueShift;
     this.startColorBlend(this.dim.active, this.dim.active);
     this.blendColors(1);
     this.collapse.portal();

@@ -204,6 +204,114 @@ function cupcakeHouse(p: Place, r: () => number): void {
   p.add(box(0.16, 0.22, 0.06), B.window, tf(0, 0.14, 0.42), 1);
 }
 
+
+// ================= Wahrzeichen (ein großes Bauwerk in Block 1 und 3) =================
+// Über der Strecke bleibt alles über 8 m (höchster Sprung ≈ 5,5 m).
+
+/** Spukvilla mit zwei Türmen, Riesen-Kürbis vor der Tür, Fledermäuse ↔ Lebkuchen-Schloss mit Zuckerguss. */
+function mansion(b: SkinBuilder, z: number, side: number, r: () => number): void {
+  const X = side * 12.5;
+  const ry = side < 0 ? 0.45 : -0.45;
+  const a = at(b, X, 0, z, ry, 1.2, 0, 0.05);
+  const g = at(b, X, 0, z, ry, 1.2, 1, 0.05);
+  // Hauptbau + Dach
+  a.add(box(9, 8, 6), 0x4a3868, tf(0, 4, 0));
+  a.add(cone(7, 4.5, 4), A.roof, tf(0, 10.2, 0, 0, Math.PI / 4, 0, 1, 1, 0.75));
+  // Holzbalken (schief) und viele Fenster
+  for (let i = 0; i < 3; i++) a.add(box(9.2, 0.3, 0.2), A.wood, tf(0, 1.6 + i * 2.6, 3.05, 0, 0, (i - 1) * 0.04));
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) {
+    if (r() < 0.1) continue;
+    a.add(box(1.1, 1.5, 0.1), A.window, tf(-3.3 + i * 2.2, 2.6 + j * 2.8, 3.06), 1);
+    a.add(box(0.1, 1.3, 0.12), A.wood, tf(-3.3 + i * 2.2, 2.6 + j * 2.8, 3.1));
+  }
+  // Türme
+  for (const sx of [-1, 1]) {
+    const h = sx < 0 ? 15 : 12;
+    a.add(cyl(1.8, 2, h, 8), 0x5a4878, tf(sx * 5.4, h / 2, 0.6));
+    for (let k = 0; k < 3; k++) a.add(box(0.6, 0.9, 0.1), A.window, tf(sx * 5.4, 3 + k * 3, 2.6), 1);
+    a.add(cone(2.6, 5, 8), A.roof, tf(sx * 5.4, h + 2.5, 0.6, 0, 0, sx * 0.12));
+    a.add(box(0.7, 1.1, 0.1), A.window, tf(sx * 5.4, h - 2, 2.55), 1);
+    a.add(sph(0.3, 6, 4), D, tf(sx * 5.4 + sx * 0.5, h + 5.2, 0.6), 1);
+  }
+  // Riesen-Kürbis vor der Tür (grinst)
+  pumpkin(at(b, X + (side < 0 ? 1 : -1) * 0.5, 0, z + 4.6, ry, 2.6, 0), A.face, true);
+  // Fledermäuse um den hohen Turm (flattern)
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2;
+    const bx = -5.4 + Math.cos(ang) * 3.5;
+    const by = 17 + Math.sin(ang * 2) * 1.5;
+    const bz = 0.6 + Math.sin(ang) * 3.5;
+    for (const sx of [-1, 1]) a.add(cone(0.35, 0.9, 3), 0x1a0a24, tf(bx + sx * 0.4, by, bz, 0, 0, sx * (Math.PI / 2 + 0.3)), 0, 1, 0);
+    a.add(sph(0.08, 4, 3), D, tf(bx, by + 0.1, bz + 0.15), 1, 1, 0);
+  }
+  // B: Lebkuchen-Schloss – gleiche Form, Zuckerguss-Kanten, Bonbon-Fenster, Lolli-Türme
+  g.add(box(9, 8, 6), B.wafer, tf(0, 4, 0));
+  g.add(cone(7, 4.5, 4), B.chocolate, tf(0, 10.2, 0, 0, Math.PI / 4, 0, 1, 1, 0.75));
+  for (let i = 0; i < 3; i++) g.add(box(9.2, 0.3, 0.2), B.icing, tf(0, 1.6 + i * 2.6, 3.05), 0.2);
+  for (let i = 0; i < 9; i++) g.add(sph(0.3, 6, 4), B.icing, tf(-4.2 + i * 1.05, 8.05 - (i % 2) * 0.25, 3.05), 0.2);
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) g.add(sph(0.5, 8, 5), B.gum[(i + j) % 5], tf(-3.3 + i * 2.2, 2.6 + j * 2.8, 3.05, 0, 0, 0, 1, 1.2, 0.4), 0.5);
+  for (const sx of [-1, 1]) {
+    const h = sx < 0 ? 15 : 12;
+    for (let k = 0; k < 6; k++) g.add(cyl(1.8, 1.8, h / 6, 8), k % 2 ? 0xffffff : B.cane, tf(sx * 5.4, (k + 0.5) * (h / 6), 0.6));
+    g.add(cone(2.6, 5, 8), B.roof, tf(sx * 5.4, h + 2.5, 0.6), 0.1);
+    g.add(sph(0.6, 8, 5), B.cherry, tf(sx * 5.4, h + 5.4, 0.6), 0.4);
+  }
+  // Riesen-Cupcake vor der Tür, Gummibärchen-Wolke statt Fledermäusen
+  cupcakeHouse(at(b, X + (side < 0 ? 1 : -1) * 0.5, 0, z + 4.6, ry, 4.5, 1), r);
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2;
+    g.add(sph(0.45, 6, 4), B.gum[i % 5], tf(-5.4 + Math.cos(ang) * 3.5, 17 + Math.sin(ang * 2) * 1.5, 0.6 + Math.sin(ang) * 3.5), 0.4, 1);
+  }
+}
+
+/** Zwei tote Riesenbäume biegen sich über die Straße, dazwischen ein Spinnennetz mit Riesenspinne
+ *  ↔ zwei Zuckerwatte-Bäume, dazwischen ein Herz aus Zuckerstangen. */
+function webArch(b: SkinBuilder, z: number): void {
+  const a = at(b, 0, 0, z, 0, 1, 0, 0.04);
+  const g = at(b, 0, 0, z, 0, 1, 1, 0.04);
+  const TOP = 12;
+  for (const sx of [-1, 1]) {
+    // Stamm in Segmenten, biegt sich zur Mitte
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      const x = sx * (7.5 - t * t * 5.5);
+      const y = t * TOP;
+      a.add(cyl(0.45 - t * 0.2, 0.6 - t * 0.2, 2.6, 7), 0x5a4070, tf(x, y + 1.2, 0, 0, 0, sx * t * 0.9));
+      g.add(cyl(0.3, 0.3, 2.6, 7), i % 2 ? 0xffffff : B.cane, tf(x, y + 1.2, 0, 0, 0, sx * t * 0.9));
+      // Leuchtpilze am Stamm (zeichnen den Bogen nachts nach)
+      a.add(sph(0.28, 6, 4), A.mushroom, tf(x - sx * 0.45, y + 1.2, 0.35, 0, 0, 0, 1, 0.5, 1), 1, 0, 0);
+    }
+    // Äste mit Laternen ↔ Zuckerwatte-Wolken
+    for (let i = 0; i < 2; i++) {
+      const y = 6 + i * 3;
+      const x = sx * (6.8 - i * 1.6);
+      a.add(cyl(0.08, 0.16, 2.2, 5), A.wood, tf(x + sx * 0.8, y, 0.4, 0.3, 0, sx * 1.1));
+      a.add(box(0.5, 0.7, 0.5), A.window, tf(x + sx * 1.6, y - 1.1, 0.6), 1, 0.4);
+      g.add(sph(1.6, 8, 6), B.cotton[i % 3], tf(x + sx * 0.6, y + 0.4, 0), 0.2, 0.2);
+    }
+    g.add(sph(2.4, 9, 6), B.cotton[sx < 0 ? 0 : 1], tf(sx * 7.5, 2.4, -0.5, 0, 0, 0, 1, 0.8, 1), 0.15);
+  }
+  // Spinnennetz zwischen den Kronen (Unterkante ≈ 9 m)
+  const cy = 12;
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI;
+    a.add(box(0.1, 6, 0.1), 0xe8e0ff, tf(Math.cos(ang + Math.PI / 2) * 1.5, cy + Math.sin(ang + Math.PI / 2) * 1.5, 0, 0, 0, ang), 1);
+  }
+  for (let k = 1; k <= 2; k++) a.add(torus(k * 1.25, 0.07, 3, 16), 0xe8e0ff, tf(0, cy, 0), 1);
+  // Spinne mit roten Augen (schwingt leicht)
+  a.add(sph(0.9, 8, 6), 0x1a0a24, tf(0, cy - 2.6, 0.2), 0, 0.3);
+  a.add(sph(0.6, 8, 6), 0x1a0a24, tf(0, cy - 1.8, 0.2), 0, 0.3);
+  for (const sx of [-1, 1]) {
+    a.add(sph(0.12, 5, 4), D, tf(sx * 0.22, cy - 1.75, 0.75), 1, 0.3, 0);
+    for (let l = 0; l < 3; l++) a.add(cyl(0.05, 0.05, 1.6, 4), 0x1a0a24, tf(sx * 0.9, cy - 2.4 + l * 0.35, 0.2, 0, 0, sx * (1.0 - l * 0.35)), 0, 0.3);
+  }
+  a.add(cyl(0.02, 0.02, 1.3, 3), 0xd8d0f0, tf(0, cy - 0.9, 0.2), 0.6);
+  // B: Herz aus Zuckerstangen (zwei Bögen) mit Gummi-Herz in der Mitte
+  for (const sx of [-1, 1]) g.add(new THREE.TorusGeometry(1.6, 0.25, 6, 14, Math.PI * 1.25), B.cane, tf(sx * 1.2, cy + 0.4, 0, 0, 0, sx < 0 ? -0.1 : Math.PI * -0.15), 0.2);
+  g.add(cone(2.6, 2.8, 4), B.cane, tf(0, cy - 1.7, 0, Math.PI, Math.PI / 4, 0, 1, 1, 0.3), 0.2);
+  g.add(sph(0.9, 8, 6), B.cherry, tf(0, cy - 0.2, 0.2), 0.6, 0.3);
+}
+
 // ================= Deko-Block neben der Strecke =================
 
 /** Baut einen Deko-Block (Länge L, Mitte z = 0) mit beiden Dimensionen in einer Geometrie. */
@@ -328,7 +436,7 @@ export function buildSceneryBlock(seed: number, L: number): THREE.BufferGeometry
     }
 
     // Tentakel ↔ Gummiwurm im Abgrund zwischen Gehweg und Inseln
-    if (r() < 0.45) {
+    if (r() < 0.45 && !(seed === 1 && side < 0)) {
       const z = (r() - 0.5) * L * 0.8;
       const h = 6 + r() * 5;
       const s = 0.9 + r() * 0.4;
@@ -339,7 +447,7 @@ export function buildSceneryBlock(seed: number, L: number): THREE.BufferGeometry
     }
 
     // Schwebende Inseln mit Türmen und Häusern
-    const islands = 1 + (r() < 0.6 ? 1 : 0);
+    const islands = seed === 1 && side < 0 ? 0 : 1 + (r() < 0.6 ? 1 : 0); // Platz für die Spukvilla
     for (let i = 0; i < islands; i++) {
       const ir = 5 + r() * 6;
       const ix = side * (13 + ir + r() * 6);
@@ -378,6 +486,9 @@ export function buildSceneryBlock(seed: number, L: number): THREE.BufferGeometry
       }
     }
   }
+  // Wahrzeichen: Spukvilla (Block 1) und Spinnennetz-Bogen (Block 3)
+  if (seed === 1) mansion(b, -L * 0.15, -1, r);
+  if (seed === 3) webArch(b, -L * 0.2);
   // Torbogen über die Strecke (jeder zweite Block, zwei Bauarten)
   if (seed % 2 === 0) roadArch(b, -L * 0.2, seed === 2 ? 0 : 1, r);
   // Riss-Kristalle (Licht der anderen Dimension)

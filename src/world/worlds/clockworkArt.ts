@@ -43,6 +43,9 @@ const B = {
   ground: 0x6a8f48,
   groundTop: 0x82a85a,
   faceDead: 0xe0dcc4,
+  wall: 0x9c8a74,
+  hole: 0x2a2018,
+  streak: 0x8a4a22,
 };
 
 /** Achsen-Code fürs Ticken (Skin-Shader Stil 2), Vorzeichen = Drehrichtung. */
@@ -268,33 +271,56 @@ function crates(b: SkinBuilder, x: number, z: number, r: () => number): void {
   g.add(box(0.8, 0.5, 0.8), B.rustDark, tf(-0.6, 0.15, -0.3, 0.3, 0.5, 0.2));
 }
 
-/** Stadthaus mit Messing-Fassade ↔ Ruine ohne Dach, Bäume innen. */
+/**
+ * Stadthaus: A = Messing-Fassade mit warmen Fenstern. B = DASSELBE Haus 1000 Jahre später:
+ * gleiche Form, Dach eingebrochen, Rostfahnen unter jedem Fenster, leere dunkle Fensterhöhlen,
+ * Efeu klettert die Fassade hoch, oben wächst ein Baum.
+ */
 function townHouse(b: SkinBuilder, x: number, z: number, w: number, h: number, side: number, r: () => number): void {
   const d = 3 + r();
+  const fx = -side * (w / 2 + 0.02); // Fassade zur Straße
   const a = at(b, x, 0, z, 0, 1, 0);
-  a.add(box(w, h, d), r() < 0.5 ? A.stone : A.stoneDark, tf(0, h / 2, 0));
+  const g = at(b, x, 0, z, 0, 1, 1);
+  const stoneA = r() < 0.5 ? A.stone : A.stoneDark;
+  a.add(box(w, h, d), stoneA, tf(0, h / 2, 0));
   a.add(box(w * 1.06, 0.3, d * 1.06), A.brassDark, tf(0, h, 0));
   a.add(box(w * 0.9, h * 0.25, d * 0.9), A.iron, tf(0, h + h * 0.125 + 0.15, 0));
+  // B: Mauern gleich hoch, Dach halb eingestürzt (schräge Platte)
+  g.add(box(w, h * 0.96, d), B.wall, tf(0, (h * 0.96) / 2, 0));
+  g.add(box(w * 1.06, 0.3, d * 0.6), B.rustDark, tf(0, h * 0.96, d * 0.22));
+  g.add(box(w * 0.9, 0.25, d * 0.7), B.rust, tf(side * 0.2, h * 0.85, -d * 0.1, 0.25, 0, side * 0.35));
   const rows = Math.max(2, Math.floor(h / 1.6));
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < 3; i++) {
-      if (r() < 0.25) continue;
-      a.add(box(0.06, 0.7, 0.45), A.window, tf(-side * (w / 2 + 0.02), 1 + j * 1.6, (i - 1) * d * 0.3), 1);
+      const wy = 1 + j * 1.6;
+      const wz = (i - 1) * d * 0.3;
+      const lit = r() > 0.25;
+      if (lit) a.add(box(0.06, 0.7, 0.45), A.window, tf(fx, wy, wz), 1);
+      else a.add(box(0.06, 0.7, 0.45), A.ironDark, tf(fx, wy, wz));
+      // B: leere Fensterhöhle + Rostfahne darunter
+      g.add(box(0.06, 0.7, 0.45), B.hole, tf(fx, wy, wz));
+      if ((i + j) % 2 === 0) g.add(box(0.05, 1.0, 0.16), B.streak, tf(fx * 1.003, wy - 0.85, wz));
     }
   }
-  // Fassaden-Zahnrad unterm Dach
+  // Efeu: grüne Platten klettern von unten die Fassade hoch (wackeln leicht)
+  const ivyH = h * (0.45 + r() * 0.45);
+  for (let k = 0; k < 3; k++) {
+    const iz = (r() - 0.5) * d * 0.7;
+    const ih = ivyH * (0.5 + r() * 0.5);
+    g.add(box(0.08, ih, 0.6 + r() * 0.7), B.leaf[k % 3], tf(fx * 1.006, ih / 2, iz), 0, 0.15);
+  }
+  // Fassaden-Zahnrad: A tickt, B festgerostet und schief
   a.gear(-side * (w / 2 + 0.1), h - 0.9, 0, 0.7, A.brass, 'x', side, { depth: 0.12 });
-  if (r() < 0.6) a.add(cyl(0.15, 0.18, 1.6, 6), A.copper, tf(w * 0.25, h + h * 0.25 + 0.9, d * 0.25));
-  const g = at(b, x, 0, z, 0, 1, 1);
-  const hb = h * (0.55 + r() * 0.25);
-  g.add(box(w, hb, 0.4), B.stone, tf(0, hb / 2, d / 2 - 0.2));
-  g.add(box(w, hb * 0.8, 0.4), B.stoneDark, tf(0, hb * 0.4, -d / 2 + 0.2));
-  g.add(box(0.4, hb, d), B.stone, tf(-side * (w / 2 - 0.2), hb / 2, 0));
-  g.add(box(0.4, hb * 0.6, d), B.stoneDark, tf(side * (w / 2 - 0.2), hb * 0.3, 0));
-  g.add(cyl(0.15, 0.22, hb + 1.2, 6), B.bark, tf(0, (hb + 1.2) / 2, 0));
-  g.add(sph(1.3, 7, 5), B.leaf[0], tf(0, hb + 1.5, 0, 0, 0, 0, 1.2, 0.8, 1.2), 0, 0.4);
-  for (let i = 0; i < 2; i++) vine(g, -side * (w / 2 + 0.03), hb, (i - 0.5) * d * 0.5, 1 + r() * 1.5);
-  g.gear(-side * (w / 2 + 0.25), 0.55, d * 0.2, 0.7, B.rust, 'x', 0, { tilt: 0.9, depth: 0.12 });
+  g.gear(-side * (w / 2 + 0.12), h - 1.1, 0.15, 0.7, B.rust, 'x', 0, { depth: 0.12, tilt: 0.5 });
+  if (r() < 0.6) {
+    a.add(cyl(0.15, 0.18, 1.6, 6), A.copper, tf(w * 0.25, h + h * 0.25 + 0.9, d * 0.25));
+    g.add(cyl(0.15, 0.18, 0.9, 6), B.rustDark, tf(w * 0.25, h + 0.3, d * 0.25, 0.3, 0, 0.2));
+  }
+  // Baum wächst aus dem eingestürzten Dach
+  if (r() < 0.6) {
+    g.add(cyl(0.14, 0.2, 2, 6), B.bark, tf(-side * 0.3, h + 0.6, -d * 0.15));
+    g.add(sph(1.2, 7, 5), B.leaf[1], tf(-side * 0.3, h + 2, -d * 0.15, 0, 0, 0, 1.2, 0.85, 1.2), 0, 0.3);
+  }
 }
 
 
@@ -818,6 +844,81 @@ export function buildClockworkWagons(o: { height: number; carLength: number; ram
 
 // ================= Horizont =================
 
+/**
+ * Der Wächter: Riesen-Automat der Stadt. A = steht aufrecht am Horizont, Augen glühen,
+ * das Brust-Zahnrad tickt, in der Hand eine Laterne. B = derselbe Wächter, zusammengesunken,
+ * auf Schultern und Kopf wächst ein Wald, aus der Brust stürzt ein Wasserfall.
+ */
+function guardian(b: SkinBuilder, x: number, z: number, k: number): void {
+  // flach in z: liegt ganz vor der Sichtweiten-Grenze
+  const a = new P(b, tf(x, -8, z, 0, 0.2, 0, k, k, k * 0.35), 0);
+  const brass = 0x9a7a3a;
+  const dark = 0x22304e;
+  for (const sx of [-1, 1]) {
+    a.add(cyl(3.2, 4, 26, 10), dark, tf(sx * 6, 13, 0));
+    a.add(sph(4.2, 10, 6), brass, tf(sx * 6, 26, 0));
+    a.add(box(9, 3, 11), dark, tf(sx * 6, 1.5, 2));
+  }
+  a.add(box(18, 8, 10), brass, tf(0, 30, 0));
+  a.add(cyl(11, 9, 22, 12), brass, tf(0, 45, 0));
+  a.add(torus(11, 0.9, 4, 18), 0xd9a441, tf(0, 50, 0, Math.PI / 2, 0, 0), 0.3);
+  // Brustfenster mit Zahnrad
+  a.add(cyl(6, 6, 0.6, 18), 0xffc45a, tf(0, 46, 9.6, Math.PI / 2, 0, 0), 0.9);
+  a.gear(0, 46, 10.2, 5, dark, 'z', 1, { depth: 0.8, teeth: 16 });
+  // Schultern, Arme, Laterne
+  for (const sx of [-1, 1]) {
+    a.add(sph(6, 10, 6), 0xd9a441, tf(sx * 13, 54, 0), 0.15);
+    a.add(cyl(2.8, 2.4, 20, 8), dark, tf(sx * 15, 42, 1, sx * 0.1, 0, sx * 0.12));
+    a.add(sph(3.4, 8, 5), brass, tf(sx * 16.4, 31, 2.5));
+  }
+  a.add(cyl(0.5, 0.5, 6, 6), dark, tf(16.4, 25.5, 3.5));
+  a.add(cyl(2.4, 2, 4.5, 8), 0xffcf6a, tf(16.4, 21, 3.5), 1);
+  a.add(cone(3.2, 2.4, 8), brass, tf(16.4, 24.4, 3.5));
+  // Kopf: Kuppel, Visier, glühende Augen, Schornsteine mit Dampf
+  a.add(cyl(6, 6.5, 7, 12), brass, tf(0, 61, 0));
+  a.add(sph(6, 12, 6), 0xd9a441, tf(0, 64.5, 0, 0, 0, 0, 1, 0.7, 1), 0.1);
+  a.add(box(9, 2.4, 1), 0x141c30, tf(0, 61.5, 6));
+  for (const sx of [-1, 1]) a.add(cyl(1.3, 1.3, 0.6, 10), 0xffe08a, tf(sx * 2.4, 61.5, 6.6, Math.PI / 2, 0, 0), 1);
+  for (const sx of [-1, 1]) {
+    a.add(cyl(1, 1.2, 9, 8), dark, tf(sx * 7, 60, -6));
+    for (let i = 0; i < 3; i++) a.add(sph(2.2 + i * 0.8, 7, 5), 0xc8d0e0, tf(sx * (7 + i), 66 + i * 3, -6), 0.25, 1);
+  }
+
+  // B: zusammengesunken (sitzt), vornübergekippt, bewachsen
+  const g = new P(b, tf(x, -8, z, 0, 0.2, 0, k, k, k * 0.35), 1);
+  const rust = 0xa8693c;
+  const rustD = 0x7a4a30;
+  for (const sx of [-1, 1]) {
+    g.add(cyl(3.2, 4, 22, 10), rustD, tf(sx * 7, 2.5, 9, Math.PI / 2 - 0.15, 0, sx * 0.15));
+    g.add(box(9, 3, 11), rustD, tf(sx * 8, 1.5, 20, 0.2, 0, 0));
+  }
+  g.add(box(18, 8, 10), rust, tf(0, 4, 0));
+  const tilt = tf(0, 8, 0, 0.35, 0, 0.12);
+  const T = (lx: number, ly: number, lz: number, rx = 0, ry = 0, rz = 0, sxs = 1, sys = sxs, szs = sxs): THREE.Matrix4 =>
+    tilt.clone().multiply(tf(lx, ly, lz, rx, ry, rz, sxs, sys, szs));
+  g.add(cyl(11, 9, 22, 12), rust, T(0, 11, 0));
+  g.add(cyl(6, 6, 0.6, 18), 0x2a2018, T(0, 12, 9.6, Math.PI / 2, 0, 0));
+  for (const sx of [-1, 1]) {
+    g.add(sph(6, 10, 6), rust, T(sx * 13, 20, 0));
+    g.add(cyl(2.8, 2.4, 20, 8), rustD, T(sx * 15, 8, 4, 0.6, 0, sx * 0.2));
+    // Wald auf den Schultern
+    g.add(sph(6.5, 9, 6), B.leaf[sx < 0 ? 0 : 2], T(sx * 13, 25, 0, 0, 0, 0, 1.1, 0.75, 1.1), 0, 0.15);
+    g.add(sph(4, 8, 5), B.leaf[1], T(sx * 10, 27, 3), 0, 0.15);
+  }
+  // Kopf hängt nach vorn, Augen erloschen, Baum auf der Kuppel
+  g.add(cyl(6, 6.5, 7, 12), rust, T(0, 26, 4, 0.5, 0, 0));
+  g.add(sph(6, 12, 6), rust, T(0, 29, 5.5, 0.5, 0, 0, 1, 0.7, 1));
+  for (const sx of [-1, 1]) g.add(cyl(1.3, 1.3, 0.6, 10), 0x1a1410, T(sx * 2.4, 25.5, 10, Math.PI / 2 + 0.5, 0, 0));
+  g.add(cyl(0.8, 1.2, 8, 7), B.bark, T(0, 34, 6));
+  g.add(sph(5.5, 9, 6), B.leaf[1], T(0, 40, 6, 0, 0, 0, 1.2, 0.8, 1.2), 0, 0.2);
+  // Wasserfall aus der Brust in einen See
+  g.add(box(4, 30, 1.2), 0xbfe6f0, tf(0, 8, 12), 0.45, 0.2);
+  g.add(cyl(14, 14, 0.4, 16), 0x8fc8d8, tf(0, 0.5, 18, 0, 0, 0, 1, 1, 0.5), 0.35);
+  for (let i = 0; i < 8; i++) g.add(sph(1.5, 6, 4), B.flower[i % 3], tf(-12 + i * 3.4, 1.4, 24 + (i % 2) * 2), 0.2);
+  // Gefallene Laterne liegt im Gras
+  g.add(cyl(2.4, 2, 4.5, 8), 0x6a5a44, tf(19, 1.5, 16, 0, 0, Math.PI / 2 - 0.3));
+}
+
 /** Messing-Skyline mit Uhrmond ↔ überwucherte Ruinen-Silhouette mit zerbrochenem Ziffernblatt. */
 export function buildClockworkBackdrop(): THREE.BufferGeometry {
   DETAIL = 1;
@@ -833,9 +934,13 @@ export function buildClockworkBackdrop(): THREE.BufferGeometry {
     if (r() < 0.5) a.add(cone(w * 0.55, h * 0.3, 4), 0x2c4a5e, tf(0, h + h * 0.15, 0, 0, Math.PI / 4, 0));
     for (let j = 0; j < 5; j++) a.add(box(0.9, 1.2, 0.3), A.window, tf((r() - 0.5) * w * 0.7, 3 + r() * (h - 5), 1.6), 0.9);
     const g = at(b, x, -8, z, 0, 1, 1);
-    const hb = h * (0.5 + r() * 0.35);
-    g.add(box(w, hb, 3), i % 2 ? 0x8a6a66 : 0x7a5e5e, tf(0, hb / 2, 0));
-    g.add(sph(w * 0.6, 6, 4), B.leaf[i % 3], tf(0, hb, 0, 0, 0, 0, 1, 0.6, 1));
+    const hb = h * (0.78 + r() * 0.18);
+    g.add(box(w, hb, 3), i % 2 ? 0x6e5a5a : 0x5e4c50, tf(0, hb / 2, 0));
+    // abgebrochene Kante oben, Efeu, dunkle Fensterhöhlen
+    g.add(box(w * 0.45, h * 0.12, 3), 0x6e5a5a, tf(-w * 0.2, hb + h * 0.04, 0, 0, 0, 0.25));
+    g.add(box(w * 0.6, hb * 0.55, 0.3), B.leaf[i % 3], tf(w * 0.15, hb * 0.27, 1.6), 0, 0);
+    for (let j = 0; j < 3; j++) g.add(box(0.9, 1.2, 0.3), 0x2a2018, tf((r() - 0.5) * w * 0.7, 3 + r() * (hb - 5), 1.6));
+    if (i % 3 === 0) g.add(sph(w * 0.55, 6, 4), B.leaf[(i + 1) % 3], tf(w * 0.1, hb + 1, 0, 0, 0, 0, 1, 0.7, 1));
   }
   // Uhr-Mond (Position wie die Strahlen in Backdrop): leuchtendes Ziffernblatt mit tickenden Zeigern
   const mx = 24;
@@ -856,7 +961,7 @@ export function buildClockworkBackdrop(): THREE.BufferGeometry {
   s.add(box(0.5, 8, 0.2), B.rustDark, tf(-1, -4, 0.6, 0, 0, 0.5));
   for (let i = 0; i < 6; i++) s.add(sph(1.4, 5, 4), B.leaf[i % 3], tf(-8 + i * 2, -9 + Math.sin(i) * 1.5, 0.5));
   // Luftschiffe mit Leuchtfenstern und tickendem Propeller ↔ Vogelschwärme im Abendlicht
-  for (const [x, y, z, k] of [[-12, 30, -2, 1], [52, 22, 2, 0.7], [-70, 36, 0, 0.8]] as const) {
+  for (const [x, y, z, k] of [[-6, 34, 2, 0.8], [58, 24, 2, 0.7], [110, 38, 0, 0.8]] as const) {
     const sh = at(b, x, y, z, 0, k, 0);
     sh.add(sph(6, 12, 7), 0x8a5a3a, tf(0, 0, 0, 0, 0, 0, 2.2, 0.75, 0.75));
     for (let i = -2; i <= 2; i++) sh.add(torus(4.6 - Math.abs(i) * 0.9, 0.25, 3, 14), A.brass, tf(i * 4.2, 0, 0, 0, Math.PI / 2, 0, 1, 0.75, 1));
@@ -876,10 +981,6 @@ export function buildClockworkBackdrop(): THREE.BufferGeometry {
       bird.add(box(1.4, 0.18, 0.3), 0x3a2a22, tf(0.55, 0.15, 0, 0, 0, -0.35), 0, 0.4);
     }
   }
-  // Großes Zahnrad links am Himmel (tickt) ↔ Rostrad
-  const ga = at(b, -40, 14, -4, 0, 1, 0);
-  ga.gear(0, 0, 0, 12, 0x2c3b66, 'z', -1, { depth: 1.5, teeth: 20 });
-  const gb = at(b, -40, 14, -4, 0, 1, 1);
-  gb.gear(0, -4, 0, 12, 0x7a5a3e, 'z', 0, { depth: 1.5, teeth: 20, tilt: 0.3 });
+  guardian(b, -15, -2, 1.15);
   return b.build();
 }

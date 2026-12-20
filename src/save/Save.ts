@@ -3,6 +3,8 @@
 export interface SaveData {
   version: 1;
   bestScore: number;
+  /** Rekord je Welt im Level-Modus. */
+  bestByWorld: Record<string, number>;
   bestDistance: number;
   furthestWorld: number;
   shards: number;
@@ -20,6 +22,7 @@ export function defaultSave(): SaveData {
   return {
     version: 1,
     bestScore: 0,
+    bestByWorld: {},
     bestDistance: 0,
     furthestWorld: 0,
     shards: 0,
@@ -38,7 +41,7 @@ export function parseSave(raw: string | null): SaveData {
   try {
     const o = JSON.parse(raw) as Partial<SaveData>;
     if (!o || o.version !== 1) return d;
-    return { ...d, ...o, settings: { ...d.settings, ...(o.settings ?? {}) } };
+    return { ...d, ...o, bestByWorld: { ...(o.bestByWorld ?? {}) }, settings: { ...d.settings, ...(o.settings ?? {}) } };
   } catch {
     return d;
   }
@@ -65,6 +68,21 @@ export class Save {
     } catch {
       // Privater Modus o. Ä.: ohne Speichern weiterspielen
     }
+  }
+
+  /** Rekord des Modus: freies Spiel oder Level einer Welt. */
+  best(levelWorld: string | null): number {
+    return levelWorld ? (this.data.bestByWorld[levelWorld] ?? 0) : this.data.bestScore;
+  }
+
+  /** Level-Run eintragen, true bei neuem Rekord dieser Welt. */
+  submitLevel(world: string, score: number, distance: number): boolean {
+    const d = this.data;
+    const prev = d.bestByWorld[world] ?? 0;
+    d.bestByWorld[world] = Math.max(prev, Math.floor(score));
+    d.bestDistance = Math.max(d.bestDistance, Math.floor(distance));
+    this.write();
+    return score > prev;
   }
 
   /** Trägt einen Run ein, gibt true zurück bei neuem Score-Rekord. */
