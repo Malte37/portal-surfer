@@ -102,7 +102,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 1. **Start:** Kürbis-Nacht, langsames Tempo, ein ruhiger Einstiegs-Chunk.
 2. **Runden:** Eine Runde = 8 Abschnitte + Portal-Atempause (~60 s). Ablauf: Einstieg (leicht) → Aufbau (Riser) → Höhepunkt (schwer, volle Musik) → Portal (Musik-Pause, Ringe, Durchfahrt, ~1,5 s Licht-Tunnel) → Atempause-Abschnitt. Nach jedem Portal: schneller (+3,5 m/s), schwerere Abschnitte (ab Runde 2 auch Stufe 5), andere Himmelsfarbe, neue Song-Variation (Runde 1 Strophe, Runde 2 gebrochener Beat mit anderen Akkorden, Runde 3 Finale; danach abwechselnd, ab Runde 4 in höherer Tonart). Die Strecke wird jedes Mal neu gemischt.
 3. **Weltwechsel:** Ein riesiges Portal (z. B. als Monsterschlund) taucht auf; Durchfahrt = 1,5 s Tunnel-Sequenz, Musikwechsel, dann ein leichter „Atempause“-Chunk in der neuen Welt.
-4. **Reihenfolge** im ersten Durchgang fest: Kürbis-Nacht → Pixel-Reich → Kipp-Wüste. Danach **Nexus**: jede weitere Welt zufällig, Tempo und Schwierigkeit weiter steigend.
+4. **Reihenfolge** im ersten Durchgang fest: Kürbis-Nacht → Pixel-Reich → Kipp-Wüste → Uhrwerk-Stadt → Spielzeugzimmer → Dschungel-Tempel (Reihenfolge der neuen Welten noch offen). Danach **Nexus**: jede weitere Welt zufällig, Tempo und Schwierigkeit weiter steigend.
 5. **Boss-Jagd** (ab Meilenstein 6): einmal pro Welt verfolgt dich zusätzlich die Kreatur der Welt für 1 Chunk.
 
 ## 8. Strecke aus Chunks
@@ -152,6 +152,9 @@ Kombinationen, die Spaß machen: Riss-Wand A → Riss-Wand B direkt dahinter (Do
 | **Kürbis-Nacht** | Halloween-Stadt bei Nacht: Riesenkürbisse, schiefe Burgen, Tentakel. Violett #2A0F4A / Orange #FF7B00 | dieselbe Stadt als Bonbon-Welt: Zuckerstangen-Türme, Zuckerguss. Rosa #FFD6F0 / Cyan #7EE8FA | Tentakel schlagen auf eine Spur – vorher wandert ihr Schatten über die Fahrbahn |
 | **Pixel-Reich** | bunte Voxel-Welt, Strecke baut sich Block für Block vor dir auf. Grün #3BCE5B / Blau #2D6BFF | zerfallende Glitch-Version, RGB-Versatz, Schwarz/Magenta | Spuren entstehen erst 1 s vor dir bzw. zerfallen hinter dir |
 | **Kipp-Wüste** | surreale Wüste, Dünen an Wänden und Decke, riesige Sonne. Orange #FF8A3D / Magenta #E83F9B | dieselbe Wüste geflutet: Lichtstrahlen, Riesenquallen, Blasen. Tiefblau #0B3D91 / Türkis #2EE6D6 | Strecke rollt wie eine Schraube (Kamera rollt mit, Spuren bleiben gleich) |
+| **Uhrwerk-Stadt** | glänzende Messing-Stadt, Zahnräder ticken im Takt, Dampf, Pendel. Messing #D9A441 / Nachtblau #1B2A4A | dieselbe Stadt 1000 Jahre später: verrostet, überwuchert, still. Rost #8A3B12 / Moosgrün #4F7A3A | Riesige Zahnräder drehen sich quer durch die Spuren – durch die Lücken im Takt fahren |
+| **Spielzeugzimmer** | du bist winzig: Bauklötze, Spielzeugautos, Murmelbahn, Teppich-Landschaft. Primärfarben Rot #E8413C / Gelb #FFC93C / Blau #2F7DE1 | dasselbe Zimmer nachts: Monster unterm Bett, leuchtende Augen im Schatten, Mondlicht. Dunkelblau #141432 / Giftgrün #7CFF4F | Eine riesige Murmel rollt dir hinterher bzw. quer durch die Spuren |
+| **Dschungel-Tempel** | grüner Dschungel, Ruinen, Wasserfälle, Lianen. Smaragd #1F9E5A / Sandstein #D8B26E | derselbe Tempel innen: Gold, Schätze, Fackeln – voller Fallen. Gold #FFC628 / Tiefrot #7A1020 | Fallen: rollende Steinkugeln, Pfeilwände und Stacheln, die im Takt aus dem Boden fahren |
 | **Nexus** | Fragmente aller Welten | – | jeder Sprung kann in einer anderen Welt landen (nur Optik) |
 
 Später: Riesenküche (Lava-Zwilling), Neon-Beat-City (stumme Schwarz-Weiß-Version).
