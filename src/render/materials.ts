@@ -108,3 +108,57 @@ export function ghostMaterial(color: number): THREE.ShaderMaterial {
     blending: THREE.AdditiveBlending,
   });
 }
+
+/** Grind-Rail: Streifen in Weltfarben (Spirale wie Zuckerstange oder Pixel-Blöcke), wechselt mit der Welle. */
+export const railUniforms = {
+  uRailA1: { value: new THREE.Color() },
+  uRailA2: { value: new THREE.Color() },
+  uRailB1: { value: new THREE.Color() },
+  uRailB2: { value: new THREE.Color() },
+  uRailStyle: { value: 0 },
+  uRailPulse: { value: 1 },
+};
+
+export function railMaterial(axisY: number): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, waveUniforms, railUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRl; varying vec3 vRw;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvRl = transformed; vRw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vRl; varying vec3 vRw;
+        uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo;
+        uniform vec3 uRailA1; uniform vec3 uRailA2; uniform vec3 uRailB1; uniform vec3 uRailB2;
+        uniform float uRailStyle; uniform float uRailPulse;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float dimT = distance(vRw, uWaveOrigin) < uWaveRadius ? uTo : uFrom;
+        float ang = atan(vRl.y - ${axisY.toFixed(3)}, vRl.x) / 6.2832;
+        float x = uRailStyle < 0.5 ? vRw.z * 1.4 + ang : vRw.z * 1.1;
+        float f = fract(x);
+        float w = max(fwidth(x), 1e-3);
+        float s = smoothstep(0.5 - w, 0.5 + w, f) - smoothstep(1.0 - w, 1.0, f);
+        vec3 c = mix(mix(uRailA1, uRailB1, dimT), mix(uRailA2, uRailB2, dimT), s);
+        // Pixel: dunkle Fugen zwischen den Blöcken
+        float seam = uRailStyle < 0.5 ? 0.0 : smoothstep(w * 2.0, 0.0, min(f, 1.0 - f));
+        diffuseColor.rgb = c * (1.0 - seam * 0.6) * uRailPulse;`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'railMat';
+  return mat;
+}
+
+/** Rail-Farben der Welt setzen. */
+export function setRailColors(A: [number, number], B: [number, number], style: number): void {
+  railUniforms.uRailA1.value.setHex(A[0]);
+  railUniforms.uRailA2.value.setHex(A[1]);
+  railUniforms.uRailB1.value.setHex(B[0]);
+  railUniforms.uRailB2.value.setHex(B[1]);
+  railUniforms.uRailStyle.value = style;
+}

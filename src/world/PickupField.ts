@@ -5,6 +5,7 @@ import { PALETTE } from '../config/palette';
 import { TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
 import { bendMaterial } from '../render/bend';
+import { railMaterial, railUniforms, setRailColors } from '../render/materials';
 import { mergeSimple, zigzag } from '../render/geometry';
 import { skinMaterial } from '../render/skin';
 import { buildPowerSkins } from './worlds/pumpkinArt';
@@ -252,6 +253,8 @@ export class PickupField {
     const capGeo = new THREE.SphereGeometry(0.16, 10, 8);
     capGeo.translate(0, RH, 0);
     const railGlow = glow(PALETTE.rail);
+    const railTube = railMaterial(RH);
+    setRailColors(world.A.rail, world.B.rail, world.style);
     // Pfeile auf der Fahrbahn vor der Rail: „hier draufspringen“
     const railArrows = mergeSimple([0, 1.3].flatMap((dz) => zigzag([[-0.65, 0.03, dz + 0.45], [0, 0.03, dz - 0.3], [0.65, 0.03, dz + 0.45]], 0.18, true)));
     const postMat = new THREE.MeshStandardMaterial({ color: 0x5a4a70, roughness: 0.45, metalness: 0.5 });
@@ -269,7 +272,7 @@ export class PickupField {
 
     this.solid = {
       ramp: [rampBody, rampGlow],
-      rail: [railGlow, postMat, railGlow, railGlow, railGlow],
+      rail: [railTube, postMat, railTube, railTube, railGlow],
       ring: [ringGlow, ringInner],
       wagon: [skin, skin],
       power: [skin, skin, skin],
@@ -320,6 +323,7 @@ export class PickupField {
 
   /** Neue Welt: Waggons (auch gerade sichtbare) tauschen. */
   setWorld(world: WorldConfig): void {
+    setRailColors(world.A.rail, world.B.rail, world.style);
     const w = this.prepare(world);
     this.pools.wagon.each((g) => {
       const [ramp, cars] = g.children as THREE.Mesh[];
@@ -418,6 +422,7 @@ export class PickupField {
   /** Glühen im Beat, Ringe drehen sich, eingesammelte Ringe ploppen weg. */
   update(dt: number, beatPhase: number): void {
     const k = 0.75 + 0.25 * Math.cos(beatPhase * Math.PI * 2);
+    railUniforms.uRailPulse.value = 0.75 + 0.25 * k;
     for (const m of this.glowMats) m.color.setHex(m === this.glowMats[1] ? PALETTE.rail : PALETTE.boost).multiplyScalar(0.6 + 0.4 * k);
     for (const p of this.active) {
       if (p.type === 'power') {

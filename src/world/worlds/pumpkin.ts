@@ -21,6 +21,7 @@ export const PUMPKIN: WorldConfig = {
     pool: 0xffa64a,
     rim: 0xff7b00,
     night: 1,
+    rail: [0xffb21a, 0x8a2cff],
   },
   B: {
     sky: 0x8fd3f4,
@@ -35,5 +36,6 @@ export const PUMPKIN: WorldConfig = {
     pool: 0xfff0f8,
     rim: 0x5ff0ff,
     night: 0,
+    rail: [0xffffff, 0xff2a4a],
   },
 };

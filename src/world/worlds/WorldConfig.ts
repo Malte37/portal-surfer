@@ -18,6 +18,8 @@ export interface DimColors {
   rim: number;
   /** 1 = Nacht (Sterne), 0 = Tag (Wolken). */
   night: number;
+  /** Grind-Rail: Grundfarbe und Streifen (Kürbis: Spirale, Pixel: Blöcke). */
+  rail: [number, number];
 }
 
 export interface ObstacleSkins {

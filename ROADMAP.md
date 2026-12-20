@@ -191,6 +191,8 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 20.12.2026: Pixel-Reich hat jetzt 12 eigene Abschnitte (je 3 × Stufe 2–5, da es erst ab Runde 2 drankommt): Treppe, Bröckel-Gruben, Lore, Tetris, Glitch (B-lastig), Zug-Hüpfen, Schlangen, Datenstrom (Rail über Grube), Schachbrett, Überlauf, Systemabsturz (Riss-Wände im Takt), Highscore (Dach-Route). Keine geliehenen Abschnitte mehr.
 - 20.12.2026: Bröckel-Gruben (nur Optik, Pixel-Reich): Über einer Grube liegen bis ~1,5 s vorher noch Kacheln mit pulsierenden roten Rissen, dann brechen sie Kachel für Kachel weg. Kanten-Zacken und Warnpfeile sind wie überall von Anfang an sichtbar – fair bleibt es.
 - 20.12.2026: Optimierung bei gleicher Optik: Skin-Teile der verdeckten Dimension fallen im Vertex-Shader zusammen statt per discard (iPhone-GPU kann Verdecktes wieder früh verwerfen); alle Bodenschatten in einem Draw Call; 16-Bit-Indizes; Pflaster-Muster läuft jetzt mit der Strecke mit (stand vorher still).
+- 20.12.2026: Musik-Start auf dem iPhone: Pegel der Musik-Busse werden hart neu gesetzt, sobald die Audio-Uhr wirklich läuft (vorher kam Musik erst nach dem ersten Dimensionswechsel).
+- 20.12.2026: Grind-Rails in Weltfarben (DimColors.rail): Kürbis A orange/lila Spirale, B Zuckerstange, Pixel A Gold-Blöcke, B Cyan/Magenta. Pfeile auf der Fahrbahn bleiben gelb als Spiel-Signal.
 
 ## Offene Fragen
 

@@ -40,6 +40,8 @@ const DB = {
 export class Music {
   private readonly busA: ToneNS.Gain;
   private readonly busB: ToneNS.Gain;
+  private dimNow: 'A' | 'B' = 'A';
+  private gainFix = false;
   private readonly duck: ToneNS.Gain;
   private readonly filter: ToneNS.Filter;
   readonly out: ToneNS.Gain;
@@ -255,7 +257,9 @@ export class Music {
     this.level = 0;
     this.wasBreak = false;
     this.combo = 1;
+    this.dimNow = dim;
     this.setDimension(dim, 0);
+    this.gainFix = true;
     const now = this.Tone.immediate();
     this.filter.frequency.cancelScheduledValues(now);
     this.filter.frequency.setValueAtTime(this.openFreq, now);
@@ -288,6 +292,14 @@ export class Music {
     // Audio-Uhr läuft erst jetzt: an der aktuellen Spielzeit einsetzen
     if (this.waiting) this.align(this.syncSource?.() ?? this.Tone.immediate() - this.startTime);
     const now = this.Tone.immediate();
+    // iOS übernimmt Pegel-Automation aus dem gesperrten Zustand nicht zuverlässig:
+    // sobald die Audio-Uhr läuft, Busse und Ausgang einmal hart neu setzen
+    if (this.gainFix) {
+      this.gainFix = false;
+      this.hardGain(this.busA.gain, this.dimNow === 'A' ? 1 : 0, now);
+      this.hardGain(this.busB.gain, this.dimNow === 'B' ? 1 : 0, now);
+      this.hardGain(this.out.gain, 1, now);
+    }
     // Zu weit hinterher (z. B. nach Pause): Lücke überspringen statt nachzuholen
     if (this.nextTime < now - 0.1) {
       const skip = Math.ceil((now - this.nextTime) / this.stepDur);
@@ -329,18 +341,31 @@ export class Music {
   }
 
   resume(): void {
-    if (this.playing) this.timer ??= setInterval(this.pump, 25);
+    if (!this.playing) return;
+    this.gainFix = true;
+    this.timer ??= setInterval(this.pump, 25);
   }
 
   /** Umblenden auf die andere Version – gleiche Stelle im Song. */
   setDimension(dim: 'A' | 'B', fade: number = TUNING.dimension.musicCrossfade): void {
+    this.dimNow = dim;
     const now = this.Tone.immediate();
+    if (fade <= 0) {
+      this.hardGain(this.busA.gain, dim === 'A' ? 1 : 0, now);
+      this.hardGain(this.busB.gain, dim === 'B' ? 1 : 0, now);
+      return;
+    }
     this.busA.gain.cancelScheduledValues(now);
     this.busB.gain.cancelScheduledValues(now);
     this.busA.gain.setValueAtTime(this.busA.gain.value, now);
     this.busB.gain.setValueAtTime(this.busB.gain.value, now);
     this.busA.gain.linearRampToValueAtTime(dim === 'A' ? 1 : 0, now + Math.max(0.005, fade));
     this.busB.gain.linearRampToValueAtTime(dim === 'B' ? 1 : 0, now + Math.max(0.005, fade));
+  }
+
+  private hardGain(p: ToneNS.Param<'gain'>, v: number, now: number): void {
+    p.cancelScheduledValues(0);
+    p.setValueAtTime(v, now);
   }
 
   /** Boost an: Drop mit Becken, Offbeat-Bass, Stichen, doppelten Hats. */

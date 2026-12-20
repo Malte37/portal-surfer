@@ -21,6 +21,7 @@ export const PIXEL: WorldConfig = {
     pool: 0xfff3a0,
     rim: 0xffffff,
     night: 0,
+    rail: [0xffd21a, 0xc8560f],
   },
   B: {
     sky: 0x05010a,
@@ -35,5 +36,6 @@ export const PIXEL: WorldConfig = {
     pool: 0xc040ff,
     rim: 0x38f6ff,
     night: 1,
+    rail: [0x38f6ff, 0xe040ff],
   },
 };
