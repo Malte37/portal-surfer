@@ -3,7 +3,7 @@ import { TUNING } from '../config/tuning';
 
 export type Dim = 'A' | 'B';
 export type DimTag = Dim | 'both';
-export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'gear';
+export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'gear' | 'marble';
 
 export interface ObstacleData {
   type: ObstacleType;
@@ -30,6 +30,7 @@ export function obstacleLength(type: ObstacleType, gapLength = 0): number {
   if (type === 'wall' || type === 'mover') return TUNING.obstacles.wallDepth;
   if (type === 'riftwall') return TUNING.obstacles.riftDepth;
   if (type === 'gear') return TUNING.obstacles.gearDepth;
+  if (type === 'marble') return TUNING.obstacles.marbleDepth;
   return gapLength;
 }
 
@@ -48,6 +49,8 @@ export function collides(p: PlayerProbe, o: ObstacleData, d: Dim): boolean {
   if (o.type === 'low' || o.type === 'tentacle') return p.y < TUNING.obstacles.lowHeight;
   // Riesenrad: reicht bis in den Himmel (lanes = alle Spuren außer der Öffnung)
   if (o.type === 'gear') return true;
+  // Flummi: springt höher als jeder Sprung – in seiner Spur nie überspringbar
+  if (o.type === 'marble') return true;
   // Rampensprung trägt über Wände hinweg
   if (o.type === 'riftwall') return p.y < TUNING.obstacles.riftHeight;
   return p.y < TUNING.obstacles.wallHeight;

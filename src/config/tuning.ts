@@ -123,6 +123,12 @@ export const TUNING = {
     /** Leuchtmarke in der offenen Spur: so viele m vor dem Rad. */
     gearMarkAhead: 5,
     gearMarkColor: 0xffd36a,
+    /** Flummi (Spielzeugzimmer): Tiefe der Hitbox (m), Radius, Sprunghöhe pro Beat (m). Landet beim Eintreffen in seiner Spur. */
+    marbleDepth: 1.0,
+    marbleRadius: 1.05,
+    marbleHop: 3.2,
+    /** Zielring in der Landespur: so viele m vor dem Flummi (Richtung Spieler). */
+    marbleMarkAhead: 2.5,
   },
   /** Waggons: zweite Ebene. Front massiv, Rampe vorne führt aufs Dach. */
   wagon: {

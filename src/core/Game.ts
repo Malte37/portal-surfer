@@ -747,7 +747,12 @@ export class Game {
       this.spawnItem({ ...item, type: 'wall', lanes: [0, 1, 2].filter((l) => l !== item.lanes![0]) }, beatsAhead, speed);
       return;
     }
-    const gearLane = item.type === 'gear' ? item.lanes![0] : -1;
+    if (item.type === 'marble' && (!DEBUG.marble || !this.obstacles.prepare(this.world).marble)) {
+      // Debug aus (oder Welt ohne Flummi): Wand in der Landespur
+      this.spawnItem({ ...item, type: 'wall' }, beatsAhead, speed);
+      return;
+    }
+    const gearLane = item.type === 'gear' || item.type === 'marble' ? item.lanes![0] : -1;
     const lanes = item.type === 'riftwall' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
     const len = item.type === 'gap' ? (item.length ?? 1) * m : obstacleLength(item.type);
     const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;

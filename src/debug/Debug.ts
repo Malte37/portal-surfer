@@ -30,6 +30,8 @@ export interface DebugFlags {
   wallride: boolean;
   /** Uhrwerk-Zahnrad (gear=0: stattdessen normale Wände). */
   gear: boolean;
+  /** Spielzeug-Flummi (marble=0: stattdessen eine normale Wand). */
+  marble: boolean;
 }
 
 export function parseDebugFlags(search: string): DebugFlags {
@@ -59,6 +61,7 @@ export function parseDebugFlags(search: string): DebugFlags {
     autoPause: p.get('autopause') !== '0',
     wallride: p.get('wallride') !== '0',
     gear: p.get('gear') !== '0',
+    marble: p.get('marble') !== '0',
     power: (({ echo: 0, moon: 1, phase: 2 }) as Record<string, 0 | 1 | 2>)[p.get('power') ?? ''] ?? null,
   };
 }

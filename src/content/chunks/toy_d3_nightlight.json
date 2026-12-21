@@ -1,0 +1,9 @@
+{ "id": "toy_d3_nightlight", "world": "toy", "difficulty": 3, "beats": 16, "items": [
+  {"beat": 2, "type": "wall", "dim": "both", "lanes": [0]},
+  {"beat": 3.5, "type": "marble", "dim": "both", "lanes": [1]},
+  {"beat": 5.5, "type": "riftwall", "dim": "B"},
+  {"beat": 7.5, "type": "marble", "dim": "both", "lanes": [2]},
+  {"beat": 9.5, "type": "gap", "dim": "both", "lanes": [0, 1], "length": 1.5},
+  {"beat": 12.5, "type": "riftwall", "dim": "A"},
+  {"beat": 14.5, "type": "marble", "dim": "both", "lanes": [2]}
+] }

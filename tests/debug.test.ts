@@ -4,11 +4,11 @@ import { parseDebugFlags } from '../src/debug/Debug';
 describe('parseDebugFlags', () => {
   it('liefert Standardwerte ohne Parameter', () => {
     const f = parseDebugFlags('');
-    expect(f).toEqual({ debug: false, god: false, world: null, chunk: null, speed: null, slow: 1, skipTutorial: false, dim: 'A', boost: false, round: 0, fx: true, bend: true, power: null, tunnel: true, shiftFx: true, autoPause: true, wallride: true, gear: true });
+    expect(f).toEqual({ debug: false, god: false, world: null, chunk: null, speed: null, slow: 1, skipTutorial: false, dim: 'A', boost: false, round: 0, fx: true, bend: true, power: null, tunnel: true, shiftFx: true, autoPause: true, wallride: true, gear: true, marble: true });
   });
   it('liest alle Parameter', () => {
-    const f = parseDebugFlags('?debug=1&god=1&world=pixel&chunk=x&speed=30&slow=0.5&skipTutorial=1&dim=b&boost=1&round=2&fx=0&bend=0&power=moon&tunnel=0&shiftfx=0&autopause=0&wallride=0&gear=0');
-    expect(f).toEqual({ debug: true, god: true, world: 'pixel', chunk: 'x', speed: 30, slow: 0.5, skipTutorial: true, dim: 'B', boost: true, round: 2, fx: false, bend: false, power: 1, tunnel: false, shiftFx: false, autoPause: false, wallride: false, gear: false });
+    const f = parseDebugFlags('?debug=1&god=1&world=pixel&chunk=x&speed=30&slow=0.5&skipTutorial=1&dim=b&boost=1&round=2&fx=0&bend=0&power=moon&tunnel=0&shiftfx=0&autopause=0&wallride=0&gear=0&marble=0');
+    expect(f).toEqual({ debug: true, god: true, world: 'pixel', chunk: 'x', speed: 30, slow: 0.5, skipTutorial: true, dim: 'B', boost: true, round: 2, fx: false, bend: false, power: 1, tunnel: false, shiftFx: false, autoPause: false, wallride: false, gear: false, marble: false });
   });
   it('ignoriert ungültige Werte', () => {
     const f = parseDebugFlags('?speed=abc&slow=-2');

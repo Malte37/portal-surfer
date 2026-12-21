@@ -1,0 +1,11 @@
+{ "id": "toy_d4_bouncehouse", "world": "toy", "difficulty": 4, "beats": 16, "items": [
+  {"beat": 2, "type": "marble", "dim": "both", "lanes": [0]},
+  {"beat": 3.5, "type": "marble", "dim": "both", "lanes": [2]},
+  {"beat": 5, "type": "low", "dim": "both", "lanes": [0, 1, 2]},
+  {"beat": 7, "type": "riftwall", "dim": "A"},
+  {"beat": 9, "type": "marble", "dim": "B", "lanes": [1]},
+  {"beat": 9, "type": "wall", "dim": "A", "lanes": [1, 2]},
+  {"beat": 11, "type": "marble", "dim": "both", "lanes": [2]},
+  {"beat": 13, "type": "riftwall", "dim": "B"},
+  {"beat": 15, "type": "marble", "dim": "both", "lanes": [0]}
+] }

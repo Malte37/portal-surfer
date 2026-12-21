@@ -114,3 +114,17 @@ describe('Zahnrad', () => {
     expect(validateChunk(base([{ beat: 4, type: 'wagon', dim: 'both', lanes: [0], length: 4 }, { beat: 6, type: 'gear', dim: 'both', lanes: [1] }])).length).toBeGreaterThan(0);
   });
 });
+
+describe('Flummi', () => {
+  const base = (items: ChunkDef['items']): ChunkDef => ({ id: 't', world: 'toy', difficulty: 2, beats: 16, items });
+  it('blockiert nur seine Landespur – auch in der Luft', () => {
+    const c = base([{ beat: 4, type: 'marble', dim: 'both', lanes: [0] }]);
+    expect(blockedAt(c, 0, 0, true, 4, true)).toBe(true);
+    expect(blockedAt(c, 1, 0, false, 4)).toBe(false);
+    expect(blockedAt(c, 2, 1, false, 4)).toBe(false);
+  });
+  it('genau eine Landespur, nicht neben Waggons', () => {
+    expect(validateChunk(base([{ beat: 4, type: 'marble', dim: 'both', lanes: [0, 1] }])).length).toBeGreaterThan(0);
+    expect(validateChunk(base([{ beat: 4, type: 'wagon', dim: 'both', lanes: [0], length: 4 }, { beat: 6, type: 'marble', dim: 'both', lanes: [2] }])).length).toBeGreaterThan(0);
+  });
+});

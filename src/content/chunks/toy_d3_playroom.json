@@ -1,0 +1,9 @@
+{ "id": "toy_d3_playroom", "world": "toy", "difficulty": 3, "beats": 16, "items": [
+  {"beat": 2, "type": "mover", "dim": "both", "lanes": [0], "to": [1], "moveBeat": 0},
+  {"beat": 4, "type": "marble", "dim": "both", "lanes": [2]},
+  {"beat": 5.5, "type": "low", "dim": "both", "lanes": [0, 1]},
+  {"beat": 8.5, "type": "riftwall", "dim": "B"},
+  {"beat": 11, "type": "marble", "dim": "both", "lanes": [0]},
+  {"beat": 12.5, "type": "tentacle", "dim": "both", "lanes": [1]},
+  {"beat": 14.5, "type": "marble", "dim": "both", "lanes": [2]}
+] }

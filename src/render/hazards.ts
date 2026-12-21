@@ -129,6 +129,23 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           float rip = 0.5 + 0.5 * sin(length(h.xz) * 6.0 - uTime * 2.0);
           colB = bottom ? vec3(0.08, 0.16, 0.08) + vec3(0.18, 0.3, 0.12) * rip * 0.4 : rustc;
         }
+        if (uStyle > 2.5) {
+          // Spielzeug: A = Holzplatte (Schichtholz), unten bunter Teppich mit Bauklötzen;
+          // B = dunkles Holz mit Krallenspuren, unten blubbert leuchtender Schleim
+          vec2 wc = bottom ? h.xz : vec2(along, -h.y);
+          float ply = fract(-h.y * 3.0);
+          vec3 wood = mix(vec3(0.86, 0.62, 0.36), vec3(0.95, 0.75, 0.48), step(0.5, ply)) * (0.9 + 0.1 * noise(vec2(along * 4.0, -h.y * 30.0)));
+          vec2 cp = floor(h.xz * 0.7);
+          float ck = mod(cp.x + cp.y, 2.0);
+          float ring = smoothstep(0.08, 0.0, abs(fract(length(h.xz) * 0.25) - 0.5) - 0.42);
+          vec3 rug = mix(vec3(0.18, 0.45, 0.85), vec3(0.95, 0.78, 0.25), ck) * 0.8 + vec3(0.9, 0.25, 0.2) * ring * 0.5;
+          colA = bottom ? rug : wood;
+          float claw = smoothstep(0.06, 0.0, abs(fract(along * 0.6 - h.y * 0.25) - 0.5) - 0.45) * step(0.5, noise(vec2(floor(along * 0.6), 3.0)));
+          vec3 dark = vec3(0.12, 0.1, 0.2) * (0.8 + 0.3 * step(0.5, ply)) + vec3(0.25, 0.9, 0.3) * claw * 0.25;
+          float blob = noise(h.xz * 1.5 + vec2(0.0, uTime * 0.6));
+          vec3 slime = vec3(0.12, 0.55, 0.1) + vec3(0.4, 1.0, 0.3) * smoothstep(0.55, 0.8, blob) * (0.6 + 0.4 * sin(uTime * 3.0 + blob * 9.0));
+          colB = bottom ? slime : dark;
+        }
         vec3 col = mix(colA, colB, dimT);
         // Tiefe: Wände werden nach unten dunkler, Boden glüht etwas
         if (!bottom) col *= mix(1.0, 0.18, pow(depth, 0.8));

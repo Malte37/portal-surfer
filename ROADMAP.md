@@ -87,7 +87,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
   - [x] Etappe 2: Zahnrad-Twist (Riesen-Unruh quer über der Straße, Öffnung tickt im Beat L→M→R→M, in B festgerostet; Debug `gear=0`, Fairness) + 12 eigene Abschnitte + Atempause
   - [x] Etappe 3: eigener Song „Das Herz der Uhr“ (A: Spieluhr, Harfe, tickende Uhr, Turmglocke ↔ B: leiernde Kalimba, Abendstreicher, Windspiel)
   - [x] Etappe 3b: Fabrikviertel als zweiter Stadtteil (Gießerei mit glühenden Toren, Schlote mit Rauch, Kran mit pendelnder Kiste, Schienen ↔ überflutete Ruine mit Kanal und Seerosen, umgestürzter Kran, Bäume in den Schloten)
-- [ ] Spielzeugzimmer ↔ Monster unterm Bett (A/B, Murmel-Twist, Song, 12 Chunks)
+- [x] Spielzeugzimmer ↔ Monster unterm Bett (A/B, Flummi-Twist, Song, 12 Chunks)
+  - [x] Etappe 1: Look A/B – Plastik-Rennbahn ↔ Nachtbahn mit Schleim, Bauklötze, Wachsmalstifte, Kreisel (drehen im Beat), Schaukelpferde (schaukeln im Takt), Bücher, Ringe, Spielzeugkiste; Wahrzeichen: Riesen-Bett über der Straße (B: Augen und Klauen darunter), Klotz-Bogen, Kugelbahn-Turm mit Röhrenbrücke, Riesen-Teddy (B: Monster-Teddy); Horizont: Schrank, Regal, Kommode, Fenster mit Sonne ↔ Mond
+  - [x] Etappe 2: Flummi-Twist (Riesen-Flummi hüpft im Beat L→M→R→M quer über die Straße und landet beim Eintreffen in seiner Spur; roter Zielring; B: Monster-Auge; Debug `marble=0`, Fairness) + 12 eigene Abschnitte + Atempause
+  - [x] Etappe 3: eigener Song „Gute Nacht, Monster“ (A: Xylofon, Spielzeugklavier, Spielorgel, Hüpf-Bass, Sprungfeder ↔ B: Knochen-Xylofon, Theremin, leiernde Spieluhr, Monster-Atem, knarrende Tür)
 - [ ] Dschungel-Tempel ↔ Goldschatz-Falle (A/B, Fallen-Twist, Song, 12 Chunks)
 - [x] Welten-Menü: Knopf „WELTEN“ im Titel öffnet eine Bibliothek mit Portal-Karten (A ↔ B-Name, Rekord), kommende Welten als verschlossene Portale
 - [x] Uhrwerk-Song überarbeitet (Feedback „zu monoton“): Spieluhr-Ostinato von Anfang an, Hook mit Glas-Lead, Säge-Bass, treibender Beat, Aufzieh-Ratschen vor dem Höhepunkt
@@ -220,6 +223,8 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 21.12.2026: Uhrwerk-Kulisse: 2 von 4 Blöcken sind Fabrikviertel (zu Zahnrad-Brücke und Rohrwerk passend), 2 Altstadt (Uhrring, Riesen-Uhrturm). Kran-Ausleger zeigt von der Straße weg, nichts hängt tiefer als 8 m über der Strecke.
 - 21.12.2026: Nutzer-Wunsch: jede neue Welt bekommt ein eigenes Signatur-Hindernis mit Takt-Mechanik (wie das Zahnrad).
 - 21.12.2026: Level-Auswahl heißt „WELTEN“ und liegt hinter einem eigenen Knopf (Bibliothek als 2-spaltiges Raster, scrollbar für viele Welten). WorldConfig hat dafür `nameB`; kommende Welten stehen in `UPCOMING_WORLDS`.
+- 21.12.2026: Spielzeugzimmer als 4. Welt vor der Kipp-Wüste gebaut (Nutzer: „mach weiter mit der nächsten Welt“). Signatur-Hindernis ist ein hüpfender Flummi statt einer rollenden Murmel: er springt jeden Beat eine Spur weiter und landet genau beim Eintreffen in seiner Spur – lesbarer und im Takt. Blockiert nur diese Spur, auf jeder Höhe (springt höher als jeder Sprung), nicht neben Waggons/Seitenwänden. Roter Zielring 2,5 m vor der Landestelle. Shader-Stil 3 (Fahrbahn, Gruben, Seitenwand); Kreisel und Schaukelpferde nutzen Tick/Pendel des Skin-Shaders (Teile über `pin` auf eine gemeinsame Achse gezwungen).
+- 21.12.2026: Spielzeug-Song „Gute Nacht, Monster“: neuer Instrument-Stil `toy` (`Music.stepToy`). G-Dur mit geliehenen Moll-Akkorden (Es, F, As) als „Schatten unterm Bett“; Teil 1 „Spielstunde“, Teil 2 „Unterm Bett“ (e-Moll, schleichender Beat), Teil 3 „Kissenschlacht“ (Finale).
 - 21.12.2026: Uhrwerk-Song v2: Songs können ein `riff` (Ostinato, 16 Schritte) haben – läuft ab Stufe 1 und macht den Song von Anfang an erkennbar. Harmonik jetzt klarer (i–VI–VII–V mit A-Dur, phrygisches Es, Hymne in F).
 
 ## Offene Fragen

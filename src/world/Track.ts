@@ -110,6 +110,26 @@ function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMate
           seam = smoothstep(0.41, 0.48, max(tf.x, tf.y));
           stoneH = fract(sin(dot(floor(tc), vec2(12.9898, 78.233))) * 43758.5453);
           diffuseColor.rgb *= (0.82 + 0.3 * stoneH) * (1.0 - seam * 0.6);
+        } else if (uStyle > 2.5) {
+          // Spielzeug: Plastik-Rennbahn aus Steckteilen mit Puzzle-Nasen (A) ↔ Nachtbahn mit Kratzern und Schleimpfützen (B)
+          float pl = rz / 4.0;
+          float pf = fract(pl);
+          float nose = smoothstep(0.32, 0.26, length(vec2(mod(vDimWorld.x + 1.1, 2.2) - 1.1, (pf - 0.5) * 4.0 - 1.9)));
+          float joint = smoothstep(0.03, 0.0, min(pf, 1.0 - pf));
+          stoneH = fract(sin(floor(pl) * 12.9898) * 43758.5453);
+          float gloss = 0.92 + 0.08 * sin(vDimWorld.x * 3.0 + rz * 0.5);
+          vec3 plastic = diffuseColor.rgb * gloss * (0.95 + 0.1 * stoneH) * (1.0 - joint * 0.5) * (1.0 - nose * 0.12);
+          // Rand-Bordstein rot-weiß
+          float ax0 = abs(vDimWorld.x);
+          float kerb = step(3.3, ax0);
+          plastic = mix(plastic, step(0.5, fract(rz * 0.5)) > 0.5 ? vec3(0.95, 0.95, 0.92) : vec3(0.9, 0.16, 0.14), kerb);
+          // B: Kratzer und Schleim
+          float scr = smoothstep(0.015, 0.0, abs(fract(vDimWorld.x * 0.7 + rz * 0.23 + stoneH) - 0.5) - 0.48) * step(0.6, fract(sin(floor(rz * 0.7) * 7.1) * 937.3));
+          float sl = smoothstep(0.62, 0.7, fract(sin(dot(floor(vec2(vDimWorld.x * 0.45, rz * 0.3)), vec2(12.9, 78.2))) * 4375.8) * (0.7 + 0.3 * sin(vDimWorld.x * 2.0 + rz)));
+          vec3 night = diffuseColor.rgb * (0.85 + 0.2 * stoneH) * (1.0 - joint * 0.6) + vec3(0.2) * scr;
+          night = mix(night, vec3(0.25, 0.85, 0.2), sl * 0.85);
+          seam = joint;
+          diffuseColor.rgb = mix(plastic, night, dimT);
         } else if (uStyle > 1.5) {
           // Uhrwerk: genietete Metallplatten (A glänzend) ↔ Rostplatten mit Moos in den Fugen (B)
           vec2 pc = vec2(vDimWorld.x / ${(ROAD_W / 4).toFixed(4)}, rz / 2.5);
@@ -144,14 +164,14 @@ function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMate
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         // Fugen matt, Steine nass glänzend; Voxel eher matt
-        roughnessFactor = uStyle < 0.5 ? mix(roughnessFactor * (0.7 + 0.5 * stoneH), 0.95, seam) : uStyle > 1.5 ? mix(mix(0.3 + 0.2 * stoneH, 0.92, dimT), 0.95, seam) : mix(0.55 + 0.2 * stoneH, 0.95, seam);`,
+        roughnessFactor = uStyle < 0.5 ? mix(roughnessFactor * (0.7 + 0.5 * stoneH), 0.95, seam) : uStyle > 2.5 ? mix(mix(0.28, 0.6, dimT), 0.9, seam) : uStyle > 1.5 ? mix(mix(0.3 + 0.2 * stoneH, 0.92, dimT), 0.95, seam) : mix(0.55 + 0.2 * stoneH, 0.95, seam);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         {
           float ax = abs(vDimWorld.x);
-          float wet = uStyle < 0.5 ? 1.0 : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
+          float wet = uStyle < 0.5 ? 1.0 : uStyle > 2.5 ? mix(0.35, 0.6, dimT) : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
           float puddle = 0.55 + 0.45 * sin(rz * 0.349 + sin(vDimWorld.x * 1.7) * 2.0) * sin(rz * 0.1047 - uWetTime * 0.4);
           float edge = exp(-pow((ax - 3.55) / 0.45, 2.0));
           float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(rz * 1.2566));

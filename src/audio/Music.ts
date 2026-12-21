@@ -64,6 +64,20 @@ const DB = {
   xTick: -21,
   xBell: -17,
   xChime: -22,
+  // Spielzeugzimmer: Xylofon, Spielzeugklavier ↔ Knochen-Xylofon, Theremin
+  yXyloA: -15,
+  yPianoA: -12,
+  yOrganA: -20,
+  yBassA: -11,
+  yPadA: -26,
+  yBoing: -19,
+  yBoneB: -16,
+  yThereB: -16,
+  yMusicB: -21,
+  yBassB: -14,
+  yPadB: -26,
+  yBreath: -24,
+  yCreak: -23,
 };
 
 export class Music {
@@ -144,6 +158,22 @@ export class Music {
   private readonly xPadB: ToneNS.PolySynth;
   private readonly xBassB: ToneNS.Synth;
   private readonly xChime: ToneNS.PolySynth<ToneNS.FMSynth>;
+
+  // Spielzeugzimmer: A Xylofon-Riff, Spielzeugklavier + Spielorgel, Hüpf-Bass, Sprungfeder-„Boing“
+  // B Knochen-Xylofon, Theremin + verstimmte Spieluhr, Knurr-Bass, Monster-Atem, knarrende Tür
+  private readonly yXyloA: ToneNS.PolySynth<ToneNS.FMSynth>;
+  private readonly yPianoA: ToneNS.PolySynth<ToneNS.FMSynth>;
+  private readonly yOrganA: ToneNS.Synth;
+  private readonly yBassA: ToneNS.MonoSynth;
+  private readonly yPadA: ToneNS.PolySynth;
+  private readonly yBoing: ToneNS.Synth;
+  private readonly yBoneB: ToneNS.PolySynth<ToneNS.FMSynth>;
+  private readonly yThereB: ToneNS.Synth;
+  private readonly yMusicB: ToneNS.PolySynth<ToneNS.FMSynth>;
+  private readonly yBassB: ToneNS.MonoSynth;
+  private readonly yPadB: ToneNS.PolySynth;
+  private readonly yBreath: ToneNS.NoiseSynth;
+  private readonly yCreak: ToneNS.Synth;
 
   private readonly songs = new Map<string, SongDef>();
   private readonly song: SongDef;
@@ -434,6 +464,100 @@ export class Music {
     this.xChime.maxPolyphony = 6;
     this.xChime.connect(revSend);
 
+    // --- Spielzeugzimmer A: sonniger Nachmittag ---
+    // Xylofon: holzig, kurz (FM mit Obertönen der 4. Harmonischen)
+    this.yXyloA = new t.PolySynth(t.FMSynth, {
+      harmonicity: 4,
+      modulationIndex: 1.8,
+      envelope: { attack: 0.001, decay: 0.32, sustain: 0, release: 0.2 },
+      modulationEnvelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.05 },
+      volume: DB.yXyloA,
+    }).connect(this.busA);
+    this.yXyloA.maxPolyphony = 6;
+    this.yXyloA.connect(delSendA);
+    // Spielzeugklavier: hell, leicht schief (Metallstäbe statt Saiten)
+    this.yPianoA = new t.PolySynth(t.FMSynth, {
+      harmonicity: 3.48,
+      modulationIndex: 5,
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.001, decay: 0.9, sustain: 0.05, release: 0.6 },
+      modulationEnvelope: { attack: 0.001, decay: 0.18, sustain: 0, release: 0.1 },
+      volume: DB.yPianoA,
+    }).connect(this.busA);
+    this.yPianoA.maxPolyphony = 8;
+    this.yPianoA.connect(revSend);
+    this.yPianoA.connect(delSendA);
+    // Spielorgel: singt die Melodie eine Oktave tiefer mit (Pulswelle, flottes Vibrato)
+    const yOrganVib = new t.Vibrato({ frequency: 6.5, depth: 0.07 }).connect(this.busA);
+    yOrganVib.connect(revSend);
+    const yOrganFilter = new t.Filter({ type: 'lowpass', frequency: 2600 }).connect(yOrganVib);
+    this.yOrganA = new t.Synth({ oscillator: { type: 'pulse', width: 0.3 }, envelope: { attack: 0.02, decay: 0.15, sustain: 0.7, release: 0.2 }, portamento: 0.02, volume: DB.yOrganA }).connect(yOrganFilter);
+    // Hüpf-Bass: Rechteck mit Gleiten (Oktavsprünge „hüpfen“)
+    this.yBassA = new t.MonoSynth({
+      oscillator: { type: 'square' },
+      filter: { Q: 2, type: 'lowpass', rolloff: -24 },
+      envelope: { attack: 0.002, decay: 0.16, sustain: 0.3, release: 0.05 },
+      filterEnvelope: { attack: 0.002, decay: 0.12, sustain: 0.25, release: 0.08, baseFrequency: 180, octaves: 2.8 },
+      portamento: 0.025,
+      volume: DB.yBassA,
+    }).connect(this.busA);
+    const yPadAFilter = new t.Filter({ type: 'lowpass', frequency: 1600 }).connect(this.busA);
+    yPadAFilter.connect(revSend);
+    this.yPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'triangle' }, envelope: { attack: 0.25, decay: 0.3, sustain: 0.8, release: 1 }, volume: DB.yPadA }).connect(yPadAFilter);
+    this.yPadA.maxPolyphony = 10;
+    // Sprungfeder: Sinus gleitet hoch
+    this.yBoing = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.003, decay: 0.25, sustain: 0.2, release: 0.1 }, portamento: 0.09, volume: DB.yBoing }).connect(this.busA);
+
+    // --- Spielzeugzimmer B: Monster unterm Bett ---
+    // Knochen-Xylofon: hohl, eine Oktave tiefer
+    this.yBoneB = new t.PolySynth(t.FMSynth, {
+      harmonicity: 1.41,
+      modulationIndex: 6,
+      envelope: { attack: 0.001, decay: 0.45, sustain: 0, release: 0.3 },
+      modulationEnvelope: { attack: 0.001, decay: 0.07, sustain: 0, release: 0.05 },
+      volume: DB.yBoneB,
+    }).connect(this.busB);
+    this.yBoneB.maxPolyphony = 6;
+    this.yBoneB.connect(delSendB);
+    // Theremin: Sinus, starkes Vibrato, langes Gleiten
+    const thereVib = new t.Vibrato({ frequency: 6.2, depth: 0.28 }).connect(this.busB);
+    thereVib.connect(revSend);
+    thereVib.connect(delSendB);
+    this.yThereB = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.06, decay: 0.2, sustain: 0.85, release: 0.4 }, portamento: 0.11, volume: DB.yThereB }).connect(thereVib);
+    // Spieluhr, die leiert und schief klingt
+    const yWow = new t.Vibrato({ frequency: 0.7, depth: 0.25 }).connect(this.busB);
+    yWow.connect(revSend);
+    this.yMusicB = new t.PolySynth(t.FMSynth, {
+      harmonicity: 6.93,
+      modulationIndex: 2.2,
+      envelope: { attack: 0.001, decay: 1.2, sustain: 0, release: 0.9 },
+      modulationEnvelope: { attack: 0.001, decay: 0.25, sustain: 0, release: 0.2 },
+      volume: DB.yMusicB,
+    }).connect(yWow);
+    this.yMusicB.maxPolyphony = 8;
+    // Knurr-Bass
+    const yBassBDist = new t.Distortion(0.55).connect(this.busB);
+    this.yBassB = new t.MonoSynth({
+      oscillator: { type: 'sawtooth' },
+      filter: { Q: 6, type: 'lowpass', rolloff: -24 },
+      envelope: { attack: 0.004, decay: 0.3, sustain: 0.4, release: 0.12 },
+      filterEnvelope: { attack: 0.01, decay: 0.25, sustain: 0.15, release: 0.1, baseFrequency: 90, octaves: 2.6 },
+      volume: DB.yBassB,
+    }).connect(yBassBDist);
+    const yPadBFilter = new t.Filter({ type: 'lowpass', frequency: 800 }).connect(this.busB);
+    yPadBFilter.connect(revSend);
+    const yPadBVib = new t.Vibrato({ frequency: 0.25, depth: 0.15 }).connect(yPadBFilter);
+    this.yPadB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 40 }, envelope: { attack: 0.7, decay: 0.4, sustain: 0.8, release: 2 }, volume: DB.yPadB }).connect(yPadBVib);
+    this.yPadB.maxPolyphony = 10;
+    // Monster-Atem: gefiltertes Rauschen, schwillt an
+    const breathFilter = new t.Filter({ type: 'bandpass', frequency: 420, Q: 3 }).connect(this.busB);
+    breathFilter.connect(revSend);
+    this.yBreath = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.5, decay: 0.3, sustain: 0.4, release: 0.6 }, volume: DB.yBreath }).connect(breathFilter);
+    // Knarrende Schranktür: Säge gleitet tief, schmal gefiltert
+    const creakFilter = new t.Filter({ type: 'bandpass', frequency: 1300, Q: 7 }).connect(this.busB);
+    creakFilter.connect(revSend);
+    this.yCreak = new t.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.05, decay: 0.3, sustain: 0.6, release: 0.2 }, portamento: 0.35, volume: DB.yCreak }).connect(creakFilter);
+
   }
 
   /** Musik-Zeit in Sekunden seit Run-Start, null wenn sie nicht läuft. */
@@ -710,6 +834,11 @@ export class Music {
       this.stepBox(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse, bar, arr.riser);
       return;
     }
+    if (song.style === 'toy') {
+      const verse = src.verse !== undefined && arr.phase !== 'drop';
+      this.stepToy(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse, bar, arr.riser);
+      return;
+    }
     if (song.style === 'chip') {
       const verse = src.verse !== undefined && arr.phase !== 'drop';
       this.stepChip(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse);
@@ -831,6 +960,78 @@ export class Music {
       const lo = verse ? e.note : transpose(e.note, -12);
       this.xLeadB.triggerAttackRelease(lo, dur, time, vel);
       this.xFluteB.triggerAttackRelease(lo, dur * 0.95, time, verse ? vel * 0.6 : vel * 0.85);
+    }
+  }
+
+  /**
+   * Spielzeugzimmer: Xylofon-Riff von Anfang an, Melodie auf Spielzeugklavier + Spielorgel, „Boing“ als Fill.
+   * B: dieselben Noten auf Knochen-Xylofon (Oktave tiefer) und Theremin, Monster-Atem, knarrende Tür.
+   */
+  private stepToy(time: number, step: number, P: PreparedPart, lead: number, L: number, brk: boolean, cb: number, verse: boolean, bar: number, riser: boolean): void {
+    const up = P.chordsUp[cb];
+    const src = P.src;
+    const tones = [up[0], up[1], up[2], up[3] ?? up[0], P.chordsUp2[cb][0]];
+    const s = this.stepDur;
+
+    // --- Sprungfeder (A) und Tür (B): Fill am Ende jedes zweiten Takts; vor dem Höhepunkt immer höher ---
+    if (riser && step % 4 === 0) {
+      const n = transpose('C4', step);
+      this.yBoing.triggerAttackRelease(n, s * 2, time, 0.7);
+      this.yBoing.setNote(transpose(n, 12), time + 0.02);
+    } else if (!brk && L >= 2 && step === 14 && bar % 2 === 1) {
+      this.yBoing.triggerAttackRelease(P.bassUp[cb].R, s * 2, time, 0.85);
+      this.yBoing.setNote(P.bassUp[cb].O, time + 0.02);
+      this.yBoing.setNote(transpose(P.bassUp[cb].O, 12), time + s);
+      this.yCreak.triggerAttackRelease(transpose(P.bassUp[cb].F, 12), s * 3, time, 0.8);
+      this.yCreak.setNote(P.bassUp[cb].R, time + s * 0.5);
+    }
+    // --- Monster atmet (B): ein- und aus, alle zwei Takte ---
+    if ((L >= 2 || brk) && step === 0 && bar % 2 === 0) this.yBreath.triggerAttackRelease(s * 9, time, brk ? 0.6 : 0.8);
+
+    // --- Riff: läuft immer (Pause: nur Achtel). A Xylofon oben, B Knochen eine Oktave tiefer ---
+    const riff = src.riff;
+    if (riff && (!brk || step % 2 === 0)) {
+      const n = tones[riff[step] % tones.length];
+      const accent = step % 4 === 0 ? 1 : 0.7;
+      const v = (brk ? 0.55 : L >= 4 ? 0.95 : 0.8) * accent;
+      this.yXyloA.triggerAttackRelease(transpose(n, 12), '16n', time, v);
+      this.yBoneB.triggerAttackRelease(n, '8n', time, v);
+    }
+
+    // --- Bass ---
+    if (L >= 1 && !brk) {
+      const a = src.bassA[step];
+      if (a) this.yBassA.triggerAttackRelease(P.bassUp[cb][a], '16n', time, 0.95);
+      const b = src.bassB[step];
+      if (b) this.yBassB.triggerAttackRelease(P.bassNotes[cb][b], '8n', time, 0.95);
+    } else if (brk && step === 0) {
+      this.yBassA.triggerAttackRelease(P.bassUp[cb].R, '2n', time, 0.6);
+      this.yBassB.triggerAttackRelease(P.bassNotes[cb].R, '2n', time, 0.6);
+    }
+
+    // --- Flächen ---
+    if (step === 0) {
+      this.yPadA.triggerAttackRelease(up, '1m', time, brk ? 0.8 : 0.5);
+      this.yPadB.triggerAttackRelease(P.chords[cb], '1m', time, brk ? 0.8 : 0.6);
+    }
+
+    // --- Melodie: Strophe ab Stufe 2, Hook im Höhepunkt ---
+    const playLead = verse ? L >= 2 || brk : L >= 4 && !brk;
+    if (!playLead) return;
+    const events = P.leads[verse ? 0 : lead % P.leads.length];
+    const cycStep = cb * 16 + step;
+    const vel = verse ? (brk ? 0.55 : 0.75) : 0.95;
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
+      if (e.step !== cycStep) continue;
+      const dur = e.len * s;
+      // Strophe ist tiefer notiert: Klavier eine Oktave hoch
+      const hi = verse ? transpose(e.note, 12) : e.note;
+      const lo = verse ? e.note : transpose(e.note, -12);
+      this.yPianoA.triggerAttackRelease(hi, dur, time, vel);
+      this.yOrganA.triggerAttackRelease(lo, dur * 0.95, time, verse ? vel * 0.7 : vel * 0.9);
+      this.yThereB.triggerAttackRelease(lo, dur * 0.95, time, vel);
+      this.yMusicB.triggerAttackRelease(hi, dur, time, vel * 0.8);
     }
   }
 

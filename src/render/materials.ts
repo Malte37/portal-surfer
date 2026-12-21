@@ -210,6 +210,22 @@ export function wallMaterial(height: number, rideY: number): THREE.MeshBasicMate
           vec2 d = abs(fract(vec2(w.x + w.y, w.x - w.y) * 0.5) - 0.5);
           float ridge = smoothstep(0.1, 0.0, min(d.x, d.y));
           b = mix(vec3(0.82, 0.52, 0.24), vec3(1.0, 0.82, 0.5), ridge);
+        } else if (uWallStyle > 2.5) {
+          // A: gestapelte bunte Holzklötze mit Fase, B: dunkle Schrankwand mit Krallenspuren, Schleim tropft von oben
+          vec2 q = uv * vec2(0.9, 1.3);
+          q.x += step(1.0, mod(floor(q.y), 2.0)) * 0.5;
+          vec2 cell = floor(q);
+          vec2 f = abs(fract(q) - 0.5);
+          float h = wHash(cell);
+          float bev = smoothstep(0.38, 0.5, max(f.x, f.y));
+          vec3 toy = h < 0.33 ? vec3(0.91, 0.25, 0.24) : h < 0.66 ? vec3(1.0, 0.79, 0.24) : vec3(0.18, 0.49, 0.88);
+          a = toy * (1.0 - bev * 0.35) + vec3(0.15) * step(0.43, max(f.x, f.y)) * step(max(f.x, f.y), 0.46);
+          float plank = fract(uv.x * 0.6);
+          b = vec3(0.1, 0.09, 0.2) * (0.85 + 0.3 * wHash(vec2(floor(uv.x * 0.6), 1.0))) * (1.0 - smoothstep(0.03, 0.0, min(plank, 1.0 - plank)) * 0.5);
+          float claw = smoothstep(0.04, 0.0, abs(fract(uv.x * 1.6 + y * 0.35) - 0.5) - 0.44) * step(0.65, wHash(vec2(floor(uv.x * 0.4), 7.0))) * step(abs(y - 1.4), 0.6);
+          b += vec3(0.35, 0.3, 0.5) * claw;
+          float drip = wHash(vec2(floor(uv.x * 3.0), 2.0));
+          b = mix(b, vec3(0.35, 0.95, 0.25), step(${height.toFixed(2)} - y, 0.25 + drip * drip * 1.2) * step(0.3, drip));
         } else if (uWallStyle > 1.5) {
           // A: genietete Messingplatten mit Zahnrad-Fries, B: Rostplatten, Moos wächst von unten
           vec2 q = uv * vec2(0.8, 1.2);

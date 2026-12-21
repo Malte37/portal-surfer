@@ -28,6 +28,12 @@ describe('collides', () => {
     expect(collides({ lane: 1, y: 0 }, gear, 'B')).toBe(true);
     expect(collides({ lane: 2, y: 0 }, gear, 'A')).toBe(false);
   });
+  it('Flummi: trifft nur in seiner Landespur, auch im Sprung', () => {
+    const ball = o('marble', 1 << 0, 0, 1.0);
+    expect(collides({ lane: 0, y: 2.5 }, ball, 'A')).toBe(true);
+    expect(collides({ lane: 0, y: 0 }, ball, 'B')).toBe(true);
+    expect(collides({ lane: 1, y: 0 }, ball, 'A')).toBe(false);
+  });
   it('Hindernis trifft nur in seiner Dimension', () => {
     const rift = o('riftwall', 7, 0, 0.8, 'A');
     expect(collides({ lane: 1, y: 2 }, rift, 'A')).toBe(true);

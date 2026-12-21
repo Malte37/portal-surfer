@@ -10,14 +10,15 @@ import type * as THREE from 'three';
 const tris = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.attributes.position.count) / 3;
 
 describe('Welten', () => {
-  test('Reihenfolge: Kürbis-Nacht, Pixel-Reich, Uhrwerk-Stadt, dann wieder von vorn', () => {
+  test('Reihenfolge: Kürbis-Nacht, Pixel-Reich, Uhrwerk-Stadt, Spielzeugzimmer, dann wieder von vorn', () => {
     expect(worldForRound(0).id).toBe('pumpkin');
     expect(worldForRound(1).id).toBe('pixel');
     expect(worldForRound(2).id).toBe('clockwork');
-    expect(worldForRound(3).id).toBe('pumpkin');
+    expect(worldForRound(3).id).toBe('toy');
+    expect(worldForRound(4).id).toBe('pumpkin');
     expect(worldForRound(0, 'pixel').id).toBe('pixel');
     expect(worldForRound(1, 'pixel').id).toBe('clockwork');
-    expect(worldForRound(2, 'pixel').id).toBe('pumpkin');
+    expect(worldForRound(3, 'pixel').id).toBe('pumpkin');
     expect(worldForRound(0, 'gibtsnicht').id).toBe('pumpkin');
   });
 
@@ -63,6 +64,17 @@ describe('Welten', () => {
     expect(own.filter((c) => c.items.some((i) => i.type === 'gear')).length).toBeGreaterThanOrEqual(10);
     expect(lib.special('_breather')?.id).toBe('clockwork_breather');
     expect(lib.chunks.some((c) => c.world === 'pumpkin')).toBe(false);
+  });
+
+  test('Spielzeugzimmer: 12 eigene Abschnitte mit Flummi (Stufe 2–5), Waggon und Atempause', () => {
+    const lib = new ChunkLibrary('toy', ALL_CHUNKS);
+    const own = lib.chunks.filter((c) => c.world === 'toy' && !c.id.endsWith('_breather'));
+    expect(own.length).toBeGreaterThanOrEqual(12);
+    for (let d = 2; d <= 5; d++) expect(own.filter((c) => c.difficulty === d).length).toBeGreaterThanOrEqual(2);
+    expect(own.some((c) => c.difficulty <= 3 && c.items.some((i) => i.type === 'wagon'))).toBe(true);
+    expect(own.filter((c) => c.items.some((i) => i.type === 'marble')).length).toBeGreaterThanOrEqual(10);
+    expect(lib.special('_breather')?.id).toBe('toy_breather');
+    expect(lib.chunks.some((c) => c.world === 'clockwork')).toBe(false);
   });
 
   test('Freies Spiel: zufällige Startwelt, jede Welt einmal pro Durchgang, nie zweimal hintereinander', () => {

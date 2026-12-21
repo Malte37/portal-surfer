@@ -12,10 +12,10 @@ import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
 import type { ObstacleSkins, WorldConfig } from './worlds/WorldConfig';
 
-type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark';
+type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark';
 
 /** Teile mit Comic-Skin (beide Dimensionen in einer Geometrie). */
-const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear']);
+const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear', 'marble']);
 /** Zahnrad: Spurfolge der Öffnung im Beat (links, Mitte, rechts, Mitte). */
 const GEAR_SEQ = [0, 1, 2, 1] as const;
 
@@ -42,7 +42,7 @@ export interface Obstacle extends ObstacleData {
   smashT: number;
   /** Tentakel: schon aufgeschlagen. */
   landed: boolean;
-  /** Zahnrad: offene Spur und Schritt in GEAR_SEQ beim Eintreffen (−1 = kein Zahnrad). */
+  /** Zahnrad: offene Spur, Flummi: Landespur; Schritt in GEAR_SEQ beim Eintreffen (−1 = keins von beiden). */
   gearLane: number;
   gearStep: number;
 }
@@ -95,6 +95,8 @@ export class ObstacleField {
   private readonly blobM = new THREE.Matrix4();
   /** Leuchtmarke der offenen Zahnrad-Spur. */
   private readonly markMat: THREE.MeshBasicMaterial;
+  /** Zielring des Flummis (rot, pulsiert). */
+  private readonly targetMat: THREE.MeshBasicMaterial;
   /** Dimension, die gerade gilt (Rost-Zahnrad steht still). */
   private dimNow: Dim = 'A';
 
@@ -118,6 +120,7 @@ export class ObstacleField {
     const glowMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
     this.markMat = new THREE.MeshBasicMaterial({ color: O.gearMarkColor, fog: false, transparent: true, opacity: 0.9, depthWrite: false });
     this.blinkMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
+    this.targetMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false, transparent: true, opacity: 0.8, depthWrite: false });
     // Riss-Wand: wabernde Energie-Membran, in der Mitte schimmert die andere Dimension
     this.membraneMats = { A: riftMembraneMaterial(world.B.ghost), B: riftMembraneMaterial(world.A.ghost) };
     this.gapMats = { both: gapMaterial('wave'), A: gapMaterial('A'), B: gapMaterial('B') };
@@ -163,6 +166,13 @@ export class ObstacleField {
     ]);
     arrowGeo.translate(0, O.wallHeight + 0.9, 0);
     const sideGeo = new THREE.BoxGeometry(0.1, 0.08, 1, 1, 1, 12);
+    // Flummi-Ziel: Ring mit Kreuz auf der Landespur
+    const targetGeo = mergeSimple([
+      new THREE.RingGeometry(0.7, 1.05, 24).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(0.22, 1.7).rotateX(-Math.PI / 2).rotateY(Math.PI / 4),
+      new THREE.PlaneGeometry(0.22, 1.7).rotateX(-Math.PI / 2).rotateY(-Math.PI / 4),
+    ]);
+    targetGeo.translate(0, 0.05, 0);
 
     // Tentakel-Schatten: dunkle Ellipse auf der Spur
     const shadowGeo = new THREE.CircleGeometry(1, 20);
@@ -216,6 +226,12 @@ export class ObstacleField {
       gear: new Pool(mk(skins.gear ?? skins.wall, this.skinMats.both), 3),
       gearMark: new Pool(() => {
         const m = mk(warnGeo, this.markMat)();
+        m.userData.hideWhenGhost = true;
+        return m;
+      }, 3),
+      marble: new Pool(mk(skins.marble ?? skins.wall, this.skinMats.both, undefined, undefined, [O.marbleRadius * 1.8, O.marbleRadius * 1.8]), 3),
+      marbleMark: new Pool(() => {
+        const m = mk(targetGeo, this.targetMat)();
         m.userData.hideWhenGhost = true;
         return m;
       }, 3),
@@ -284,6 +300,7 @@ export class ObstacleField {
     this.pools.riftwall.each((m) => (m.geometry = sk.riftFrame));
     this.pools.tentacle.each((m) => (m.geometry = sk.tentacle));
     this.pools.gear.each((m) => (m.geometry = sk.gear ?? sk.wall));
+    this.pools.marble.each((m) => (m.geometry = sk.marble ?? sk.wall));
     const { A, B } = world;
     (this.ghostMats.A.uniforms.uColor.value as THREE.Color).setHex(A.ghost);
     (this.ghostMats.B.uniforms.uColor.value as THREE.Color).setHex(B.ghost);
@@ -303,7 +320,7 @@ export class ObstacleField {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
       moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false, gearLane: -1, gearStep: 0,
     };
-    o.gearLane = type === 'gear' ? gearLane : -1;
+    o.gearLane = type === 'gear' || type === 'marble' ? gearLane : -1;
     // Mitte erreicht man von links oder rechts kommend – zufällig
     o.gearStep = gearLane === 0 ? 0 : gearLane === 2 ? 2 : Math.random() < 0.5 ? 1 : 3;
     o.landed = false;
@@ -357,6 +374,11 @@ export class ObstacleField {
       add('gearMark', LANES[gearLane], 0, O.gearMarkAhead);
       this.dimNow = active;
       this.updateGear(o, 0);
+    } else if (type === 'marble') {
+      // Flummi hüpft im Beat über alle Spuren; Zielring dort, wo er beim Eintreffen landet
+      add('marble', LANES[gearLane], O.marbleRadius, 0);
+      add('marbleMark', LANES[gearLane], 0, O.marbleMarkAhead);
+      this.updateMarble(o, 0);
     } else {
       for (let l = 0; l < 3; l++) {
         if ((o.lanes & (1 << l)) === 0) continue;
@@ -423,6 +445,7 @@ export class ObstacleField {
   pulse(beat: number): void {
     this.blinkMat.color.setHex(beat < 0.5 ? PALETTE.danger : 0x4a0a1c);
     this.markMat.opacity = 0.45 + 0.55 * Math.pow(1 - beat, 2);
+    this.targetMat.opacity = 0.35 + 0.6 * Math.pow(1 - beat, 2);
     const k = 0.8 + 0.6 * Math.pow(1 - beat, 3);
     this.riftMats.A.color.copy(this.riftBase.A).multiplyScalar(k);
     this.riftMats.B.color.copy(this.riftBase.B).multiplyScalar(k);
@@ -462,6 +485,7 @@ export class ObstacleField {
       if (o.moveTo >= 0) this.updateMover(o, dt);
       if (o.type === 'tentacle' && o.smashT < 0) this.updateTentacle(o);
       if (o.type === 'gear' && o.smashT < 0 && dt > 0) this.updateGear(o, dz / dt);
+      if (o.type === 'marble' && o.smashT < 0 && dt > 0) this.updateMarble(o, dz / dt);
       if (o.smashT >= 0) this.updateSmash(o, dt);
       if (o.z - o.length / 2 > 12) {
         this.recycle(o);
@@ -536,6 +560,33 @@ export class ObstacleField {
     const a = GEAR_SEQ[((i % 4) + 4) % 4] - 1;
     const b = GEAR_SEQ[(((i + 1) % 4) + 4) % 4] - 1;
     m.rotation.z = (a + (b - a) * e) * theta;
+  }
+
+  /**
+   * Flummi: hüpft jeden Beat eine Spur weiter (L→M→R→M) und landet genau beim Eintreffen in seiner Spur.
+   * Gerechnet über den Abstand wie beim Zahnrad. A: Ball rollt mit, B: Auge schaut immer zum Spieler.
+   */
+  private updateMarble(o: Obstacle, speed: number): void {
+    const m = o.pieces[0];
+    const R = O.marbleRadius;
+    if (speed <= 0) {
+      m.position.set(LANES[o.gearLane], R, m.position.z);
+      return;
+    }
+    const dist = -(o.z + TUNING.player.halfLength + o.length / 2);
+    const f = o.gearStep - dist / (speed * SECONDS_PER_BEAT);
+    const i = Math.floor(f);
+    const fr = f - i;
+    const a = LANES[GEAR_SEQ[((i % 4) + 4) % 4]];
+    const b = LANES[GEAR_SEQ[(((i + 1) % 4) + 4) % 4]];
+    // Flugbahn: Parabel pro Beat, seitlich gleichmäßig; beim Aufprall kurz gestaucht
+    const x = a + (b - a) * fr;
+    const hop = 4 * fr * (1 - fr) * O.marbleHop;
+    const squash = Math.max(0, 1 - Math.min(fr, 1 - fr) * 8) * 0.22;
+    m.position.x = x;
+    m.position.y = R * (1 - squash) + hop;
+    m.scale.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6);
+    m.rotation.z = this.dimNow === 'B' ? 0 : -x / R;
   }
 
   /** Boost: Hindernis zerbricht und fliegt weg. */

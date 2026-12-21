@@ -33,6 +33,8 @@ export interface ObstacleSkins {
   tentacle: THREE.BufferGeometry;
   /** Riesen-Zahnrad (nur Uhrwerk): Mitte = Achse, Öffnung zeigt nach unten (−y). */
   gear?: THREE.BufferGeometry;
+  /** Flummi (nur Spielzeugzimmer): Mitte = Ballmitte. */
+  marble?: THREE.BufferGeometry;
 }
 
 export interface WagonSkins {
@@ -55,7 +57,7 @@ export interface WorldConfig {
   name: string;
   /** Name der B-Dimension (Welten-Menü). */
   nameB: string;
-  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch), 2 = Uhrwerk (Metall, ticken). */
+  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch), 2 = Uhrwerk (Metall, ticken), 3 = Spielzeug (Plastik, Schleim). */
   style: number;
   A: DimColors;
   B: DimColors;
