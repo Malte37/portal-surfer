@@ -3,7 +3,7 @@
 // = „hier hilft ein Dimensionswechsel“. Hindernisse ohne Risse gibt es in beiden Dimensionen.
 import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
-import { TUNING } from '../config/tuning';
+import { SECONDS_PER_BEAT, TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
 import { skinGhostMaterial, skinMaterial } from '../render/skin';
 import { gapMaterial, riftMembraneMaterial } from '../render/hazards';
@@ -12,10 +12,12 @@ import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
 import type { ObstacleSkins, WorldConfig } from './worlds/WorldConfig';
 
-type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow';
+type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark';
 
 /** Teile mit Comic-Skin (beide Dimensionen in einer Geometrie). */
-const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle']);
+const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear']);
+/** Zahnrad: Spurfolge der Öffnung im Beat (links, Mitte, rechts, Mitte). */
+const GEAR_SEQ = [0, 1, 2, 1] as const;
 
 export interface Obstacle extends ObstacleData {
   hit: boolean;
@@ -40,6 +42,9 @@ export interface Obstacle extends ObstacleData {
   smashT: number;
   /** Tentakel: schon aufgeschlagen. */
   landed: boolean;
+  /** Zahnrad: offene Spur und Schritt in GEAR_SEQ beim Eintreffen (−1 = kein Zahnrad). */
+  gearLane: number;
+  gearStep: number;
 }
 
 const LANES = TUNING.lanes.x;
@@ -88,6 +93,10 @@ export class ObstacleField {
   /** Alle Bodenschatten in einem Draw Call. */
   private readonly blobs: THREE.InstancedMesh;
   private readonly blobM = new THREE.Matrix4();
+  /** Leuchtmarke der offenen Zahnrad-Spur. */
+  private readonly markMat: THREE.MeshBasicMaterial;
+  /** Dimension, die gerade gilt (Rost-Zahnrad steht still). */
+  private dimNow: Dim = 'A';
 
   constructor(world: WorldConfig) {
     this.ghostMats = { A: skinGhostMaterial(world.A.ghost, 'any'), B: skinGhostMaterial(world.B.ghost, 'any') };
@@ -107,6 +116,7 @@ export class ObstacleField {
     };
 
     const glowMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
+    this.markMat = new THREE.MeshBasicMaterial({ color: O.gearMarkColor, fog: false, transparent: true, opacity: 0.9, depthWrite: false });
     this.blinkMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
     // Riss-Wand: wabernde Energie-Membran, in der Mitte schimmert die andere Dimension
     this.membraneMats = { A: riftMembraneMaterial(world.B.ghost), B: riftMembraneMaterial(world.A.ghost) };
@@ -203,6 +213,12 @@ export class ObstacleField {
       low: new Pool(mk(skins.low, this.skinMats.both, undefined, lowRift, [LANE_W * 1.05, O.lowDepth + 1.6]), 12),
       tentacle: new Pool(mk(skins.tentacle, this.skinMats.both), 6),
       tentShadow: new Pool(mk(shadowGeo, shadowMat), 6),
+      gear: new Pool(mk(skins.gear ?? skins.wall, this.skinMats.both), 3),
+      gearMark: new Pool(() => {
+        const m = mk(warnGeo, this.markMat)();
+        m.userData.hideWhenGhost = true;
+        return m;
+      }, 3),
       mover: new Pool(() => {
         const m = mk(skins.mover, this.skinMats.both, undefined, wallRift, [LANE_W * 1.1, O.wallDepth + 2.2])();
         const arrow = new THREE.Mesh(arrowGeo, this.blinkMat);
@@ -267,6 +283,7 @@ export class ObstacleField {
     this.pools.mover.each((m) => (m.geometry = sk.mover));
     this.pools.riftwall.each((m) => (m.geometry = sk.riftFrame));
     this.pools.tentacle.each((m) => (m.geometry = sk.tentacle));
+    this.pools.gear.each((m) => (m.geometry = sk.gear ?? sk.wall));
     const { A, B } = world;
     (this.ghostMats.A.uniforms.uColor.value as THREE.Color).setHex(A.ghost);
     (this.ghostMats.B.uniforms.uColor.value as THREE.Color).setHex(B.ghost);
@@ -280,11 +297,15 @@ export class ObstacleField {
     (this.membraneMats.B.uniforms.uOther.value as THREE.Color).setHex(A.ghost);
   }
 
-  spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0): void {
+  /** gearLane: beim Zahnrad die offene Spur (lanes = alle anderen). */
+  spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0, gearLane = -1): void {
     const o: Obstacle = this.free.pop() ?? {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
-      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false,
+      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false, gearLane: -1, gearStep: 0,
     };
+    o.gearLane = type === 'gear' ? gearLane : -1;
+    // Mitte erreicht man von links oder rechts kommend – zufällig
+    o.gearStep = gearLane === 0 ? 0 : gearLane === 2 ? 2 : Math.random() < 0.5 ? 1 : 3;
     o.landed = false;
     o.passed = false;
     o.smashT = -1;
@@ -330,6 +351,12 @@ export class ObstacleField {
     if (type === 'riftwall') {
       const m = add('riftwall', 0, 0, 0);
       o.crack = m.userData.crack as THREE.Mesh;
+    } else if (type === 'gear') {
+      // Ein Riesenrad über alle Spuren, Achse hoch oben; Leuchtmarke in der offenen Spur
+      add('gear', 0, O.gearAxle, 0);
+      add('gearMark', LANES[gearLane], 0, O.gearMarkAhead);
+      this.dimNow = active;
+      this.updateGear(o, 0);
     } else {
       for (let l = 0; l < 3; l++) {
         if ((o.lanes & (1 << l)) === 0) continue;
@@ -395,6 +422,7 @@ export class ObstacleField {
   /** Riss-Licht pulsieren lassen (beat: 0..1 Phase im Beat). */
   pulse(beat: number): void {
     this.blinkMat.color.setHex(beat < 0.5 ? PALETTE.danger : 0x4a0a1c);
+    this.markMat.opacity = 0.45 + 0.55 * Math.pow(1 - beat, 2);
     const k = 0.8 + 0.6 * Math.pow(1 - beat, 3);
     this.riftMats.A.color.copy(this.riftBase.A).multiplyScalar(k);
     this.riftMats.B.color.copy(this.riftBase.B).multiplyScalar(k);
@@ -414,6 +442,7 @@ export class ObstacleField {
 
   /** Geplante Wechsel ausführen. */
   updateSwitches(now: number, active: Dim): void {
+    this.dimNow = active;
     for (const o of this.active) {
       if (o.switchAt < 0 || now < o.switchAt) continue;
       o.switchAt = -1;
@@ -432,6 +461,7 @@ export class ObstacleField {
       o.z += dz;
       if (o.moveTo >= 0) this.updateMover(o, dt);
       if (o.type === 'tentacle' && o.smashT < 0) this.updateTentacle(o);
+      if (o.type === 'gear' && o.smashT < 0 && dt > 0) this.updateGear(o, dz / dt);
       if (o.smashT >= 0) this.updateSmash(o, dt);
       if (o.z - o.length / 2 > 12) {
         this.recycle(o);
@@ -485,6 +515,29 @@ export class ObstacleField {
     }
   }
 
+  /**
+   * Zahnrad: Öffnung tickt im Beat von Spur zu Spur (L→M→R→M) und steht genau beim Eintreffen in der offenen Spur.
+   * Gerechnet über den Abstand – stimmt also auch, wenn sich das Tempo ändert. In B ist es festgerostet.
+   */
+  private updateGear(o: Obstacle, speed: number): void {
+    const m = o.pieces[0];
+    const theta = Math.asin(LANES[2] / O.gearSlot);
+    if (this.dimNow === 'B' || speed <= 0) {
+      m.rotation.z = (o.gearLane - 1) * theta;
+      return;
+    }
+    const dist = -(o.z + TUNING.player.halfLength + o.length / 2);
+    const f = o.gearStep - dist / (speed * SECONDS_PER_BEAT);
+    const i = Math.floor(f);
+    const fr = f - i;
+    const t = Math.min(1, Math.max(0, (fr - O.gearTickFrom) / (O.gearTickTo - O.gearTickFrom)));
+    // Kurzes Überschwingen wie bei einer Unruh
+    const e = t * t * (3 - 2 * t) + Math.sin(t * Math.PI) * 0.12 * t;
+    const a = GEAR_SEQ[((i % 4) + 4) % 4] - 1;
+    const b = GEAR_SEQ[(((i + 1) % 4) + 4) % 4] - 1;
+    m.rotation.z = (a + (b - a) * e) * theta;
+  }
+
   /** Boost: Hindernis zerbricht und fliegt weg. */
   smash(o: Obstacle): void {
     if (o.smashT >= 0) return;
@@ -527,14 +580,14 @@ export class ObstacleField {
   materials(): THREE.Material[] {
     return [
       ...Object.values(this.ghostMats), ...Object.values(this.skinGhost), ...Object.values(this.skinMats),
-      ...Object.values(this.riftMats), ...Object.values(this.gapWallMats), this.blinkMat,
+      ...Object.values(this.riftMats), ...Object.values(this.gapWallMats), this.blinkMat, this.markMat,
       ...Object.values(this.gapMats), ...Object.values(this.membraneMats),
     ];
   }
 
   bend(): void {
     bendTree(this.root);
-    for (const m of [...Object.values(this.gapWallMats), ...Object.values(this.riftMats), this.blinkMat, ...Object.values(this.skinMats), this.blobs.material as THREE.Material]) bendMaterial(m);
+    for (const m of [...Object.values(this.gapWallMats), ...Object.values(this.riftMats), this.blinkMat, this.markMat, ...Object.values(this.skinMats), this.blobs.material as THREE.Material]) bendMaterial(m);
   }
 
   clear(): void {

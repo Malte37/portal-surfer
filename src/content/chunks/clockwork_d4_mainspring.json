@@ -1,0 +1,11 @@
+{ "id": "clockwork_d4_mainspring", "world": "clockwork", "difficulty": 4, "beats": 16, "items": [
+  {"beat": 2, "type": "wall", "dim": "both", "lanes": [1, 2]},
+  {"beat": 4, "type": "gear", "dim": "both", "lanes": [2]},
+  {"beat": 6.5, "type": "mover", "dim": "both", "lanes": [2], "to": [1], "moveBeat": 5},
+  {"beat": 8, "type": "riftwall", "dim": "A"},
+  {"beat": 9.5, "type": "low", "dim": "B", "lanes": [0, 1, 2]},
+  {"beat": 11, "type": "gear", "dim": "both", "lanes": [0]},
+  {"beat": 12.5, "type": "tentacle", "dim": "both", "lanes": [0]},
+  {"beat": 14, "type": "riftwall", "dim": "B"},
+  {"beat": 15.5, "type": "low", "dim": "A", "lanes": [0, 1, 2]}
+] }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkFairness, checkVariety, blockedAt, type ChunkDef } from '../src/world/Chunk';
+import { checkFairness, checkVariety, blockedAt, validateChunk, type ChunkDef } from '../src/world/Chunk';
 import { ALL_CHUNKS } from '../src/world/ChunkLibrary';
 
 describe('Fairness aller Chunks', () => {
@@ -98,5 +98,19 @@ describe('Waggons (zweite Ebene)', () => {
   });
   it('Waggon nur in beiden Dimensionen', () => {
     expect(checkFairness(base([{ beat: 4, type: 'wagon', dim: 'A', lanes: [1], length: 4 }])).some((e) => e.includes('beiden'))).toBe(true);
+  });
+});
+
+describe('Zahnrad', () => {
+  const base = (items: ChunkDef['items']): ChunkDef => ({ id: 't', world: 'clockwork', difficulty: 2, beats: 16, items });
+  it('blockiert alle Spuren außer der Öffnung – auch in der Luft', () => {
+    const c = base([{ beat: 4, type: 'gear', dim: 'both', lanes: [2] }]);
+    expect(blockedAt(c, 0, 0, true, 4, true)).toBe(true);
+    expect(blockedAt(c, 1, 1, false, 4)).toBe(true);
+    expect(blockedAt(c, 2, 0, false, 4)).toBe(false);
+  });
+  it('genau eine Öffnung, nicht über Waggons', () => {
+    expect(validateChunk(base([{ beat: 4, type: 'gear', dim: 'both', lanes: [0, 1] }])).length).toBeGreaterThan(0);
+    expect(validateChunk(base([{ beat: 4, type: 'wagon', dim: 'both', lanes: [0], length: 4 }, { beat: 6, type: 'gear', dim: 'both', lanes: [1] }])).length).toBeGreaterThan(0);
   });
 });

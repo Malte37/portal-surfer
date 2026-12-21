@@ -1,0 +1,12 @@
+{ "id": "clockwork_d4_gearrail", "world": "clockwork", "difficulty": 4, "beats": 16, "items": [
+  {"beat": 3, "type": "rail", "dim": "both", "lanes": [1], "length": 6},
+  {"beat": 4, "type": "gap", "dim": "both", "lanes": [0, 2], "length": 3},
+  {"beat": 5, "type": "gear", "dim": "both", "lanes": [1]},
+  {"beat": 5, "type": "ring", "dim": "both", "lanes": [1], "onRail": true},
+  {"beat": 7, "type": "gear", "dim": "both", "lanes": [1]},
+  {"beat": 7, "type": "ring", "dim": "both", "lanes": [1], "onRail": true},
+  {"beat": 10.5, "type": "riftwall", "dim": "A"},
+  {"beat": 12.5, "type": "gear", "dim": "both", "lanes": [0]},
+  {"beat": 14, "type": "riftwall", "dim": "B"},
+  {"beat": 15.5, "type": "gear", "dim": "both", "lanes": [2]}
+] }

@@ -1,0 +1,13 @@
+{ "id": "clockwork_d3_pendulum", "world": "clockwork", "difficulty": 3, "beats": 16, "items": [
+  {"beat": 2, "type": "gear", "dim": "both", "lanes": [0]},
+  {"beat": 3.5, "type": "low", "dim": "both", "lanes": [0, 1]},
+  {"beat": 3.5, "type": "ring", "dim": "both", "lanes": [0], "high": true},
+  {"beat": 5, "type": "gear", "dim": "both", "lanes": [2]},
+  {"beat": 7, "type": "riftwall", "dim": "B"},
+  {"beat": 9, "type": "gear", "dim": "A", "lanes": [1]},
+  {"beat": 9, "type": "wall", "dim": "B", "lanes": [0, 1]},
+  {"beat": 10.5, "type": "ring", "dim": "both", "lanes": [1]},
+  {"beat": 10.5, "type": "gap", "dim": "both", "lanes": [0, 2], "length": 1},
+  {"beat": 13, "type": "riftwall", "dim": "A"},
+  {"beat": 15, "type": "gear", "dim": "both", "lanes": [2]}
+] }

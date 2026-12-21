@@ -84,7 +84,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
   - [x] Etappe 1: Look A/B (Kulisse, Hindernisse, Waggon, Horizont, Straße, Abgrund, Seitenwand), als 3. Welt im Run
   - [x] Etappe 1b (Feedback „zu wenig spektakulär“): ein Wahrzeichen pro Block (Riesen-Uhrring mit Pendel über der Straße, Zahnrad-Brücke, Riesen-Uhrturm, Rohrwerk mit Riesenrad), alles tickt/schwingt im Beat der Musik, Luftschiffe, Rost-Welt im Abendlicht
   - [x] Etappe 1c: Rost-Ruine mit klarem Konzept – dieselben Häuser gealtert (Rostfahnen, Fensterhöhlen, Efeu, eingestürzte Dächer), der Riesen-Wächter am Horizont (A: steht, Augen glühen ↔ B: zusammengesunken, Wald auf den Schultern, Wasserfall aus der Brust), goldene Pollen
-  - [ ] Etappe 2: Zahnrad-Twist (Mechanik, Debug-Schalter, Fairness) + 12 eigene Abschnitte + Atempause
+  - [x] Etappe 2: Zahnrad-Twist (Riesen-Unruh quer über der Straße, Öffnung tickt im Beat L→M→R→M, in B festgerostet; Debug `gear=0`, Fairness) + 12 eigene Abschnitte + Atempause
   - [ ] Etappe 3: eigener Song
 - [ ] Spielzeugzimmer ↔ Monster unterm Bett (A/B, Murmel-Twist, Song, 12 Chunks)
 - [ ] Dschungel-Tempel ↔ Goldschatz-Falle (A/B, Fallen-Twist, Song, 12 Chunks)
@@ -212,6 +212,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 20.12.2026: Uhrwerk-Stadt ist vorerst Welt 3 (direkt nach dem Pixel-Reich, die Kipp-Wüste kommt später dazwischen). Bis eigene Abschnitte und Song da sind, leiht sie Abschnitte und Song der Kürbis-Nacht. Zahnräder ticken im Shader ruckweise (2,5 Ticks/s) statt per CPU – kostet nichts im Game-Loop. Kulisse hat ein festes Dreiecks-Budget (10k pro Block, Häuser fallen sonst weg).
 - 20.12.2026: Welten sollen stärker herausstechen: jede Welt bekommt große Wahrzeichen (ein Set-Piece pro Kulissen-Block) statt nur Kleinkram am Rand. Uhrwerk: Zahnräder und Pendel laufen im Beat der Musik (Shader-Uniform uBeat). Rost-Ruine spielt im Abendlicht (Orange ↔ Moosgrün) statt in grauem Dunst. Über der Strecke hängt nichts tiefer als 8 m (höchster Sprung ≈ 5,5 m).
 - 20.12.2026: Nutzer wünscht Level-Menü + freien Modus ohne feste Reihenfolge. Umgesetzt: Freies Spiel mischt die Welten wie einen Kartenstapel (jede einmal pro Durchgang, keine direkte Wiederholung); Level-Modus spielt eine Welt endlos mit eigenem Rekord. Song-Variation richtet sich nach dem wievielten Besuch der Welt.
+- 21.12.2026: Zahnrad-Twist: Chunk-Typ `gear` mit genau einer offenen Spur; alle anderen Spuren sind zu – auf jeder Höhe (kein Drüberspringen, nicht auf Waggons/an Seitenwänden). Die Öffnung wird über den Abstand zum Spieler berechnet, steht also beim Eintreffen immer in der offenen Spur, auch wenn sich das Tempo ändert. In der Rost-Dimension steht das Rad still und zeigt die Lösung (Hilfe per Dimensionswechsel). Goldene Pfeile auf der offenen Spur. Rad ohne Umriss-Hülle (≈4k Dreiecke). Uhrwerk leiht keine Kürbis-Abschnitte mehr.
 
 ## Offene Fragen
 

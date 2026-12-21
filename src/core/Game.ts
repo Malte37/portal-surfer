@@ -742,12 +742,18 @@ export class Game {
       }
       return;
     }
-    const lanes = item.type === 'riftwall' ? 7 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
+    if (item.type === 'gear' && (!DEBUG.gear || !this.obstacles.prepare(this.world).gear)) {
+      // Debug aus (oder Welt ohne Zahnrad): als normale Wände auf den anderen Spuren
+      this.spawnItem({ ...item, type: 'wall', lanes: [0, 1, 2].filter((l) => l !== item.lanes![0]) }, beatsAhead, speed);
+      return;
+    }
+    const gearLane = item.type === 'gear' ? item.lanes![0] : -1;
+    const lanes = item.type === 'riftwall' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
     const len = item.type === 'gap' ? (item.length ?? 1) * m : obstacleLength(item.type);
     const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;
     const moveTo = item.type === 'mover' ? item.to![0] : -1;
     const moveDist = item.type === 'mover' ? (item.beat - item.moveBeat!) * m : 0;
-    this.obstacles.spawn(item.type, lanes, item.dim, len, z, this.dim.active, moveTo, moveDist);
+    this.obstacles.spawn(item.type, lanes, item.dim, len, z, this.dim.active, moveTo, moveDist, gearLane);
   }
 
   private get score(): number {

@@ -1,7 +1,7 @@
 // Chunk-Format, Prüfung des Formats und Fairness-Simulation (TECH.md → Fairness-Prüfung).
 import type { DimTag } from './Collision';
 
-export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride';
+export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride' | 'gear';
 /** Bonus-Elemente: keine Gefahr, zählen nicht als Hindernis-Ereignis. */
 export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'power', 'portal', 'wallride'];
 
@@ -9,7 +9,7 @@ export interface ChunkItem {
   beat: number;
   type: ChunkItemType;
   dim: DimTag;
-  /** Spuren 0–2; fehlt bei riftwall. Beim mover: Startspur(en). */
+  /** Spuren 0–2; fehlt bei riftwall. Beim mover: Startspur(en). Beim gear: die offene Spur. */
   lanes?: number[];
   /** gap/rail/wagon: Länge in Beats. */
   length?: number;
@@ -36,7 +36,7 @@ export interface ChunkDef {
   items: ChunkItem[];
 }
 
-const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride'];
+const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'gear'];
 /** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
 export const MIN_GAP_BEATS: Record<number, number> = { 1: 2, 2: 1.5, 3: 1.5, 4: 1, 5: 1 };
 /**
@@ -101,6 +101,14 @@ export function validateChunk(c: ChunkDef): string[] {
       if (it.beat + L > c.beats) e.push(`${p}: Seitenwand ragt über das Chunk-Ende`);
       if (it.lanes?.length !== 1 || it.lanes[0] === 1) e.push(`${p}: Seitenwand nur links (0) oder rechts (2)`);
     }
+    if (it.type === 'gear') {
+      if (it.lanes?.length !== 1) e.push(`${p}: Zahnrad hat genau eine offene Spur`);
+      // Riesenrad: nicht auf Waggondächern oder an der Seitenwand vorbei
+      for (const o of c.items) {
+        if (o.type !== 'wagon' && o.type !== 'wallride') continue;
+        if (it.beat > o.beat - 1 && it.beat < o.beat + (o.length ?? 0) + 0.5) e.push(`${p}: Zahnrad kollidiert mit ${o.type}@${o.beat}`);
+      }
+    }
     if (it.type === 'ring' && it.wall && (it.lanes?.[0] === 1 || it.high || it.onRail || it.deck)) e.push(`${p}: Wand-Ring nur links/rechts, ohne high/onRail/deck`);
     if ((it.type === 'rail' || it.type === 'ring' || it.type === 'tentacle' || it.type === 'power') && it.lanes?.length !== 1) e.push(`${p}: genau eine Spur`);
     if (it.type === 'ramp' && it.beat < 3) e.push(`${p}: Rampe frühestens ab Beat 3 (Anlauf)`);
@@ -149,6 +157,11 @@ export function blockedAt(c: ChunkDef, lane: number, d: 0 | 1, airborne: boolean
       continue;
     }
     if (Math.abs(beat - it.beat) > 0.25 - 1e-9) continue;
+    // Zahnrad: alle Spuren außer der Öffnung zu – egal wie hoch man ist
+    if (it.type === 'gear') {
+      if (!it.lanes!.includes(lane)) return true;
+      continue;
+    }
     const lanes = it.type === 'riftwall' ? [0, 1, 2] : it.type === 'mover' ? it.to! : it.lanes!;
     if (!lanes.includes(lane)) continue;
     if ((it.type === 'low' || it.type === 'tentacle') && airborne) continue;

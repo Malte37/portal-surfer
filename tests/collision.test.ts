@@ -22,6 +22,12 @@ describe('collides', () => {
     expect(collides({ lane: 1, y: 0.5 }, o('gap', 7, 0, 8), 'A')).toBe(false);
     expect(collides({ lane: 1, y: 0 }, o('gap', 7, 3.8, 8), 'A')).toBe(false);
   });
+  it('Zahnrad: trifft auf jeder Höhe, aber nie in der offenen Spur', () => {
+    const gear = o('gear', 7 & ~(1 << 2), 0, 0.7);
+    expect(collides({ lane: 0, y: 3.5 }, gear, 'A')).toBe(true);
+    expect(collides({ lane: 1, y: 0 }, gear, 'B')).toBe(true);
+    expect(collides({ lane: 2, y: 0 }, gear, 'A')).toBe(false);
+  });
   it('Hindernis trifft nur in seiner Dimension', () => {
     const rift = o('riftwall', 7, 0, 0.8, 'A');
     expect(collides({ lane: 1, y: 2 }, rift, 'A')).toBe(true);

@@ -112,6 +112,17 @@ export const TUNING = {
     tentacleShadowAt: 75,
     tentacleFallAt: 42,
     tentacleLandAt: 26,
+    /** Zahnrad (Uhrwerk): Tiefe der Hitbox (m), Radius, Achshöhe, Abstand Öffnung–Achse (m). */
+    gearDepth: 0.7,
+    gearRadius: 9.6,
+    gearAxle: 8.2,
+    gearSlot: 6.8,
+    /** Öffnung tickt im Beat L→M→R→M; Wechsel zwischen diesen Beat-Bruchteilen (steht am Schlag still). */
+    gearTickFrom: 0.3,
+    gearTickTo: 0.7,
+    /** Leuchtmarke in der offenen Spur: so viele m vor dem Rad. */
+    gearMarkAhead: 5,
+    gearMarkColor: 0xffd36a,
   },
   /** Waggons: zweite Ebene. Front massiv, Rampe vorne führt aufs Dach. */
   wagon: {

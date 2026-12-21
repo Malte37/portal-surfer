@@ -31,6 +31,8 @@ export interface ObstacleSkins {
   mover: THREE.BufferGeometry;
   riftFrame: THREE.BufferGeometry;
   tentacle: THREE.BufferGeometry;
+  /** Riesen-Zahnrad (nur Uhrwerk): Mitte = Achse, Öffnung zeigt nach unten (−y). */
+  gear?: THREE.BufferGeometry;
 }
 
 export interface WagonSkins {

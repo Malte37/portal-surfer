@@ -54,6 +54,16 @@ describe('Welten', () => {
     expect(lib.portal).toBeDefined();
   });
 
+  test('Uhrwerk-Stadt: 12 eigene Abschnitte mit Zahnrad (Stufe 2–5), Waggon und Atempause', () => {
+    const lib = new ChunkLibrary('clockwork', ALL_CHUNKS);
+    const own = lib.chunks.filter((c) => c.world === 'clockwork' && !c.id.endsWith('_breather'));
+    expect(own.length).toBeGreaterThanOrEqual(12);
+    for (let d = 2; d <= 5; d++) expect(own.filter((c) => c.difficulty === d).length).toBeGreaterThanOrEqual(2);
+    expect(own.some((c) => c.difficulty <= 3 && c.items.some((i) => i.type === 'wagon'))).toBe(true);
+    expect(own.filter((c) => c.items.some((i) => i.type === 'gear')).length).toBeGreaterThanOrEqual(10);
+    expect(lib.special('_breather')?.id).toBe('clockwork_breather');
+    expect(lib.chunks.some((c) => c.world === 'pumpkin')).toBe(false);
+  });
 
   test('Freies Spiel: zufällige Startwelt, jede Welt einmal pro Durchgang, nie zweimal hintereinander', () => {
     const starts = new Set<string>();
@@ -97,6 +107,6 @@ describe('Welten', () => {
     const libs = new Map(WORLDS.map((w) => [w.id, new ChunkLibrary(w.id, ALL_CHUNKS, w.borrow)]));
     const sp = new Spawner((i) => libs.get(worldForRound(roleOf(i).round).id)!, () => {}, () => 20, () => 0.3);
     expect(sp.pick(CHUNKS_PER_ROUND).id).toBe('pixel_breather');
-    expect(sp.pick(2 * CHUNKS_PER_ROUND).id).toBe('pumpkin_breather');
+    expect(sp.pick(2 * CHUNKS_PER_ROUND).id).toBe('clockwork_breather');
   });
 });

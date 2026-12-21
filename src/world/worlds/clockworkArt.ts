@@ -6,6 +6,7 @@
 // Zahnräder drehen sich ruckweise (Skin-Shader, Stil 2: aSway ±2/±3/±4 = Achse z/x/y).
 import * as THREE from 'three';
 import { PALETTE } from '../../config/palette';
+import { TUNING } from '../../config/tuning';
 import { SkinBuilder, rng, tf, type SkinDim } from '../../render/skin';
 import type { ObstacleSkins, WagonSkins } from './WorldConfig';
 import { wedgeGeo } from './pumpkinArt';
@@ -784,7 +785,100 @@ export function buildClockworkObstacles(o: { width: number; lowHeight: number; w
 
   const lowV = [low0.build(), low1.build(), low2.build(), low3.build()];
   const wallV = [wall0.build(), wall1.build(), wall2.build()];
-  return { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), tentacle: tent.build() };
+  return { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), tentacle: tent.build(), gear: giantGear() };
+}
+
+/** Bogen eines Rings (Achse z), von Winkel a0 über die Länge arc. */
+function ringArc(r: number, t: number, a0: number, arc: number): THREE.BufferGeometry {
+  const g = new THREE.TorusGeometry(r, t, 3, Math.max(6, Math.round(arc * 5)), arc);
+  g.rotateZ(a0);
+  return g;
+}
+
+/**
+ * Riesen-Unruh quer über der Straße: Mitte = Achse, Öffnung (Schlitz) zeigt nach unten.
+ * A: Messing mit leuchtendem Torrahmen, schwingt im Beat ↔ B: festgerostet, Moos, Ranken, Blüten.
+ */
+function giantGear(): THREE.BufferGeometry {
+  const T = TUNING.obstacles;
+  const R = T.gearRadius;
+  const rr = R - 0.6;
+  const w = 1.3; // halbe Schlitzbreite
+  const top = T.gearSlot - (T.gearAxle - T.gearSlot) - 1.0; // Abstand Achse → Schlitzdach (Höhe ~3,6 m)
+  const an = Math.asin(w / rr);
+  const s = new THREE.Shape();
+  const a0 = -Math.PI / 2 + an;
+  const span = Math.PI * 2 - 2 * an;
+  const teeth = 32;
+  const p = span / teeth;
+  s.moveTo(Math.cos(a0) * rr, Math.sin(a0) * rr);
+  for (let i = 0; i < teeth; i++) {
+    const a = a0 + i * p;
+    for (const [rad, k] of [[R, 0.2], [R, 0.5], [rr, 0.7], [rr, 1]] as const) s.lineTo(Math.cos(a + k * p) * rad, Math.sin(a + k * p) * rad);
+  }
+  s.lineTo(-w, -top - w);
+  s.absarc(0, -top - w, w, Math.PI, 0, true);
+  s.lineTo(w, -rr * Math.cos(an));
+  // Zwei Fenster oben zwischen den Speichen (unten bleibt das Rad dicht)
+  for (const ang of [Math.PI * 0.3, Math.PI * 0.7]) {
+    const h = new THREE.Path();
+    h.absarc(0, 0, 6.9, ang + 0.42, ang - 0.42, true);
+    h.absarc(0, 0, 3.3, ang - 0.36, ang + 0.36, false);
+    h.closePath();
+    s.holes.push(h);
+  }
+  const depth = 0.7;
+  const disc = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 3 });
+  disc.translate(0, 0, -depth / 2);
+  const zf = depth / 2 + 0.06;
+  const b = new SkinBuilder();
+  const arcStart = -Math.PI / 2 + 0.42;
+  const arcLen = Math.PI * 2 - 0.84;
+  const spokes = [Math.PI / 2, Math.PI / 10, (Math.PI * 9) / 10, -Math.PI * 0.3, -Math.PI * 0.7];
+  for (const dim of [0, 1] as const) {
+    // Ohne Umriss-Hülle: spart die Hälfte der Dreiecke
+    const v = at(b, 0, 0, 0, 0, 1, dim, 0);
+    const A0 = dim === 0;
+    v.add(disc, A0 ? A.brass : B.rust, tf(0, 0, 0));
+    v.add(ringArc(rr - 0.5, 0.22, arcStart, arcLen), A0 ? A.brassDark : B.rustDark, tf(0, 0, zf));
+    v.add(ringArc(7.1, 0.2, arcStart + 0.15, arcLen - 0.3), A0 ? A.copper : B.rustDark, tf(0, 0, zf));
+    for (const a of spokes) {
+      v.add(box(5.4, 0.42, 0.22), A0 ? A.copper : B.rustDark, tf(Math.cos(a) * 4.2, Math.sin(a) * 4.2, zf, 0, 0, a));
+    }
+    // Nabe mit Leuchtkern (Unruh-Herz)
+    v.add(cyl(1.5, 1.5, 0.4, 16), A0 ? A.brassDark : B.rustDark, tf(0, 0, zf, Math.PI / 2, 0, 0));
+    v.add(cyl(0.55, 0.55, 0.2, 12), D, tf(0, 0, zf + 0.22, Math.PI / 2, 0, 0), 1, 0, 0);
+    eyes(v, 2.4, zf + 0.06, 2.4);
+    // Torrahmen um den Schlitz: hier geht's durch
+    const fc = A0 ? A.window : B.mossLight;
+    const fg = A0 ? 1 : 0.6;
+    for (const sx of [-1, 1]) v.add(box(0.26, rr - top - w, 0.3), fc, tf(sx * (w + 0.13), -(top + w + rr) / 2 - 0.3, zf), fg, 0, 0);
+    v.add(ringArc(w + 0.13, 0.15, 0, Math.PI), fc, tf(0, -top - w, zf), fg, 0, 0);
+    if (A0) {
+      // Kleine Zahnräder ticken auf der Scheibe
+      v.gear(-4.4, -1.2, zf + 0.1, 1.1, A.brassDark, 'z', 1, { depth: 0.2, teeth: 12 });
+      v.gear(4.4, -1.2, zf + 0.1, 1.1, A.brassDark, 'z', -1, { depth: 0.2, teeth: 12 });
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        if (Math.abs(a - Math.PI * 1.5) < 0.4) continue;
+        v.add(box(0.18, 0.7, 0.1), A.face, tf(Math.cos(a) * 8.0, Math.sin(a) * 8.0, zf + 0.1, 0, 0, a - Math.PI / 2), 0.6, 0, 0);
+      }
+    } else {
+      const r = rng(31);
+      for (let i = 0; i < 8; i++) {
+        const a = arcStart + r() * arcLen;
+        const rad = 2 + r() * 6.5;
+        moss(v, Math.cos(a) * rad, Math.sin(a) * rad, zf + 0.1, 0.35 + r() * 0.5, r);
+      }
+      for (const a of spokes) for (let k = 0; k < 1; k++) vine(v, Math.cos(a) * (2.5 + k * 3), Math.sin(a) * (2.5 + k * 3), zf + 0.15, 0.8 + r() * 1.2);
+      for (let i = 0; i < 9; i++) {
+        const a = arcStart + r() * arcLen;
+        v.add(sph(0.16, 5, 3), B.flower[i % 3], tf(Math.cos(a) * 8.2, Math.sin(a) * 8.2, zf + 0.2), 0.2, 0, 0);
+      }
+      v.gear(-4.4, -1.2, zf + 0.1, 1.1, B.rustDark, 'z', 0, { depth: 0.2, teeth: 12, tilt: 0.1 });
+    }
+  }
+  return b.build();
 }
 
 // ================= Waggons: Messing-Straßenbahn ↔ Rost-Wrack =================

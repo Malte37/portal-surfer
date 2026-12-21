@@ -7,8 +7,6 @@ export const CLOCKWORK: WorldConfig = {
   name: 'Uhrwerk-Stadt',
   style: 2,
   art: { scenery: buildClockworkScenery, obstacles: buildClockworkObstacles, wagons: buildClockworkWagons, backdrop: buildClockworkBackdrop },
-  // Bis die eigenen Abschnitte kommen: Abschnitte der Kürbis-Nacht mitbenutzen
-  borrow: 'pumpkin',
   // Kulisse kaum beruhigen: die Wahrzeichen sollen leuchten
   calm: { sat: 0.9, dim: 0.9 },
   // A: Messing-Funken, B: goldene Pollen im Abendlicht
