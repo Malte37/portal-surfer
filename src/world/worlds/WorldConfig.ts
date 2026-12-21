@@ -16,6 +16,8 @@ export interface DimColors {
   pool: number;
   /** Randlicht der Comic-Skins. */
   rim: number;
+  /** Schein um Mond/Sonne am Himmel. */
+  glow: number;
   /** 1 = Nacht (Sterne), 0 = Tag (Wolken). */
   night: number;
   /** Grind-Rail: Grundfarbe und Streifen (Kürbis: Spirale, Pixel: Blöcke). */

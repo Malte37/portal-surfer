@@ -124,7 +124,7 @@ export const TUNING = {
     gearMarkAhead: 5,
     gearMarkColor: 0xffd36a,
     /** Fahr-Hinweise (Zahnrad, Wippe: gold; Flummi: rot): Höhe des schwebenden Pfeils, Lichtsäule. */
-    guide: { signY: 3.6, signScale: 1.4, beamWidth: 1.3, beamHeight: 9, beamStrength: 0.75 },
+    guide: { signY: 3.6, signScale: 1.4, beamWidth: 1.3, beamHeight: 9, beamStrength: 0.55, fadeFrom: 12, fadeTo: 3 },
     /** Flummi (Spielzeugzimmer): Tiefe der Hitbox (m), Radius, Sprunghöhe pro Beat (m). Landet beim Eintreffen in seiner Spur. */
     marbleDepth: 1.0,
     marbleRadius: 1.05,
@@ -297,7 +297,9 @@ export const TUNING = {
   },
   world: {
     viewDistance: 140, // m
-    fogStart: 90, // m
+    fogStart: 55, // m
+    /** So weit reicht die Kamera hinter die Sichtweite (m): Horizont, Mond und Sonne dürfen nicht abgeschnitten werden. */
+    skyMargin: 60,
     segmentLength: 20, // m
   },
   input: {
@@ -324,6 +326,16 @@ export const TUNING = {
     chromaTime: 0.3,
     /** Randlicht auf Hindernissen/Figur (0..1). */
     rim: 0.55,
+    /** Schatten-Tinte: so stark schimmert die Farbe der anderen Dimension in den Schatten (0 = aus). */
+    ink: 0.12,
+    /** Luftperspektive: ab (m), Länge (m) und Höchstwert für Kulisse, Horizont, Hindernisse. */
+    hazeFrom: 12,
+    hazeLength: 55,
+    hazeScenery: 0.8,
+    hazeSkyline: 0.55,
+    hazeObstacles: 0.3,
+    /** Ab hier (m) werden Kulisse und Hindernisse ohne dunkle Kontur gezeichnet. */
+    outlineFar: 60,
     /** Helligkeit ganz unten am Boden (Abdunklung zum Boden hin). */
     groundAo: 0.55,
     scenerySat: 0.6, // Kulisse entsättigt (1 = unverändert)
@@ -335,6 +347,9 @@ export const TUNING = {
     roadLight: 0.55,
     /** Bodennebel (Abgrund und Straßenränder). */
     fogLayer: 0.8,
+    /** Himmel: Schein um Mond/Sonne und Comic-Punktraster darin. */
+    skyGlow: 0.55,
+    skyRaster: 0.45,
     /** Lichtstrahlen vom Mond/der Sonne. */
     rays: 0.22,
     /** Farbkorrektur im Endbild: Sättigung, Kontrast, Schatten-Tönung (linear RGB). */

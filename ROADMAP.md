@@ -234,6 +234,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 21.12.2026: Fahrhinweise deutlich größer: Zahnrad/Wippe zeigen auf der freien Spur eine goldene Lichtsäule, einen großen schwebenden Pfeil nach unten (dunkle Kontur) und 3 große Bodenpfeile; Flummi-Landestelle bekommt roten Ring + schwebendes X + rote Säule. Jeder Hinweis ist ein einziges Mesh (Vertex-Farben mit Alpha), damit das Draw-Call-Budget hält (Spitze 107). Größe in `TUNING.obstacles.guide`.
 - 21.12.2026: Bildschärfe: Szene mit 4× MSAA (glatte Kanten) + leichtes Nachschärfen im Abschluss-Pass (`TUNING.render.msaa`, `sharpen`). Beides schaltet die Auto-Qualität bei < 50 fps als Erstes ab, noch vor der Pixel-Ratio.
 - 21.12.2026: Uhrwerk-Song v2: Songs können ein `riff` (Ostinato, 16 Schritte) haben – läuft ab Stufe 1 und macht den Song von Anfang an erkennbar. Harmonik jetzt klarer (i–VI–VII–V mit A-Dur, phrygisches Es, Hymne in F).
+- 21.12.2026: Einheitlicher Artstil „Zwei Lichter, ein Comic“ (Regeln in `GAME_DESIGN.md` §10): Luftperspektive, Schatten im Licht der anderen Dimension, Punktraster im Himmel, Gegenlicht auf der Figur; Nacht-Horizonte heller, Nebel ab 55 m.
+- 21.12.2026: Performance: nur noch die sichtbare Dimension wird gezeichnet, Vertexdaten ca. ein Viertel, Himmel zuletzt, Straße mit einfacherem Licht, HUD ohne Layout-Arbeit. Gemessen im Software-Renderer (kein iPhone): Bildzeit rund ein Drittel bis knapp die Hälfte kürzer, je nach Welt.
+- 21.12.2026: Ruckler bei Weltwechsel und abgeschaltetem Bloom kamen von spät kompilierten Shadern – Vorwärmen läuft jetzt im richtigen Format, die nächste Welt entsteht während der Fahrt.
+- 21.12.2026: Kamera sieht 60 m über die Sichtweite hinaus (`skyMargin`) – Mond und Sonne lagen genau an der Grenze und wurden teils abgeschnitten.
 
 ## Offene Fragen
 

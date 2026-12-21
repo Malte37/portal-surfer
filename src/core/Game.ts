@@ -11,7 +11,7 @@ import { JetParticles } from '../render/Particles';
 import { Ambient } from '../render/Ambient';
 import { GroundFog } from '../render/GroundFog';
 import { Powers, POWER_NAMES } from '../player/Powers';
-import { setSkinRim, skinGhostMaterial, skinUniforms } from '../render/skin';
+import { skinViews, setSkinInk, setSkinRim, skinGhostMaterial, skinUniforms } from '../render/skin';
 import type { PowerKind } from '../world/PickupField';
 import { DimensionWave } from '../render/materials';
 import { BendDriver, bendMaterial, bendTree, bendUniforms, rollAt } from '../render/bend';
@@ -61,7 +61,8 @@ export class Game {
   private rollDist = 0;
   private readonly libs = new Map<string, ChunkLibrary>();
   /** Welten, deren Geometrie noch vorgebaut werden muss (auf dem Startbildschirm). */
-  private prepQueue: (() => void)[] = [];
+  private prepQueue: { world: string; run: () => void }[] = [];
+  private prepWait = 0;
   private readonly gfx: Renderer;
   private readonly loop: Loop;
   private readonly model = new PlayerModel();
@@ -297,6 +298,8 @@ export class Game {
         o.visible = true;
       }
     });
+    // Wie im Spiel in einen Puffer rendern – für den Bildschirm entstünden andere (nutzlose) Shader-Varianten
+    r.setRenderTarget(this.gfx.warmTarget);
     r.compile(scene, cam);
     // Wechsel-Materialien (Geist/Massiv/Riss) an passenden Meshes kompilieren
     let skinProbe: THREE.Mesh | null = null;
@@ -304,7 +307,7 @@ export class Game {
     scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
-      if (m.geometry.attributes.aDim) skinProbe ??= m;
+      if (m.geometry.attributes.aPack) skinProbe ??= m;
       else plainProbe ??= m;
     });
     for (const mat of [...this.obstacles.materials(), ...this.pickups.materials()]) {
@@ -315,6 +318,7 @@ export class Game {
       r.compile(probe, cam, scene);
       probe.material = prev;
     }
+    r.setRenderTarget(null);
     for (const o of hidden) o.visible = false;
     // Nachbearbeitung einmal durchlaufen lassen
     this.gfx.render(0);
@@ -627,6 +631,7 @@ export class Game {
     this.pickups.setWorld(w);
     this.ambient.setWorld(w.particles?.[0] ?? w.A.edge, w.particles?.[1] ?? w.B.edge, w.style);
     setSkinRim(w.A.rim, w.B.rim);
+    setSkinInk(w.B.glow, w.A.glow);
     skinUniforms.uSkinStyle.value = w.style;
     skinUniforms.uCalmSat.value = w.calm?.sat ?? TUNING.render.scenerySat;
     skinUniforms.uCalmDim.value = w.calm?.dim ?? TUNING.render.sceneryDim;
@@ -637,14 +642,32 @@ export class Game {
   private queueWorldPrep(): void {
     for (const w of WORLDS) {
       if (w === this.world) continue;
-      this.prepQueue.push(
-        () => this.track.prepare(w),
-        () => this.scenery.prepare(w),
-        () => this.backdrop.prepare(w),
-        () => this.obstacles.prepare(w),
-        () => this.pickups.prepare(w),
-      );
+      const add = (run: () => void): void => void this.prepQueue.push({ world: w.id, run });
+      // Bauen und gleich auf die GPU laden, in kleinen Häppchen
+      const warm = (geos: readonly THREE.BufferGeometry[], mat: THREE.Material): void => this.gfx.warm(geos.flatMap(skinViews).map((g) => new THREE.Mesh(g, mat)));
+      for (let i = 0; i < TUNING.scenery.variants; i++) add(() => warm([this.scenery.prepareVariant(w, i)], this.scenery.mat));
+      add(() => this.gfx.warm([this.track.prepare(w)]));
+      add(() => warm([this.backdrop.prepare(w)], this.backdrop.skyline.material as THREE.Material));
+      add(() => void this.obstacles.prepare(w));
+      add(() => {
+        const k = this.obstacles.prepare(w);
+        const all = [...k.lowVariants, ...k.wallVariants, k.mover, k.riftFrame, k.tentacle, k.gear, k.marble, k.seesaw, k.seesawBase];
+        warm(all.filter((g): g is THREE.BufferGeometry => g !== undefined), this.obstacles.skinMaterialBoth);
+      });
+      add(() => {
+        const g = this.pickups.prepare(w);
+        warm([g.car, g.ramp], this.obstacles.skinMaterialBoth);
+      });
     }
+  }
+
+  /** Schnell losgespielt, bevor alles vorgebaut war? Dann die nächste Welt nebenbei in Häppchen fertig bauen. */
+  private prepNext(dt: number): void {
+    if (!this.prepQueue.length || (this.prepWait -= dt) > 0) return;
+    this.prepWait = 0.7;
+    const id = this.plan.at(this.round + 1).id;
+    const i = this.prepQueue.findIndex((q) => q.world === id);
+    if (i >= 0) this.prepQueue.splice(i, 1)[0].run();
   }
 
   // ---------- Farben ----------
@@ -677,6 +700,7 @@ export class Game {
     const t = this.colTo;
     this.gfx.renderer.setClearColor(this.tmpCol.copy(f.sky).lerp(t.sky, k));
     this.fog.color.copy(f.fog).lerp(t.fog, k);
+    skinUniforms.uHaze.value.copy(this.fog.color);
     this.hemi.color.copy(f.hs).lerp(t.hs, k);
     this.hemi.groundColor.copy(f.hg).lerp(t.hg, k);
   }
@@ -791,11 +815,14 @@ export class Game {
       this.updatePause(realDt);
     }
     this.t += dt;
-    if (this.state === 'run' && !this.paused) this.updateRun(dt, realDt);
+    if (this.state === 'run' && !this.paused) {
+      this.updateRun(dt, realDt);
+      this.prepNext(dt);
+    }
     else if (this.state === 'dying') this.updateDying(dt, realDt);
     else if (this.state === 'title') {
       this.updateTitle(dt);
-      this.prepQueue.shift()?.();
+      this.prepQueue.shift()?.run();
     }
     // Riss-Licht und Warnpfeile pulsieren im Beat der Musik
     this.obstacles.pulse(this.state === 'run' ? this.clock.beat % 1 : (this.t / SECONDS_PER_BEAT) % 1);
@@ -807,7 +834,7 @@ export class Game {
     bendUniforms.uTime.value += dt;
     this.bend.update(dt, this.state === 'title' ? 0 : this.round, this.state === 'title' ? 8 : this.speed);
     this.updateRoll(dt);
-    this.backdrop.update(dt, this.tmpCol, this.fog.color, this.night, this.gfx.camera.aspect, rollAt(1e4) - rollAt(TUNING.roll.camAt) * TUNING.roll.camRoll);
+    this.backdrop.update(dt, this.tmpCol, this.fog.color, this.night, this.gfx.camera, this.wave.dimT, rollAt(1e4) - rollAt(TUNING.roll.camAt) * TUNING.roll.camRoll);
     this.gfx.fx.radial = Math.max(this.model.boost, this.tunnel.inside * TUNING.tunnel.blur);
     this.model.cruise = this.tunnel.inside;
     this.rig.tunnel = this.tunnel.inside;
@@ -816,6 +843,11 @@ export class Game {
     this.ambient.update(this.ambientZ, this.gfx.quality.pixelRatio);
     this.groundFog.update(this.ambientZ, this.fog.color);
 
+    // Nur zeichnen, was gerade zu sehen ist (aktive Dimension, fern ohne Kontur)
+    this.scenery.updateViews();
+    this.backdrop.updateViews();
+    this.obstacles.updateViews();
+    this.pickups.updateViews();
     this.gfx.render(realDt);
     if (this.debug) {
       const info = this.gfx.renderer.info.render;

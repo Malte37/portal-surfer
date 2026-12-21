@@ -24,7 +24,7 @@ export class Renderer {
     this.renderer.domElement.className = 'game-canvas';
     container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(TUNING.camera.fovMin, 1, 0.1, TUNING.world.viewDistance + 20);
+    this.camera = new THREE.PerspectiveCamera(TUNING.camera.fovMin, 1, 0.1, TUNING.world.viewDistance + TUNING.world.skyMargin);
     this.scene.fog = new THREE.Fog(PALETTE.background, TUNING.world.fogStart, TUNING.world.viewDistance);
 
     this.resize();
@@ -40,13 +40,39 @@ export class Renderer {
     this.camera.updateProjectionMatrix();
   };
 
+  private readonly warmScene = new THREE.Scene();
+  /** Ziel fürs Vorkompilieren: Shader hängen vom Ausgabeformat ab – muss ein Puffer sein wie im Spiel, nicht der Bildschirm. */
+  readonly warmTarget = new THREE.WebGLRenderTarget(4, 4);
+
+  /**
+   * Geometrien/Materialien schon jetzt auf die GPU laden und übersetzen (winziges, unsichtbares Bild),
+   * damit beim ersten Auftauchen im Spiel nichts stockt. Licht und Nebel wie in der echten Szene.
+   */
+  warm(meshes: readonly THREE.Mesh[]): void {
+    const w = this.warmScene;
+    if (!w.children.length) {
+      w.fog = this.scene.fog;
+      for (const o of this.scene.children) if ((o as THREE.Light).isLight) w.add(o.clone());
+    }
+    for (const m of meshes) {
+      m.frustumCulled = false;
+      w.add(m);
+    }
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.warmTarget);
+    this.renderer.render(w, this.camera);
+    this.renderer.setRenderTarget(prev);
+    w.remove(...meshes);
+  }
+
   render(realDt: number): void {
     if (this.quality.update(realDt)) {
       this.renderer.setPixelRatio(this.quality.pixelRatio);
       this.resize();
     }
     this.renderer.info.reset();
-    this.fx.enabled = this.quality.bloom && DEBUG.fx;
+    this.fx.enabled = DEBUG.fx;
+    this.fx.bloomOn = this.quality.bloom;
     this.fx.setSharp(this.quality.sharp);
     this.fx.render(this.renderer, this.scene, this.camera);
   }

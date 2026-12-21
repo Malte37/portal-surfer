@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
 import { dimMaterial, waveUniforms } from '../render/materials';
 import { mergeSimple } from '../render/geometry';
-import type { DimColors, WorldConfig } from './worlds/WorldConfig';
-import { bendUniforms } from '../render/bend';
+import type { WorldConfig } from './worlds/WorldConfig';
+import { bendMaterial, bendUniforms } from '../render/bend';
 
 const ROAD_W = 7.8;
 /** Voxel-Kachel: 7 Spalten (Spuren liegen mittig auf Kacheln), 16 Reihen pro Segment. */
@@ -77,24 +77,22 @@ function patched<T extends THREE.Material>(mat: T, key: string, frag?: (shader: 
  * Stil 1 = Voxel-Kacheln mit Kanten-Glanz, in der Glitch-Dimension leuchtet das Raster.
  * Muster laufen in Fahrbahn-Koordinaten (z minus Phase) mit der Strecke mit.
  */
-function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMaterial; uni: Record<string, { value: THREE.Color }> } {
-  const uni = {
-    uEdgeA: { value: new THREE.Color(A.edge) },
-    uEdgeB: { value: new THREE.Color(B.edge) },
-    uLineA: { value: new THREE.Color(A.line) },
-    uLineB: { value: new THREE.Color(B.line) },
-    uPoolA: { value: new THREE.Color(A.pool) },
-    uPoolB: { value: new THREE.Color(B.pool) },
-  };
-  const mat = dimMaterial(new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.2 }), A.road, B.road);
-  patched(mat, 'road', (shader) => {
+function roadUniforms(): Record<string, { value: THREE.Color }> {
+  const c = (): { value: THREE.Color } => ({ value: new THREE.Color() });
+  return { uEdgeA: c(), uEdgeB: c(), uLineA: c(), uLineB: c(), uPoolA: c(), uPoolB: c() };
+}
+
+/** Ein Material pro Stil: der Stil ist im Shader eine Konstante, es wird nur das eigene Muster gerechnet (halbes Bild!). */
+function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>): THREE.MeshLambertMaterial {
+  const mat = dimMaterial(new THREE.MeshLambertMaterial(), 0xffffff, 0xffffff);
+  patched(mat, 'road' + style, (shader) => {
     Object.assign(shader.uniforms, uni, { uWetTime: bendUniforms.uTime, uRoadLight: { value: TUNING.render.roadLight } });
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         uniform vec3 uEdgeA; uniform vec3 uEdgeB; uniform vec3 uLineA; uniform vec3 uLineB; uniform float uWetTime; uniform vec3 uPoolA; uniform vec3 uPoolB;
-        uniform float uRoadPhase; uniform float uRoadLight; uniform float uStyle;
+        uniform float uRoadPhase; uniform float uRoadLight; const float uStyle = ${style.toFixed(1)};
         varying vec3 vTileLocal; varying float vTileRnd;`,
       )
       .replace(
@@ -180,15 +178,14 @@ function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMate
         }`,
       )
       .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        // Fugen matt, Steine nass glänzend; Voxel eher matt
-        roughnessFactor = uStyle < 0.5 ? mix(roughnessFactor * (0.7 + 0.5 * stoneH), 0.95, seam) : uStyle > 3.5 ? mix(mix(0.85, 0.55, dimT), 0.95, seam) : uStyle > 2.5 ? mix(mix(0.28, 0.6, dimT), 0.9, seam) : uStyle > 1.5 ? mix(mix(0.3 + 0.2 * stoneH, 0.92, dimT), 0.95, seam) : mix(0.55 + 0.2 * stoneH, 0.95, seam);`,
-      )
-      .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         {
+          // Glanz des Hauptlichts auf der ebenen Fahrbahn (Fugen matt)
+          vec3 rv = normalize(cameraPosition - vDimWorld);
+          vec3 rh = normalize(rv + vec3(0.384, 0.768, 0.512));
+          float gl = uStyle < 0.5 ? 0.5 : uStyle > 3.5 ? mix(0.08, 0.3, dimT) : uStyle > 2.5 ? mix(0.5, 0.25, dimT) : uStyle > 1.5 ? mix(0.5, 0.05, dimT) : 0.25;
+          totalEmissiveRadiance += mix(uPoolA, uPoolB, dimT) * pow(max(rh.y, 0.0), 24.0) * gl * (1.0 - seam) * (0.6 + 0.4 * stoneH) * 0.35;
           float ax = abs(vDimWorld.x);
           float wet = uStyle < 0.5 ? 1.0 : uStyle > 3.5 ? mix(0.15, 0.4, dimT) : uStyle > 2.5 ? mix(0.35, 0.6, dimT) : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
           float puddle = 0.55 + 0.45 * sin(rz * 0.349 + sin(vDimWorld.x * 1.7) * 2.0) * sin(rz * 0.1047 - uWetTime * 0.4);
@@ -209,7 +206,7 @@ function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMate
         }`,
       );
   });
-  return { mat, uni };
+  return bendMaterial(mat);
 }
 
 /** Kachel-Attribut: Mitte (x, z), Zufall, zweiter Zufall. */
@@ -324,7 +321,8 @@ export class Track {
   readonly root = new THREE.Group();
   private readonly segments: THREE.Group[] = [];
   private readonly geos: SegGeo[] = [];
-  private readonly road: ReturnType<typeof roadMaterial>;
+  private readonly roadUni = roadUniforms();
+  private readonly roads = new Map<number, THREE.MeshLambertMaterial>();
   private readonly lineMat: THREE.MeshBasicMaterial;
   private readonly edgeMat: THREE.MeshBasicMaterial;
 
@@ -332,14 +330,14 @@ export class Track {
     const L = TUNING.world.segmentLength;
     this.geos[0] = buildSegmentGeometry();
     const { A, B } = world;
-    this.road = roadMaterial(A, B);
+    const road = this.roadFor(world.style);
     this.lineMat = patched(dimMaterial(new THREE.MeshBasicMaterial(), A.line, B.line), 'roadLine');
     this.edgeMat = patched(dimMaterial(new THREE.MeshBasicMaterial(), A.edge, B.edge), 'roadEdge');
     const count = Math.ceil(TUNING.world.viewDistance / L) + 2;
     const g = this.geos[0];
     for (let i = 0; i < count; i++) {
       const seg = new THREE.Group();
-      seg.add(new THREE.Mesh(g.road, this.road.mat), new THREE.Mesh(g.lines, this.lineMat), new THREE.Mesh(g.edges, this.edgeMat));
+      seg.add(new THREE.Mesh(g.road, road), new THREE.Mesh(g.lines, this.lineMat), new THREE.Mesh(g.edges, this.edgeMat));
       seg.position.z = L - i * L;
       this.root.add(seg);
       this.segments.push(seg);
@@ -350,14 +348,15 @@ export class Track {
   /** Farben und Bauart der Welt übernehmen (im Tunnel, nicht sichtbar). */
   setWorld(world: WorldConfig): void {
     const { A, B } = world;
-    const u = this.road.uni;
+    const u = this.roadUni;
+    const road = this.roadFor(world.style);
     u.uEdgeA.value.setHex(A.edge);
     u.uEdgeB.value.setHex(B.edge);
     u.uLineA.value.setHex(A.line);
     u.uLineB.value.setHex(B.line);
     u.uPoolA.value.setHex(A.pool);
     u.uPoolB.value.setHex(B.pool);
-    setDimColors(this.road.mat, A.road, B.road);
+    setDimColors(road, A.road, B.road);
     setDimColors(this.lineMat, A.line, B.line);
     setDimColors(this.edgeMat, A.edge, B.edge);
     roadUni.uStyle.value = world.style;
@@ -367,14 +366,23 @@ export class Track {
     for (const seg of this.segments) {
       const [r, l, e] = seg.children as THREE.Mesh[];
       r.geometry = g.road;
+      r.material = road;
       l.geometry = g.lines;
       e.geometry = g.edges;
     }
   }
 
+  /** Fahrbahn-Material eines Stils (einmalig gebaut). */
+  roadFor(style: number): THREE.MeshLambertMaterial {
+    let m = this.roads.get(style);
+    if (!m) this.roads.set(style, (m = roadMaterial(style, this.roadUni)));
+    return m;
+  }
+
   /** Geometrie vorab bauen (Ladebildschirm statt Tunnel). */
-  prepare(world: WorldConfig): void {
+  prepare(world: WorldConfig): THREE.Mesh {
     if (world.style === 1) this.geos[1] ??= buildPixelSegment();
+    return new THREE.Mesh(this.geos[world.style === 1 ? 1 : 0].road, this.roadFor(world.style));
   }
 
   /** Welt bewegt sich um dz auf den Spieler zu. */

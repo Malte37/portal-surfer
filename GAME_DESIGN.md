@@ -172,6 +172,14 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 - Speedlines, Radial-Blur beim Boost, Farbsaum beim Dimensionssprung.
 - Figur: eigener Charakter (multiversaler Kurier mit Brille und zu großem Hoodie), Comic-Stil.
 
+**Stilregeln („Zwei Lichter, ein Comic“)** – gelten für jede Welt:
+
+1. Schatten tragen einen Hauch vom Licht der anderen Dimension.
+2. Nah = kräftig mit Outline, fern = weich im Dunst, ohne dunkle Outline. Der Horizont leuchtet, auch nachts.
+3. Himmel mit Comic-Punktraster rund um Mond/Sonne (im Pixel-Reich eckig).
+4. Am kräftigsten sind Figur, Hindernisse und Hinweise, die Kulisse bleibt ruhiger.
+5. Die Figur hat immer Gegenlicht und hebt sich von der Straße ab.
+
 ## 11. Musik & Sound
 
 - Schnelle elektronische Musik, **150 BPM**, prozedural mit Tone.js erzeugt (keine Lizenzprobleme, perfekt synchron).

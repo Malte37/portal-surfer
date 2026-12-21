@@ -7,7 +7,8 @@ import { Pool } from '../core/Pool';
 import { bendMaterial } from '../render/bend';
 import { railMaterial, railUniforms, setRailColors, setWallStyle, wallMaterial, wallUniforms } from '../render/materials';
 import { mergeSimple, zigzag } from '../render/geometry';
-import { skinMaterial } from '../render/skin';
+import { skinMaterial, skinView } from '../render/skin';
+import { visibleDim } from '../render/materials';
 import { buildPowerSkins } from './worlds/pumpkinArt';
 import type { WagonSkins, WorldConfig } from './worlds/WorldConfig';
 import type { Dim, DimTag } from './Collision';
@@ -212,6 +213,7 @@ export class PickupField {
   readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0, wallL: false, wallR: false };
   private readonly tmpMat = new THREE.Matrix4();
 
+  private wagonNow: WagonSkins;
   private readonly wagonSets = new Map<string, WagonSkins>();
 
   constructor(world: WorldConfig) {
@@ -300,6 +302,7 @@ export class PickupField {
     // Waggon (gibt es in beiden Dimensionen) und Power-up-Kapseln: Comic-Skins
     const skin = skinMaterial('wave', { fog: false });
     const wagonSkins = this.prepare(world);
+    this.wagonNow = wagonSkins;
     const powerSkins = buildPowerSkins();
 
     // Seitenwand: Einheitslänge in z (skaliert), viele Unterteilungen für die Biegung
@@ -366,12 +369,20 @@ export class PickupField {
   setWorld(world: WorldConfig): void {
     setRailColors(world.A.rail, world.B.rail, world.style);
     setWallStyle(world.style, world.A.edge, world.B.edge, PALETTE.boost);
-    const w = this.prepare(world);
-    this.pools.wagon.each((g) => {
-      const [ramp, cars] = g.children as THREE.Mesh[];
-      ramp.geometry = w.ramp;
-      cars.geometry = w.car;
-    });
+    this.wagonNow = this.prepare(world);
+    this.updateViews();
+  }
+
+  /** Waggons: nur die sichtbare Dimension zeichnen, fern ohne Kontur (jeden Frame aufrufen). */
+  updateViews(): void {
+    const sel = visibleDim();
+    for (const k of this.active) {
+      if (k.type !== 'wagon') continue;
+      const ch = k.mesh.children as THREE.Mesh[];
+      const far = -(k.z + k.length / 2) > TUNING.render.outlineFar;
+      ch[0].geometry = skinView(this.wagonNow.ramp, sel, far);
+      ch[1].geometry = skinView(this.wagonNow.car, sel, far);
+    }
   }
 
   /** Alle Materialien biegen (Kurven/Hügel). */

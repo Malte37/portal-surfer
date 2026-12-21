@@ -27,7 +27,7 @@ describe('Welten', () => {
   for (const w of WORLDS) {
     test(`${w.id}: Skins vollständig und im Dreiecks-Budget`, () => {
       const check = (g: THREE.BufferGeometry): void => {
-        expect(g.attributes.aDim).toBeDefined();
+        expect(g.attributes.aPack).toBeDefined();
         expect(g.attributes.aCenter).toBeDefined();
       };
       for (let i = 1; i <= TUNING.scenery.variants; i++) {

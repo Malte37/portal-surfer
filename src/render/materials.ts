@@ -13,6 +13,12 @@ export const waveUniforms = {
 
 const dimValue = (d: Dim): number => (d === 'A' ? 0 : 1);
 
+/** Welche Dimension gilt gerade überall (0 = A, 1 = B)? 2 = die Welle läuft noch, beide sind zu sehen. */
+export function visibleDim(): 0 | 1 | 2 {
+  const { uFrom, uTo } = waveUniforms;
+  return uFrom.value !== uTo.value ? 2 : uTo.value > 0.5 ? 1 : 0;
+}
+
 /** Steuert die Welle vom Board bis zum Horizont. */
 export class DimensionWave {
   private t = 1;
@@ -37,6 +43,12 @@ export class DimensionWave {
     return this.t;
   }
 
+  /** 0 = A, 1 = B, dazwischen während der Welle. */
+  get dimT(): number {
+    const { uFrom, uTo } = waveUniforms;
+    return uFrom.value + (uTo.value - uFrom.value) * this.t;
+  }
+
   update(dt: number): void {
     if (this.t >= 1) return;
     this.t = Math.min(1, this.t + dt / TUNING.dimension.waveDuration);
@@ -46,7 +58,7 @@ export class DimensionWave {
 }
 
 /** Patcht ein Material so, dass seine Grundfarbe zwischen A und B je nach Welle wechselt. */
-export function dimMaterial<T extends THREE.MeshStandardMaterial | THREE.MeshBasicMaterial>(mat: T, colorA: number, colorB: number): T {
+export function dimMaterial<T extends THREE.MeshLambertMaterial | THREE.MeshBasicMaterial>(mat: T, colorA: number, colorB: number): T {
   const uColA = { value: new THREE.Color(colorA) };
   const uColB = { value: new THREE.Color(colorB) };
   mat.userData.dimColors = { a: uColA.value, b: uColB.value };

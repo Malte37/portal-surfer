@@ -84,7 +84,7 @@ export class Hud {
     const b = Math.round(collapse);
     if (b !== this.last.bar) {
       this.last.bar = b;
-      this.barFill.style.width = `${b}%`;
+      this.barFill.style.transform = `scaleX(${b / 100})`;
       this.barFill.classList.toggle('danger', b < 30);
     }
     // Kollaps-Glitch am unteren Rand: je näher, desto höher
@@ -129,7 +129,7 @@ export class Hud {
     const pct = Math.round(fraction * 100);
     if (pct !== this.powerPct) {
       this.powerPct = pct;
-      this.powerFill.style.width = `${pct}%`;
+      this.powerFill.style.transform = `scaleX(${pct / 100})`;
     }
   }
 
@@ -138,7 +138,7 @@ export class Hud {
     const v = Math.round(value * 100);
     if (v !== this.last.boost) {
       this.last.boost = v;
-      this.boostFill.style.width = `${v}%`;
+      this.boostFill.style.transform = `scaleX(${v / 100})`;
     }
     const st = active ? 'active' : v >= 100 ? (hint ? 'full hint' : 'full') : '';
     if (st !== this.last.bstate) {
@@ -166,7 +166,12 @@ export class Hud {
     this.cueEl.style.opacity = `${v}`;
   }
 
+  private hintKey = '';
+
   setHint(on: boolean, color: string): void {
+    const key = on ? color : '';
+    if (key === this.hintKey) return;
+    this.hintKey = key;
     this.hintEl.classList.toggle('on', on);
     this.hintEl.style.color = color;
   }

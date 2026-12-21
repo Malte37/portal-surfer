@@ -1,7 +1,9 @@
-// Himmel (Verlauf, Sterne ↔ Wolken) hinter allem + Silhouetten am Horizont.
+// Himmel (Verlauf, Sterne ↔ Wolken) hinter allem (Tiefe genau 1) + Silhouetten am Horizont.
 import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
-import { skinMaterial } from './skin';
+import { bendPoint } from './bend';
+import { skinMaterial, skinView } from './skin';
+import { visibleDim } from './materials';
 import type { WorldConfig } from '../world/worlds/WorldConfig';
 
 export class Backdrop {
@@ -18,20 +20,30 @@ export class Backdrop {
     uStyle: { value: 0 },
     /** Himmel kippen (Schrauben-Rollen der Kipp-Wüste), rad. */
     uSkyRoll: { value: 0 },
+    /** Mond/Sonne: Lage im Bild (0..1) und Farbe des Scheins. */
+    uSun: { value: new THREE.Vector2(0.6, 0.7) },
+    uGlow: { value: new THREE.Color() },
+    uGlowK: { value: TUNING.render.skyGlow },
+    uRaster: { value: TUNING.render.skyRaster },
   };
+  private readonly sun = new THREE.Vector3();
+  private readonly glowA = new THREE.Color();
+  private readonly glowB = new THREE.Color();
+  private full: THREE.BufferGeometry;
   private readonly geos = new Map<string, THREE.BufferGeometry>();
 
   constructor(world: WorldConfig) {
-    // Himmel: Vollbild-Fläche ganz hinten (Tiefe ≈ 1), füllt immer das ganze Bild
+    // Himmel: Vollbild-Fläche ganz hinten (Tiefe genau 1, sonst verdeckt er Mond und Sonne), füllt immer das ganze Bild
     this.sky = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
       new THREE.ShaderMaterial({
         uniforms: this.uni,
         vertexShader: `
           varying vec2 vUv;
-          void main() { vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`,
+          void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
         fragmentShader: `
           uniform vec3 uTop; uniform vec3 uHorizon; uniform float uNight; uniform float uTime; uniform float uAspect; uniform float uStyle; uniform float uSkyRoll;
+          uniform vec2 uSun; uniform vec3 uGlow; uniform float uGlowK; uniform float uRaster;
           varying vec2 vUv;
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           void main() {
@@ -48,9 +60,20 @@ export class Backdrop {
               float gl = step(0.93, fract(sin(row * 12.9 + floor(uTime * 6.0) * 7.1) * 4375.5)) * uNight;
               uv.x += gl * (fract(sin(row * 3.7 + floor(uTime * 6.0)) * 917.3) - 0.5) * 0.08;
             }
-            float h = smoothstep(0.35, 1.0, uv.y);
+            float h = smoothstep(0.5, 1.0, uv.y);
             if (abs(uStyle - 1.0) < 0.5) h = floor(h * 12.0) / 12.0; // Farbstufen wie alte Konsolen
-            vec3 col = mix(uHorizon, uTop, h);
+            // Horizont glüht, damit sich die Silhouetten abheben; nach oben ruhiger, satter Verlauf
+            vec3 col = mix(uHorizon * 1.25, uTop, h);
+            // Schein um Mond/Sonne, gedruckt wie im Comic: weicher Kern + Punktraster, das nach außen ausdünnt
+            vec2 sd = (vUv - uSun) * vec2(uAspect, 1.0);
+            float g = exp(-length(sd) * 3.2);
+            vec2 rq = mat2(0.7071, -0.7071, 0.7071, 0.7071) * (vUv * vec2(uAspect, 1.0)) * 64.0;
+            vec2 rc = fract(rq) - 0.5;
+            bool px = abs(uStyle - 1.0) < 0.5;
+            float rr = sqrt(g) * 0.62;
+            float dotK = 1.0 - smoothstep(rr - 0.09, rr + 0.03, px ? max(abs(rc.x), abs(rc.y)) * 1.15 : length(rc));
+            // Mischen statt addieren: auch helle Tage brennen nicht ins Weiße aus
+            col = mix(col, uGlow, clamp((g * g * 1.1 + dotK * g * uRaster) * uGlowK, 0.0, 0.85));
             vec2 p = vec2(uv.x * uAspect, uv.y) * 60.0;
             // Sterne (Nacht)
             vec2 id = floor(p);
@@ -80,13 +103,15 @@ export class Backdrop {
       }),
     );
     this.sky.frustumCulled = false;
-    this.sky.renderOrder = -10;
+    this.sky.renderOrder = 10; // als Letztes der festen Teile: nur Pixel rechnen, die wirklich Himmel zeigen
 
-    this.skyline = new THREE.Mesh(this.prepare(world), skinMaterial('wave', { fog: false }));
+    this.full = this.prepare(world);
+    this.skyline = new THREE.Mesh(this.full, skinMaterial('wave', { fog: false, far: true }));
     this.uni.uStyle.value = world.style;
+    this.setGlow(world);
     this.skyline.position.set(0, -2, -TUNING.world.viewDistance - 8);
     this.skyline.frustumCulled = false;
-    this.skyline.renderOrder = -5;
+    this.skyline.renderOrder = 5;
 
     // Strahlenfächer vom Himmelskörper (Position wie in buildBackdrop)
     const pos: number[] = [];
@@ -143,6 +168,11 @@ export class Backdrop {
     this.skyline.add(this.rays);
   }
 
+  private setGlow(world: WorldConfig): void {
+    this.glowA.setHex(world.A.glow);
+    this.glowB.setHex(world.B.glow);
+  }
+
   /** Horizont einer Welt bauen (einmalig). */
   prepare(world: WorldConfig): THREE.BufferGeometry {
     let g = this.geos.get(world.id);
@@ -154,17 +184,28 @@ export class Backdrop {
   }
 
   setWorld(world: WorldConfig): void {
-    this.skyline.geometry = this.prepare(world);
+    this.full = this.prepare(world);
     this.uni.uStyle.value = world.style;
+    this.setGlow(world);
+    this.updateViews();
+  }
+
+  /** Nur die sichtbare Dimension zeichnen (jeden Frame aufrufen). */
+  updateViews(): void {
+    this.skyline.geometry = skinView(this.full, visibleDim(), true);
   }
 
   /** Farben aus der Dimensions-Überblendung; night = 1 in A (Sterne), 0 in B (Wolken). */
-  update(dt: number, top: THREE.Color, horizon: THREE.Color, night: number, aspect: number, skyRoll = 0): void {
+  update(dt: number, top: THREE.Color, horizon: THREE.Color, night: number, camera: THREE.PerspectiveCamera, dimT: number, skyRoll = 0): void {
     this.uni.uSkyRoll.value = skyRoll;
     this.uni.uTop.value.copy(top);
     this.uni.uHorizon.value.copy(horizon);
     this.uni.uNight.value = night;
     this.uni.uTime.value += dt;
-    this.uni.uAspect.value = aspect;
+    this.uni.uAspect.value = camera.aspect;
+    this.uni.uGlow.value.copy(this.glowA).lerp(this.glowB, dimT);
+    // Mond/Sonne sitzt in der Horizont-Geometrie (siehe Strahlenfächer) – Lage im Bild nachführen
+    bendPoint(this.sun.set(24, 44, this.skyline.position.z - 7)).project(camera);
+    this.uni.uSun.value.set(this.sun.x * 0.5 + 0.5, this.sun.y * 0.5 + 0.5);
   }
 }

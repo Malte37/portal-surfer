@@ -6,7 +6,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PALETTE } from '../config/palette';
 import { SECONDS_PER_BEAT, TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
-import { skinGhostMaterial, skinMaterial } from '../render/skin';
+import { skinGhostMaterial, skinMaterial, skinView } from '../render/skin';
+import { visibleDim } from '../render/materials';
 import { gapMaterial, riftMembraneMaterial } from '../render/hazards';
 import { bendMaterial, bendTree } from '../render/bend';
 import { mergeSimple, spikes, zigzag } from '../render/geometry';
@@ -137,7 +138,20 @@ export class ObstacleField {
 
     const glowMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
     // Hinweise (gold = hier lang, rot = Flummi landet hier): Farben stecken in den Ecken (RGBA) – ein Draw Call pro Hinweis
-    const guideMat = (): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    // Direkt vor dem Board blenden sie aus – dann ist die Entscheidung gefallen und die Figur bleibt sichtbar
+    const guideMat = (): THREE.MeshBasicMaterial => {
+      const m = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+      m.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying float vNear;')
+          .replace('#include <begin_vertex>', `#include <begin_vertex>\nvNear = smoothstep(${O.guide.fadeTo.toFixed(1)}, ${O.guide.fadeFrom.toFixed(1)}, -(modelMatrix * vec4(position, 1.0)).z);`);
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vNear;')
+          .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vNear;');
+      };
+      m.customProgramCacheKey = () => 'guide';
+      return m;
+    };
     this.markMat = guideMat();
     this.blinkMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
     this.targetMat = guideMat();
@@ -254,6 +268,7 @@ export class ObstacleField {
     const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, spike?: THREE.BufferGeometry, rift?: THREE.BufferGeometry, blob?: [number, number]) => () => {
       const m = new THREE.Mesh(geo, mat);
       m.userData.solid = mat;
+      m.userData.base = geo;
       if (blob) m.userData.blob = blob;
       if (spike) {
         const s = new THREE.Mesh(spike, glowMat);
@@ -346,17 +361,17 @@ export class ObstacleField {
     const sk = this.prepare(world);
     this.variants = { low: sk.lowVariants, wall: sk.wallVariants };
     const pick = (list: THREE.BufferGeometry[]) => (m: THREE.Mesh) => {
-      m.geometry = list[((m.userData.variant as number | undefined) ?? 0) % list.length];
+      m.userData.base = list[((m.userData.variant as number | undefined) ?? 0) % list.length];
     };
     this.pools.low.each(pick(sk.lowVariants));
     this.pools.wall.each(pick(sk.wallVariants));
-    this.pools.mover.each((m) => (m.geometry = sk.mover));
-    this.pools.riftwall.each((m) => (m.geometry = sk.riftFrame));
-    this.pools.tentacle.each((m) => (m.geometry = sk.tentacle));
-    this.pools.gear.each((m) => (m.geometry = sk.gear ?? sk.wall));
-    this.pools.marble.each((m) => (m.geometry = sk.marble ?? sk.wall));
-    this.pools.seesaw.each((m) => (m.geometry = sk.seesaw ?? sk.wall));
-    this.pools.seesawBase.each((m) => (m.geometry = sk.seesawBase ?? sk.wall));
+    this.pools.mover.each((m) => (m.userData.base = sk.mover));
+    this.pools.riftwall.each((m) => (m.userData.base = sk.riftFrame));
+    this.pools.tentacle.each((m) => (m.userData.base = sk.tentacle));
+    this.pools.gear.each((m) => (m.userData.base = sk.gear ?? sk.wall));
+    this.pools.marble.each((m) => (m.userData.base = sk.marble ?? sk.wall));
+    this.pools.seesaw.each((m) => (m.userData.base = sk.seesaw ?? sk.wall));
+    this.pools.seesawBase.each((m) => (m.userData.base = sk.seesawBase ?? sk.wall));
     const { A, B } = world;
     (this.ghostMats.A.uniforms.uColor.value as THREE.Color).setHex(A.ghost);
     (this.ghostMats.B.uniforms.uColor.value as THREE.Color).setHex(B.ghost);
@@ -412,7 +427,7 @@ export class ObstacleField {
         // Abwechselnde Varianten, nebeneinander nie dieselbe
         const v = this.variants[kind];
         this.variantSeed = (this.variantSeed + 1 + Math.floor(Math.random() * (v.length - 1))) % v.length;
-        m.geometry = v[this.variantSeed];
+        m.userData.base = v[this.variantSeed];
         m.userData.variant = this.variantSeed;
       }
       const rift = m.userData.rift as THREE.Mesh | undefined;
@@ -535,6 +550,16 @@ export class ObstacleField {
       o.switchAt = -1;
       const ghost = !inDim(o, active);
       if (ghost !== o.ghost) this.setGhost(o, ghost);
+    }
+  }
+
+  /** Comic-Skins: nur die sichtbaren Teile zeichnen (Dimension des Hindernisses, fern ohne Kontur). Jeden Frame aufrufen. */
+  updateViews(): void {
+    const now = visibleDim();
+    for (const o of this.active) {
+      const sel = o.dim === 'both' ? now : o.dim === 'A' ? 0 : 1;
+      const far = -o.z > TUNING.render.outlineFar;
+      for (const m of o.pieces) if (m.userData.skinned) m.geometry = skinView(m.userData.base as THREE.BufferGeometry, sel, far || m.material !== m.userData.solid);
     }
   }
 
@@ -724,6 +749,11 @@ export class ObstacleField {
       this.targetMat,
       ...Object.values(this.gapMats), ...Object.values(this.membraneMats),
     ];
+  }
+
+  /** Comic-Material für Teile, die es in beiden Dimensionen gibt (zum Vorladen). */
+  get skinMaterialBoth(): THREE.Material {
+    return this.skinMats.both;
   }
 
   bend(): void {

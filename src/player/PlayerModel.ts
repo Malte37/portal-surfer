@@ -14,7 +14,7 @@ const NECK = 1.36;
 const C = {
   hoodie: 0xf2b33d,
   hoodieDark: 0xcf8f22,
-  pants: 0x283456,
+  pants: 0x3a4c86,
   shoe: 0xf4f1ea,
   sole: 0xff3d9a,
   skin: 0xe8b48a,
@@ -24,8 +24,8 @@ const C = {
   bag: 0x8c2340,
   parcel: 0xc77dff,
   glove: 0x1d1a26,
-  deck: 0x1b1030,
-  grip: 0x3d2c5c,
+  deck: 0x35206a,
+  grip: 0x54407e,
   metal: 0x6a6a80,
 };
 
@@ -80,7 +80,7 @@ export class PlayerModel {
     this.body.add(this.board);
     this.board.position.y = -PIVOT;
     this.board.add(this.deck);
-    const mat = skinMaterial('wave');
+    const mat = skinMaterial('wave', { hero: true });
 
     // --- Brett ---
     const d = new SkinBuilder();

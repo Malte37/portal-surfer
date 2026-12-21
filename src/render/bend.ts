@@ -18,6 +18,17 @@ export function rollAt(d: number): number {
   return r.x * (Math.sin(r.y + Math.min(d, TUNING.bend.maxDist) * r.z) - Math.sin(r.y));
 }
 
+/** Weltpunkt auf der CPU biegen (gleiche Formel wie im Shader, z. B. für die Lage der Sonne im Bild). */
+export function bendPoint(v: THREE.Vector3): THREE.Vector3 {
+  const d = Math.min(Math.max(-v.z, 0), TUNING.bend.maxDist);
+  const a = rollAt(d);
+  const ry = v.y - TUNING.roll.axisY;
+  const x = v.x * Math.cos(a) - ry * Math.sin(a);
+  const y = v.x * Math.sin(a) + ry * Math.cos(a) + TUNING.roll.axisY;
+  const b = bendUniforms.uBend.value;
+  return v.set(x + b.x * d * d, y + b.y * d * d, v.z);
+}
+
 /** GLSL: Weltposition biegen (erwartet vec4 w in Weltkoordinaten). */
 export const BEND_GLSL = /* glsl */ `
   uniform vec2 uBend;

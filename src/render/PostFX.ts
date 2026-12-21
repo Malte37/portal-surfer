@@ -10,7 +10,12 @@ function pass(frag: string, uniforms: Record<string, THREE.IUniform>): THREE.Sha
 }
 
 const rt = (w: number, h: number, srgb = false, samples = 0): THREE.WebGLRenderTarget => {
-  const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: srgb, type: THREE.UnsignedByteType, samples });
+  const t = new THREE.WebGLRenderTarget(w, h, {
+    depthBuffer: srgb,
+    type: THREE.UnsignedByteType,
+    samples,
+    resolveDepthBuffer: false, // Tiefe wird nach der Szene nicht gebraucht: nicht aus dem Kachelspeicher schreiben
+  });
   if (srgb) t.texture.colorSpace = THREE.SRGBColorSpace;
   t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter;
   t.texture.generateMipmaps = false;
@@ -19,6 +24,8 @@ const rt = (w: number, h: number, srgb = false, samples = 0): THREE.WebGLRenderT
 
 export class PostFX {
   enabled = true;
+  /** Leuchten an/aus (Auto-Qualität). Der Weg über den Puffer bleibt gleich, sonst müssten alle Shader neu übersetzt werden. */
+  bloomOn = true;
   /** 0..1: Radial-Blur (Boost). */
   radial = 0;
   /** 1 = Nacht (A), 0 = Tag (B): Tag bekommt weniger Belichtung und Bloom. */
@@ -37,7 +44,6 @@ export class PostFX {
   private readonly bright: THREE.ShaderMaterial;
   private readonly blur: THREE.ShaderMaterial;
   private readonly comp: THREE.ShaderMaterial;
-  private readonly copy: THREE.ShaderMaterial;
   private readonly size = new THREE.Vector2();
 
   constructor() {
@@ -68,10 +74,6 @@ export class PostFX {
         gl_FragColor = vec4(c, 1.0);
       }`,
       { tDiffuse: { value: null }, uDir: { value: new THREE.Vector2() } },
-    );
-    this.copy = pass(
-      `uniform sampler2D tDiffuse; varying vec2 vUv; void main() { gl_FragColor = texture2D(tDiffuse, vUv); }`,
-      { tDiffuse: { value: null } },
     );
     this.comp = pass(
       `uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tWide;
@@ -214,17 +216,7 @@ export class PostFX {
     this.chroma = Math.max(0, this.chroma - (dt * TUNING.render.chroma) / TUNING.render.chromaTime);
   }
 
-  render(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
-    if (!this.enabled) {
-      r.setRenderTarget(null);
-      r.render(scene, camera);
-      return;
-    }
-    this.resizeIfNeeded(r);
-    r.setRenderTarget(this.scene);
-    r.render(scene, camera);
-    const autoClear = r.autoClear;
-    r.autoClear = false;
+  private drawBloom(r: THREE.WebGLRenderer): void {
     // Helle Stellen → Viertel-Auflösung, dann weichzeichnen
     this.bright.uniforms.tDiffuse.value = this.scene.texture;
     this.bright.uniforms.uThreshold.value = TUNING.render.bloomThreshold + (1 - this.night) * 0.25;
@@ -238,14 +230,26 @@ export class PostFX {
     bu.uDir.value.set(0, 1 / this.bloomA.height);
     this.draw(r, this.blur, this.bloomA);
     // Breiter Schein in Achtel-Auflösung
-    this.copy.uniforms.tDiffuse.value = this.bloomA.texture;
-    this.draw(r, this.copy, this.wideA);
-    bu.tDiffuse.value = this.wideA.texture;
+    bu.tDiffuse.value = this.bloomA.texture; // Verkleinern und waagerecht weichzeichnen in einem Schritt
     bu.uDir.value.set(1 / this.wideA.width, 0);
     this.draw(r, this.blur, this.wideB);
     bu.tDiffuse.value = this.wideB.texture;
     bu.uDir.value.set(0, 1 / this.wideA.height);
     this.draw(r, this.blur, this.wideA);
+  }
+
+  render(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+    if (!this.enabled) {
+      r.setRenderTarget(null);
+      r.render(scene, camera);
+      return;
+    }
+    this.resizeIfNeeded(r);
+    r.setRenderTarget(this.scene);
+    r.render(scene, camera);
+    const autoClear = r.autoClear;
+    r.autoClear = false;
+    if (this.bloomOn) this.drawBloom(r);
     // Zusammensetzen
     this.comp.uniforms.uRadial.value = this.radial * TUNING.render.boostBlur;
     this.comp.uniforms.uChroma.value = this.chroma;
@@ -253,7 +257,7 @@ export class PostFX {
     (this.comp.uniforms.uTexel.value as THREE.Vector2).set(1 / this.scene.width, 1 / this.scene.height);
     const R = TUNING.render;
     this.comp.uniforms.uExposure.value = R.exposureDay + (1 - R.exposureDay) * this.night;
-    this.comp.uniforms.uStrength.value = R.bloomStrength * (R.bloomDay + (1 - R.bloomDay) * this.night);
+    this.comp.uniforms.uStrength.value = !this.bloomOn ? 0 : R.bloomStrength * (R.bloomDay + (1 - R.bloomDay) * this.night);
     this.draw(r, this.comp, null);
     r.autoClear = autoClear;
   }
