@@ -325,6 +325,100 @@ function townHouse(b: SkinBuilder, x: number, z: number, w: number, h: number, s
 }
 
 
+// ================= Fabrikviertel (jeder zweite Block): Schlote, Gießerei, Kräne ↔ überflutete Ruine =================
+
+const MOLTEN = 0xffa040;
+const WATER = 0x8fd4e0;
+
+/** Schornstein mit Rauchfahne ↔ abgebrochener Schlot, aus dem ein Baum wächst. */
+function chimney(b: SkinBuilder, x: number, z: number, h: number, r: () => number): void {
+  const rb = 0.9 + r() * 0.3;
+  const a = at(b, x, 0, z, 0, 1, 0);
+  a.add(cyl(rb * 0.7, rb, h, 9), A.stoneDark, tf(0, h / 2, 0));
+  for (let i = 1; i < 4; i++) a.add(torus(rb * (1 - i * 0.075), 0.09, 3, 10), A.brassDark, tf(0, (h * i) / 4, 0, Math.PI / 2, 0, 0));
+  a.add(torus(rb * 0.72, 0.16, 3, 10), A.copper, tf(0, h, 0, Math.PI / 2, 0, 0));
+  a.add(torus(rb * 0.72, 0.07, 3, 10), MOLTEN, tf(0, h - 0.5, 0, Math.PI / 2, 0, 0), 0.9);
+  // Rauch quillt in dicken Ballen hoch (wackelt)
+  for (let i = 0; i < 4; i++) a.add(sph(0.7 + i * 0.35, 6, 4), A.steam, tf(i * 0.5, h + 0.9 + i * 1.1, -i * 0.3), 0.3, 1);
+  const g = at(b, x, 0, z, 0, 1, 1);
+  const hb = h * (0.45 + r() * 0.15);
+  g.add(cyl(rb * 0.82, rb, hb, 9), B.stoneDark, tf(0, hb / 2, 0));
+  g.add(cone(rb * 0.6, 0.9, 5), B.stone, tf(rb * 0.3, hb + 0.3, 0, 0, 0, 0.4));
+  g.add(torus(rb * 0.92, 0.09, 3, 10), B.rust, tf(0, hb * 0.5, 0, Math.PI / 2, 0, 0));
+  g.add(cyl(0.12, 0.2, 2, 6), B.bark, tf(0, hb + 1, 0));
+  g.add(sph(1.3, 7, 5), B.leaf[r() < 0.5 ? 0 : 1], tf(0, hb + 2.3, 0, 0, 0, 0, 1.1, 0.8, 1.1), 0, 0.35);
+  for (let i = 0; i < 3; i++) vine(g, Math.cos(i * 2.1) * rb * 0.85, hb - 0.2, Math.sin(i * 2.1) * rb * 0.85, 1.2 + r() * 1.8);
+}
+
+/** Gießerei-Halle: Sägezahndach, glühende Tore zur Straße ↔ eingestürzt, Tore voller Farn, Wasser davor. */
+function foundry(b: SkinBuilder, x: number, z: number, side: number, r: () => number): void {
+  const w = 5;
+  const d = 9;
+  const h = 4.2;
+  const fx = -side * (w / 2 + 0.03);
+  const a = at(b, x, 0, z, 0, 1, 0);
+  a.add(box(w, h, d), A.iron, tf(0, h / 2, 0));
+  // Sägezahn-Dach mit leuchtenden Oberlichtern
+  for (let i = 0; i < 3; i++) {
+    const zz = -d / 3 + (i * d) / 3;
+    a.add(box(w, 0.25, d / 3 + 0.2), A.brassDark, tf(0, h + 0.75, zz - 0.2, -0.55, 0, 0));
+    a.add(box(w * 0.9, 1.2, 0.08), A.window, tf(0, h + 0.6, zz + d / 6 - 0.15), 0.8);
+  }
+  // Drei Tore glühen (flüssiges Metall dahinter)
+  for (let i = -1; i <= 1; i++) {
+    a.add(box(0.08, 2.6, 1.6), MOLTEN, tf(fx, 1.3, i * 2.8), 1);
+    a.add(cyl(0.8, 0.8, 0.1, 10, ), MOLTEN, tf(fx, 2.6, i * 2.8, 0, 0, Math.PI / 2), 1);
+    a.add(box(0.12, 0.25, 1.9), A.brass, tf(fx * 1.01, 3.5, i * 2.8));
+  }
+  // Funkenregen über dem mittleren Tor (wackelt)
+  for (let i = 0; i < 4; i++) a.add(sph(0.08, 3, 2), 0xffe08a, tf(fx - side * (0.4 + i * 0.25), 2.9 - i * 0.5, (r() - 0.5) * 0.8), 1, 1.4, 0);
+  a.add(cyl(0.3, 0.35, 3, 7), A.copper, tf(w * 0.2, h + 2, -d * 0.3));
+  for (let i = 0; i < 2; i++) a.add(sph(0.5 + i * 0.3, 5, 4), A.steam, tf(w * 0.2 + i * 0.3, h + 3.9 + i * 0.8, -d * 0.3), 0.3, 1);
+  // B: dieselbe Halle, Dach eingestürzt, Tore dunkel und zugewachsen, Wasser steht davor
+  const g = at(b, x, 0, z, 0, 1, 1);
+  g.add(box(w, h * 0.92, d), B.wall, tf(0, (h * 0.92) / 2, 0));
+  g.add(box(w, 0.25, d / 3), B.rust, tf(0, h + 0.4, -d / 3, -0.55, 0, 0));
+  g.add(box(w * 0.8, 0.25, d / 3), B.rustDark, tf(side * 0.3, h * 0.6, d * 0.1, 0.7, 0, side * 0.3));
+  for (let i = -1; i <= 1; i++) {
+    g.add(box(0.08, 2.6, 1.6), B.hole, tf(fx, 1.3, i * 2.8));
+    for (let k = 0; k < 3; k++) g.add(cone(0.2, 0.9 + r() * 0.5, 5), B.leaf[k], tf(fx - side * 0.15, 0.4, i * 2.8 + (k - 1) * 0.5, 0, 0, side * (0.3 - k * 0.3)), 0, 0.5);
+    g.add(box(0.05, 1.2, 0.18), B.streak, tf(fx * 1.003, 3.0, i * 2.8 + 0.6));
+  }
+  for (let k = 0; k < 2; k++) g.add(box(0.08, h * (0.5 + r() * 0.4), 1.2), B.leaf[k], tf(fx * 1.006, h * 0.35, (k - 0.5) * 5), 0, 0.15);
+  g.add(box(2.2, 0.05, d * 0.9), WATER, tf(fx - side * 1.1, 0.03, 0), 0.35);
+  for (let i = 0; i < 4; i++) g.add(cyl(0.3, 0.3, 0.04, 7), B.leaf[i % 3], tf(fx - side * (0.5 + r() * 1.4), 0.07, (r() - 0.5) * d * 0.8));
+  g.add(sph(1.4, 7, 5), B.leaf[1], tf(0, h + 0.6, d * 0.2, 0, 0, 0, 1.3, 0.7, 1.2), 0, 0.3);
+}
+
+/** Baukran: Gittermast, Ausleger neben der Straße, Kiste pendelt ↔ umgestürzter Kran im Gras. */
+function crane(b: SkinBuilder, x: number, z: number, side: number, r: () => number): void {
+  const H = 13;
+  const jib = 8;
+  const a = at(b, x, 0, z, 0, 1, 0);
+  for (const [cx, cz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] as const) a.add(box(0.12, H, 0.12), A.brassDark, tf(cx, H / 2, cz));
+  for (let i = 0; i < 6; i++) a.add(box(0.08, 1.6, 0.08), A.brass, tf(-side * 0.5, 1 + i * 2.1, 0, 0.6 * (i % 2 ? 1 : -1), 0, 0));
+  a.add(box(1.4, 1.1, 1.4), A.copper, tf(0, H + 0.4, 0));
+  a.add(box(0.06, 0.4, 0.6), A.window, tf(-side * 0.71, H + 0.45, 0), 1);
+  // Ausleger zeigt nach hinten (weg von der Straße bleibt unten frei: alles > 12 m)
+  a.add(box(jib, 0.35, 0.5), A.brassDark, tf(-side * (jib / 2 - 1), H + 1.1, 0));
+  a.add(box(3, 0.9, 0.9), A.ironDark, tf(side * 2, H + 0.9, 0));
+  a.add(sph(0.18, 4, 3), MOLTEN, tf(-side * (jib - 1.1), H + 1.45, 0), 1, 0, 0);
+  // Pendelnde Kiste am Seil (schwingt im Beat)
+  const hx = -side * (jib - 1.6);
+  const len = 5;
+  a.add(box(0.05, len, 0.05), A.ironDark, tf(hx, H + 0.9 - len / 2, 0), 0, pendCode('x', len / 2));
+  a.add(box(1.3, 1, 1.3), A.copper, tf(hx, H + 0.4 - len, 0), 0, pendCode('x', len + 0.5));
+  a.gear(hx, H + 0.4 - len, 0.68, 0.35, A.brass, 'z', 0, { spokes: false, teeth: 8 });
+  // B: Kran umgestürzt, Mast liegt quer im Gras, Kiste aufgeplatzt mit Blumen
+  const g = at(b, x, 0, z, 0, 1, 1);
+  g.add(box(0.5, H * 0.35, 0.5), B.rustDark, tf(0, H * 0.17, 0, 0, 0, side * 0.12));
+  g.add(box(1.0, 0.8, H * 0.6), B.rust, tf(side * 1.2, 0.4, -H * 0.3 - 0.4, 0, 0, 0.1));
+  g.add(box(0.4, 0.35, jib), B.rustDark, tf(side * 2.6, 0.25, -H * 0.6 - jib / 2, 0, 0.25, 0));
+  for (let i = 0; i < 4; i++) vine(g, side * 1.2, 0.8, -1 - i * 1.6, 0.6);
+  g.add(box(1.3, 0.7, 1.3), B.rustLight, tf(-side * 0.8, 0.35, 1.4, 0, 0.5, 0.1));
+  for (let i = 0; i < 4; i++) g.add(sph(0.12, 4, 3), B.flower[i % 3], tf(-side * 0.8 + (r() - 0.5) * 0.8, 0.85, 1.4 + (r() - 0.5) * 0.8));
+  moss(g, 0, H * 0.35, 0, 0.5, r);
+}
 
 // ================= Wahrzeichen: ein großes Bauwerk pro Block =================
 // Unterkanten über der Strecke liegen über 8 m (höchster Sprung von der Rampe ≈ 5,5 m).
@@ -484,6 +578,34 @@ function pipeWorks(b: SkinBuilder, z: number, side: number): void {
   g.add(sph(3, 8, 5), B.leaf[0], tf(X, 1, 1, 0, 0, 0, 1, 0.6, 1.5), 0, 0.2);
 }
 
+/** Eine Straßenseite im Fabrikviertel: Kisten/Kessel vorn, dahinter Gießerei, Schlote und ein Kran. */
+function buildFactorySide(b: SkinBuilder, side: number, L: number, hz: number, heroSide: number, hero: number, r: () => number): void {
+  for (let z = -L / 2 + 2 + r() * 3; z < L / 2 - 1; z += 7 + r() * 5) {
+    if (Math.abs(z - hz) < 4) continue;
+    const k = r();
+    if (k < 0.45) boiler(b, side * (5.0 + r() * 0.5), z, side, r);
+    else if (k < 0.75) crates(b, side * (5.2 + r() * 0.6), z, r);
+    else gasLamp(b, side * 4.6, z, side);
+  }
+  // Hintere Reihe: Halle, Schlot, Kran – je nach Platz
+  const heroNear = (z: number): boolean => side === heroSide && hero === 0 && Math.abs(z - hz) < 9;
+  let z = -L / 2 + 4 + r() * 3;
+  let n = 0;
+  while (z < L / 2 - 3 && b.triangleCount < BUDGET * (side < 0 ? 0.55 : 0.9)) {
+    if (!heroNear(z)) {
+      const k = (n + (side > 0 ? 1 : 0)) % 3;
+      if (k === 0) foundry(b, side * 11, z + 2, side, r);
+      else if (k === 1) chimney(b, side * (9.5 + r() * 3), z, 11 + r() * 6, r);
+      else crane(b, side * 9.2, z, side, r);
+      n++;
+    }
+    z += k3(n) + r() * 4;
+  }
+}
+
+/** Abstand nach einem Bauwerk (Halle ist lang). */
+const k3 = (n: number): number => ((n - 1) % 3 === 0 ? 11 : 8);
+
 /** Dreiecks-Budget pro Kulissen-Block (Häuser werden ausgelassen, wenn es eng wird). */
 const BUDGET = 11000;
 
@@ -495,6 +617,8 @@ export function buildClockworkScenery(seed: number, L: number): THREE.BufferGeom
   const heroSide = seed % 2 ? 1 : -1;
   const hz = -L * 0.2;
   const hero = seed % 4;
+  // Blöcke 3 und 4: Fabrikviertel (passt zu Brücke und Rohrwerk), 1 und 2: Altstadt
+  const factory = hero === 3 || hero === 0;
   if (hero === 1) clockGate(b, hz);
   else if (hero === 2) grandTower(b, hz, heroSide);
   else if (hero === 3) gearBridge(b, hz);
@@ -508,6 +632,19 @@ export function buildClockworkScenery(seed: number, L: number): THREE.BufferGeom
     for (let z = -L / 2 + 1; z < L / 2; z += 2.5) {
       if (r() < 0.55) b.add(box(0.9, 0.04, 0.9), { color: A.groundTop, dim: 0 }, tf(side * (4.8 + r() * 1.8), 0.0, z + r()));
       if (r() < 0.6) b.add(sph(0.3, 4, 3), { color: B.leaf[Math.floor(r() * 3)], dim: 1 }, tf(side * (4.5 + r() * 2.4), 0.0, z + r(), 0, 0, 0, 1, 0.5, 1));
+    }
+
+    if (factory) {
+      // Fabrik: Schienen am Gehweg ↔ Wasserkanal mit Seerosen
+      for (const dx of [-0.35, 0.35]) b.add(box(0.08, 0.08, L), { color: A.brass, dim: 0, glow: 0.3 }, tf(side * (6.6 + dx), 0.02, 0));
+      for (let z = -L / 2 + 0.8; z < L / 2; z += 1.6) b.add(box(1.0, 0.05, 0.22), { color: A.ironDark, dim: 0 }, tf(side * 6.6, 0.0, z));
+      b.add(box(1.4, 0.04, L), { color: WATER, dim: 1, glow: 0.3 }, tf(side * 6.6, 0.01, 0));
+      for (let z = -L / 2 + 1; z < L / 2; z += 2.2 + r() * 2) {
+        b.add(cyl(0.28 + r() * 0.15, 0.28, 0.04, 7), { color: B.leaf[Math.floor(r() * 3)], dim: 1 }, tf(side * (6.2 + r() * 0.8), 0.05, z));
+        if (r() < 0.35) b.add(sph(0.09, 4, 3), { color: B.flower[2], dim: 1, glow: 0.2 }, tf(side * (6.3 + r() * 0.6), 0.12, z + 0.2));
+      }
+      buildFactorySide(b, side, L, hz, heroSide, hero, r);
+      continue;
     }
 
     // Nahe Objekte

@@ -80,12 +80,13 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [x] Pixel-Reich (A/B, Twist, Song, 12 Chunks) – Etappe 1 ✓: Look A/B, Kachel-Twist, Weltwechsel im Tunnel; Etappe 2 ✓: 12 eigene Abschnitte + Atempause, Bröckel-Gruben; Etappe 3 ✓: eigener Chiptune-Song „Letztes Leben“
 - [x] Seitenwand-Fahren (Wallride) in allen Welten, 4 Abschnitte (Kürbis d2/d3, Pixel d2/d4)
 - [ ] Kipp-Wüste (A/B, Roll-Twist, Song, 12 Chunks)
-- [ ] Uhrwerk-Stadt ↔ Rost-Ruine (A/B, Zahnrad-Twist, Song, 12 Chunks)
+- [x] Uhrwerk-Stadt ↔ Rost-Ruine (A/B, Zahnrad-Twist, Song, 12 Chunks)
   - [x] Etappe 1: Look A/B (Kulisse, Hindernisse, Waggon, Horizont, Straße, Abgrund, Seitenwand), als 3. Welt im Run
   - [x] Etappe 1b (Feedback „zu wenig spektakulär“): ein Wahrzeichen pro Block (Riesen-Uhrring mit Pendel über der Straße, Zahnrad-Brücke, Riesen-Uhrturm, Rohrwerk mit Riesenrad), alles tickt/schwingt im Beat der Musik, Luftschiffe, Rost-Welt im Abendlicht
   - [x] Etappe 1c: Rost-Ruine mit klarem Konzept – dieselben Häuser gealtert (Rostfahnen, Fensterhöhlen, Efeu, eingestürzte Dächer), der Riesen-Wächter am Horizont (A: steht, Augen glühen ↔ B: zusammengesunken, Wald auf den Schultern, Wasserfall aus der Brust), goldene Pollen
   - [x] Etappe 2: Zahnrad-Twist (Riesen-Unruh quer über der Straße, Öffnung tickt im Beat L→M→R→M, in B festgerostet; Debug `gear=0`, Fairness) + 12 eigene Abschnitte + Atempause
-  - [ ] Etappe 3: eigener Song
+  - [x] Etappe 3: eigener Song „Das Herz der Uhr“ (A: Spieluhr, Harfe, tickende Uhr, Turmglocke ↔ B: leiernde Kalimba, Abendstreicher, Windspiel)
+  - [x] Etappe 3b: Fabrikviertel als zweiter Stadtteil (Gießerei mit glühenden Toren, Schlote mit Rauch, Kran mit pendelnder Kiste, Schienen ↔ überflutete Ruine mit Kanal und Seerosen, umgestürzter Kran, Bäume in den Schloten)
 - [ ] Spielzeugzimmer ↔ Monster unterm Bett (A/B, Murmel-Twist, Song, 12 Chunks)
 - [ ] Dschungel-Tempel ↔ Goldschatz-Falle (A/B, Fallen-Twist, Song, 12 Chunks)
 - [x] Startmenü: Freies Spiel (zufällige Startwelt und Reihenfolge) + Level-Auswahl pro Welt mit eigenem Rekord; Song-Variation pro Besuch
@@ -213,6 +214,8 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 20.12.2026: Welten sollen stärker herausstechen: jede Welt bekommt große Wahrzeichen (ein Set-Piece pro Kulissen-Block) statt nur Kleinkram am Rand. Uhrwerk: Zahnräder und Pendel laufen im Beat der Musik (Shader-Uniform uBeat). Rost-Ruine spielt im Abendlicht (Orange ↔ Moosgrün) statt in grauem Dunst. Über der Strecke hängt nichts tiefer als 8 m (höchster Sprung ≈ 5,5 m).
 - 20.12.2026: Nutzer wünscht Level-Menü + freien Modus ohne feste Reihenfolge. Umgesetzt: Freies Spiel mischt die Welten wie einen Kartenstapel (jede einmal pro Durchgang, keine direkte Wiederholung); Level-Modus spielt eine Welt endlos mit eigenem Rekord. Song-Variation richtet sich nach dem wievielten Besuch der Welt.
 - 21.12.2026: Zahnrad-Twist: Chunk-Typ `gear` mit genau einer offenen Spur; alle anderen Spuren sind zu – auf jeder Höhe (kein Drüberspringen, nicht auf Waggons/an Seitenwänden). Die Öffnung wird über den Abstand zum Spieler berechnet, steht also beim Eintreffen immer in der offenen Spur, auch wenn sich das Tempo ändert. In der Rost-Dimension steht das Rad still und zeigt die Lösung (Hilfe per Dimensionswechsel). Goldene Pfeile auf der offenen Spur. Rad ohne Umriss-Hülle (≈4k Dreiecke). Uhrwerk leiht keine Kürbis-Abschnitte mehr.
+- 21.12.2026: Uhrwerk-Song „Das Herz der Uhr“ (d-Moll, mystische Farben: lydische #11, neapolitanisches Es-Dur, Moll-Subdominante): Teil 1 „Aufziehen“ Halbzeit-Groove, Teil 2 „Unruh“ gebrochener Beat, Teil 3 „Glockenturm“ Hymne. Neuer Instrument-Stil `box`. In B steht die Uhr still: kein Ticken, Melodie eine Oktave tiefer auf Kalimba mit Bandschwankung.
+- 21.12.2026: Uhrwerk-Kulisse: 2 von 4 Blöcken sind Fabrikviertel (zu Zahnrad-Brücke und Rohrwerk passend), 2 Altstadt (Uhrring, Riesen-Uhrturm). Kran-Ausleger zeigt von der Straße weg, nichts hängt tiefer als 8 m über der Strecke.
 
 ## Offene Fragen
 
