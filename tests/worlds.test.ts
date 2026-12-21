@@ -10,15 +10,17 @@ import type * as THREE from 'three';
 const tris = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.attributes.position.count) / 3;
 
 describe('Welten', () => {
-  test('Reihenfolge: Kürbis-Nacht, Pixel-Reich, Uhrwerk-Stadt, Spielzeugzimmer, dann wieder von vorn', () => {
+  test('Reihenfolge: Kürbis-Nacht, Pixel-Reich, Uhrwerk-Stadt, Spielzeugzimmer, Kipp-Wüste, dann wieder von vorn', () => {
     expect(worldForRound(0).id).toBe('pumpkin');
     expect(worldForRound(1).id).toBe('pixel');
     expect(worldForRound(2).id).toBe('clockwork');
     expect(worldForRound(3).id).toBe('toy');
-    expect(worldForRound(4).id).toBe('pumpkin');
+    expect(worldForRound(4).id).toBe('desert');
+    expect(worldForRound(5).id).toBe('pumpkin');
     expect(worldForRound(0, 'pixel').id).toBe('pixel');
     expect(worldForRound(1, 'pixel').id).toBe('clockwork');
-    expect(worldForRound(3, 'pixel').id).toBe('pumpkin');
+    expect(worldForRound(3, 'pixel').id).toBe('desert');
+    expect(worldForRound(4, 'pixel').id).toBe('pumpkin');
     expect(worldForRound(0, 'gibtsnicht').id).toBe('pumpkin');
   });
 
@@ -75,6 +77,19 @@ describe('Welten', () => {
     expect(own.filter((c) => c.items.some((i) => i.type === 'marble')).length).toBeGreaterThanOrEqual(10);
     expect(lib.special('_breather')?.id).toBe('toy_breather');
     expect(lib.chunks.some((c) => c.world === 'clockwork')).toBe(false);
+  });
+
+  test('Kipp-Wüste: 12 eigene Abschnitte mit Wippe (Stufe 2–5), Waggon, Atempause und Schrauben-Rollen', () => {
+    const lib = new ChunkLibrary('desert', ALL_CHUNKS);
+    const own = lib.chunks.filter((c) => c.world === 'desert' && !c.id.endsWith('_breather'));
+    expect(own.length).toBeGreaterThanOrEqual(12);
+    for (let d = 2; d <= 5; d++) expect(own.filter((c) => c.difficulty === d).length).toBeGreaterThanOrEqual(2);
+    expect(own.some((c) => c.difficulty <= 3 && c.items.some((i) => i.type === 'wagon'))).toBe(true);
+    expect(own.filter((c) => c.items.some((i) => i.type === 'seesaw')).length).toBeGreaterThanOrEqual(10);
+    expect(lib.special('_breather')?.id).toBe('desert_breather');
+    expect(lib.chunks.some((c) => c.world === 'toy')).toBe(false);
+    expect(WORLDS.find((w) => w.id === 'desert')?.roll).toBe(true);
+    expect(WORLDS.filter((w) => w.roll).length).toBe(1);
   });
 
   test('Freies Spiel: zufällige Startwelt, jede Welt einmal pro Durchgang, nie zweimal hintereinander', () => {

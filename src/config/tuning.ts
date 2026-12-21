@@ -129,6 +129,12 @@ export const TUNING = {
     marbleHop: 3.2,
     /** Zielring in der Landespur: so viele m vor dem Flummi (Richtung Spieler). */
     marbleMarkAhead: 2.5,
+    /** Wippe (Kipp-Wüste): Tiefe der Hitbox (m), Drehpunkt-Höhe (m), Neigung (rad). Kippt jeden Beat; beim Eintreffen liegt das tiefe Ende auf der angesagten Spur. */
+    seesawDepth: 1.3,
+    seesawPivot: 1.55,
+    seesawTilt: 0.49,
+    /** Goldmarke in der freien Spur: so viele m vor der Wippe. */
+    seesawMarkAhead: 5,
   },
   /** Waggons: zweite Ebene. Front massiv, Rampe vorne führt aufs Dach. */
   wagon: {
@@ -148,6 +154,15 @@ export const TUNING = {
     colors: [0x5ff0ff, 0x7fb8ff, 0xc9a2ff, 0xff9a2e] as const,
   },
   /** Kurven und Hügel (nur Optik, Curved-World-Shader). Versatz = Faktor × Abstand². */
+  /** Kipp-Wüste: Strecke rollt wie eine Schraube (nur Optik). */
+  roll: {
+    amount: 0.42, // rad: maximale Verdrehung (≈ 24°) – vorn bis doppelt so viel
+    wavelength: 150, // m pro voller Schraubendrehung hin und zurück
+    axisY: 0.6, // m: Drehachse knapp über der Fahrbahn
+    ease: 0.6, // 1/s: Ein-/Ausblenden beim Weltwechsel
+    camRoll: 0.35, // Anteil, den die Kamera „mitrollt“ (Himmel kippt mit)
+    camAt: 30, // m: nach diesem Streckenpunkt richtet sich die Kamera
+  },
   bend: {
     side: 0.0042, // ~40 m seitlich auf 100 m bei voller Kurve
     hill: 0.0032, // bergauf: ~30 m auf 100 m

@@ -8,15 +8,31 @@ import { DEBUG } from '../debug/Debug';
 export const bendUniforms = {
   uBend: { value: new THREE.Vector2() },
   uTime: { value: 0 },
+  /** Schrauben-Rollen (Kipp-Wüste): x = Stärke (rad), y = Phase am Board, z = Wellenzahl (rad/m). */
+  uRoll: { value: new THREE.Vector3() },
 };
+
+/** Roll-Winkel in d Metern vor dem Board (gleiche Formel wie im Shader). */
+export function rollAt(d: number): number {
+  const r = bendUniforms.uRoll.value;
+  return r.x * (Math.sin(r.y + Math.min(d, TUNING.bend.maxDist) * r.z) - Math.sin(r.y));
+}
 
 /** GLSL: Weltposition biegen (erwartet vec4 w in Weltkoordinaten). */
 export const BEND_GLSL = /* glsl */ `
   uniform vec2 uBend;
   uniform float uTime;
+  uniform vec3 uRoll;
   vec4 bendWorld(vec4 w) {
     // Ab maxDist starr weiter (Kulisse am Horizont folgt dem Streckenende, fliegt nicht weg)
     float d = clamp(-w.z, 0.0, ${TUNING.bend.maxDist.toFixed(1)});
+    // Schraube: alles vor dem Board dreht sich um die Fahrtachse, am Board 0 (Spurlogik bleibt gerade)
+    if (uRoll.x != 0.0) {
+      float ra = uRoll.x * (sin(uRoll.y + d * uRoll.z) - sin(uRoll.y));
+      float cr = cos(ra); float sr = sin(ra);
+      float ry = w.y - ${TUNING.roll.axisY.toFixed(2)};
+      w.xy = vec2(w.x * cr - ry * sr, w.x * sr + ry * cr + ${TUNING.roll.axisY.toFixed(2)});
+    }
     w.x += uBend.x * d * d;
     w.y += uBend.y * d * d;
     return w;

@@ -1,0 +1,13 @@
+{ "id": "desert_d5_abyss", "world": "desert", "difficulty": 5, "beats": 16, "items": [
+  {"beat": 2, "type": "gap", "dim": "both", "lanes": [0, 1], "length": 1},
+  {"beat": 4, "type": "seesaw", "dim": "both", "lanes": [2]},
+  {"beat": 5, "type": "riftwall", "dim": "A"},
+  {"beat": 6.5, "type": "seesaw", "dim": "both", "lanes": [0]},
+  {"beat": 7.5, "type": "tentacle", "dim": "both", "lanes": [2]},
+  {"beat": 9, "type": "riftwall", "dim": "B"},
+  {"beat": 10.5, "type": "seesaw", "dim": "both", "lanes": [2]},
+  {"beat": 12, "type": "wall", "dim": "A", "lanes": [0]},
+  {"beat": 12, "type": "wall", "dim": "B", "lanes": [1, 2]},
+  {"beat": 13.5, "type": "seesaw", "dim": "both", "lanes": [0]},
+  {"beat": 15, "type": "low", "dim": "both", "lanes": [0, 1, 2]}
+] }

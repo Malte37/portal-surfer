@@ -32,6 +32,10 @@ export interface DebugFlags {
   gear: boolean;
   /** Spielzeug-Flummi (marble=0: stattdessen eine normale Wand). */
   marble: boolean;
+  /** Kipp-Wüste: Strecke rollt wie eine Schraube (roll=0 aus). */
+  roll: boolean;
+  /** Kipp-Wüste: Wippe (seesaw=0: stattdessen Wand + Hürde). */
+  seesaw: boolean;
 }
 
 export function parseDebugFlags(search: string): DebugFlags {
@@ -62,6 +66,8 @@ export function parseDebugFlags(search: string): DebugFlags {
     wallride: p.get('wallride') !== '0',
     gear: p.get('gear') !== '0',
     marble: p.get('marble') !== '0',
+    roll: p.get('roll') !== '0',
+    seesaw: p.get('seesaw') !== '0',
     power: (({ echo: 0, moon: 1, phase: 2 }) as Record<string, 0 | 1 | 2>)[p.get('power') ?? ''] ?? null,
   };
 }

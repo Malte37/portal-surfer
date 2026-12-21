@@ -34,6 +34,13 @@ describe('collides', () => {
     expect(collides({ lane: 0, y: 0 }, ball, 'B')).toBe(true);
     expect(collides({ lane: 1, y: 0 }, ball, 'A')).toBe(false);
   });
+  it('Wippe: Mitte immer zu, tiefes Ende überspringbar, hohes Ende frei', () => {
+    const ss = o('seesaw', (1 << 0) | 2, 0, 1.3);
+    expect(collides({ lane: 1, y: 2.5 }, ss, 'A')).toBe(true);
+    expect(collides({ lane: 0, y: 0 }, ss, 'B')).toBe(true);
+    expect(collides({ lane: 0, y: 1.0 }, ss, 'A')).toBe(false);
+    expect(collides({ lane: 2, y: 0 }, ss, 'A')).toBe(false);
+  });
   it('Hindernis trifft nur in seiner Dimension', () => {
     const rift = o('riftwall', 7, 0, 0.8, 'A');
     expect(collides({ lane: 1, y: 2 }, rift, 'A')).toBe(true);

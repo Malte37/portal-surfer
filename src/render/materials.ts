@@ -210,6 +210,19 @@ export function wallMaterial(height: number, rideY: number): THREE.MeshBasicMate
           vec2 d = abs(fract(vec2(w.x + w.y, w.x - w.y) * 0.5) - 0.5);
           float ridge = smoothstep(0.1, 0.0, min(d.x, d.y));
           b = mix(vec3(0.82, 0.52, 0.24), vec3(1.0, 0.82, 0.5), ridge);
+        } else if (uWallStyle > 3.5) {
+          // A: geschichteter Sandstein mit Rillen, B: derselbe Stein unter Wasser, mit Korallen und Seepocken
+          float sy = y + sin(uv.x * 0.7) * 0.15;
+          float sl = floor(sy * 2.5);
+          float h = wHash(vec2(sl, floor(uv.x * 0.25)));
+          a = mix(vec3(0.86, 0.48, 0.24), vec3(0.98, 0.7, 0.42), h);
+          a = mix(a, vec3(0.9, 0.34, 0.52), step(0.85, wHash(vec2(sl, 3.0))) * 0.55);
+          a *= 1.0 - smoothstep(0.05, 0.0, fract(sy * 2.5)) * 0.3;
+          b = mix(vec3(0.12, 0.26, 0.42), vec3(0.18, 0.36, 0.5), h);
+          vec2 cq = uv * 2.2;
+          float coral = step(0.7, wHash(floor(cq))) * smoothstep(0.45, 0.2, length(fract(cq) - 0.5));
+          vec3 cc = wHash(floor(cq) + 1.3) < 0.5 ? vec3(0.95, 0.4, 0.55) : vec3(0.25, 0.9, 0.8);
+          b = mix(b, cc, coral * smoothstep(1.6, 0.0, y));
         } else if (uWallStyle > 2.5) {
           // A: gestapelte bunte Holzklötze mit Fase, B: dunkle Schrankwand mit Krallenspuren, Schleim tropft von oben
           vec2 q = uv * vec2(0.9, 1.3);

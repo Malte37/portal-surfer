@@ -14,7 +14,7 @@ import { Powers, POWER_NAMES } from '../player/Powers';
 import { setSkinRim, skinGhostMaterial, skinUniforms } from '../render/skin';
 import type { PowerKind } from '../world/PickupField';
 import { DimensionWave } from '../render/materials';
-import { BendDriver, bendMaterial, bendTree, bendUniforms } from '../render/bend';
+import { BendDriver, bendMaterial, bendTree, bendUniforms, rollAt } from '../render/bend';
 import { Backdrop } from '../render/Backdrop';
 import { Scenery } from '../world/Scenery';
 import { PlayerModel } from '../player/PlayerModel';
@@ -57,6 +57,8 @@ export class Game {
   private levelWorld: string | null = null;
   private plan = new WorldPlan('free', DEBUG.world);
   private world: WorldConfig = this.plan.at(0);
+  private rollAmp = 0;
+  private rollDist = 0;
   private readonly libs = new Map<string, ChunkLibrary>();
   /** Welten, deren Geometrie noch vorgebaut werden muss (auf dem Startbildschirm). */
   private prepQueue: (() => void)[] = [];
@@ -594,6 +596,18 @@ export class Game {
     return lib;
   }
 
+  /** Schrauben-Rollen (nur Welten mit roll): Stärke gleitet beim Weltwechsel weich ein/aus, Phase folgt der Strecke. */
+  private updateRoll(dt: number): void {
+    const R = TUNING.roll;
+    const target = this.world.roll && DEBUG.roll ? R.amount : 0;
+    this.rollAmp += (target - this.rollAmp) * (1 - Math.exp(-R.ease * dt));
+    if (target === 0 && this.rollAmp < 1e-3) this.rollAmp = 0;
+    this.rollDist += dt * (this.state === 'title' ? 8 : this.state === 'run' ? this.speed : 0);
+    const kz = (Math.PI * 2) / R.wavelength;
+    this.rollDist %= R.wavelength;
+    bendUniforms.uRoll.value.set(this.rollAmp, this.rollDist * kz, kz);
+  }
+
   /** Welt wechseln (im Tunnel bzw. beim Start): Optik, Farben, Shader-Stil. */
   private setWorld(w: WorldConfig): void {
     if (w === this.world) return;
@@ -752,8 +766,14 @@ export class Game {
       this.spawnItem({ ...item, type: 'wall' }, beatsAhead, speed);
       return;
     }
-    const gearLane = item.type === 'gear' || item.type === 'marble' ? item.lanes![0] : -1;
-    const lanes = item.type === 'riftwall' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
+    if (item.type === 'seesaw' && (!DEBUG.seesaw || !this.obstacles.prepare(this.world).seesaw)) {
+      // Debug aus (oder Welt ohne Wippe): Wand in der Mitte, Hürde auf der tiefen Seite
+      this.spawnItem({ ...item, type: 'wall', lanes: [1] }, beatsAhead, speed);
+      this.spawnItem({ ...item, type: 'low' }, beatsAhead, speed);
+      return;
+    }
+    const gearLane = item.type === 'gear' || item.type === 'marble' || item.type === 'seesaw' ? item.lanes![0] : -1;
+    const lanes = item.type === 'riftwall' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : item.type === 'seesaw' ? (1 << gearLane) | 2 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
     const len = item.type === 'gap' ? (item.length ?? 1) * m : obstacleLength(item.type);
     const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;
     const moveTo = item.type === 'mover' ? item.to![0] : -1;
@@ -784,9 +804,10 @@ export class Game {
     this.wave.update(dt);
     this.blendColors(this.wave.progress);
     this.night = this.nightFrom + (this.nightTo - this.nightFrom) * this.wave.progress;
-    this.backdrop.update(dt, this.tmpCol, this.fog.color, this.night, this.gfx.camera.aspect);
     bendUniforms.uTime.value += dt;
     this.bend.update(dt, this.state === 'title' ? 0 : this.round, this.state === 'title' ? 8 : this.speed);
+    this.updateRoll(dt);
+    this.backdrop.update(dt, this.tmpCol, this.fog.color, this.night, this.gfx.camera.aspect, rollAt(1e4) - rollAt(TUNING.roll.camAt) * TUNING.roll.camRoll);
     this.gfx.fx.radial = Math.max(this.model.boost, this.tunnel.inside * TUNING.tunnel.blur);
     this.model.cruise = this.tunnel.inside;
     this.rig.tunnel = this.tunnel.inside;

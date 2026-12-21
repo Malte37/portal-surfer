@@ -35,6 +35,10 @@ export interface ObstacleSkins {
   gear?: THREE.BufferGeometry;
   /** Flummi (nur Spielzeugzimmer): Mitte = Ballmitte. */
   marble?: THREE.BufferGeometry;
+  /** Wippe (nur Kipp-Wüste): Mitte = Drehpunkt, Platte liegt waagerecht entlang x, Sockel darunter separat. */
+  seesaw?: THREE.BufferGeometry;
+  /** Sockel der Wippe (steht still). */
+  seesawBase?: THREE.BufferGeometry;
 }
 
 export interface WagonSkins {
@@ -57,7 +61,7 @@ export interface WorldConfig {
   name: string;
   /** Name der B-Dimension (Welten-Menü). */
   nameB: string;
-  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch), 2 = Uhrwerk (Metall, ticken), 3 = Spielzeug (Plastik, Schleim). */
+  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch), 2 = Uhrwerk (Metall, ticken), 3 = Spielzeug (Plastik, Schleim), 4 = Wüste (Sand, Wasser). */
   style: number;
   A: DimColors;
   B: DimColors;
@@ -66,6 +70,8 @@ export interface WorldConfig {
   calm?: { sat: number; dim: number };
   /** Farbe der schwebenden Teilchen [A, B] (Standard: Randfarben). */
   particles?: [number, number];
+  /** Strecke rollt wie eine Schraube (nur Optik, Kipp-Wüste). */
+  roll?: boolean;
   /** Solange die Welt zu wenige eigene Abschnitte hat, leiht sie sich diese. */
   borrow?: string;
 }

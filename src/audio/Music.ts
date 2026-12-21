@@ -78,6 +78,19 @@ const DB = {
   yPadB: -26,
   yBreath: -24,
   yCreak: -23,
+  // Kipp-Wüste: Laute, Handtrommeln, Rohrflöte ↔ Glocken, Luftblasen, Walgesang
+  wOudA: -14,
+  wDoum: -8,
+  wTek: -17,
+  wNeyA: -14,
+  wBassA: -11,
+  wPadA: -26,
+  wBellB: -16,
+  wBubble: -19,
+  wWhaleB: -15,
+  wBassB: -10,
+  wPadB: -24,
+  wCall: -19,
 };
 
 export class Music {
@@ -174,6 +187,21 @@ export class Music {
   private readonly yPadB: ToneNS.PolySynth;
   private readonly yBreath: ToneNS.NoiseSynth;
   private readonly yCreak: ToneNS.Synth;
+
+  // Kipp-Wüste: A gezupfte Laute, Handtrommeln (Doum/Tek), Rohrflöte, Bordun
+  // B versunken: Glocken, Luftblasen statt Trommeln, Walgesang, Unterwasser-Bass
+  private readonly wOudA: ToneNS.PolySynth<ToneNS.FMSynth>;
+  private readonly wDoum: ToneNS.MembraneSynth;
+  private readonly wTek: ToneNS.NoiseSynth;
+  private readonly wNeyA: ToneNS.Synth;
+  private readonly wBassA: ToneNS.MonoSynth;
+  private readonly wPadA: ToneNS.PolySynth;
+  private readonly wBellB: ToneNS.PolySynth<ToneNS.FMSynth>;
+  private readonly wBubble: ToneNS.Synth;
+  private readonly wWhaleB: ToneNS.Synth;
+  private readonly wBassB: ToneNS.Synth;
+  private readonly wPadB: ToneNS.PolySynth;
+  private readonly wCall: ToneNS.Synth;
 
   private readonly songs = new Map<string, SongDef>();
   private readonly song: SongDef;
@@ -558,6 +586,68 @@ export class Music {
     creakFilter.connect(revSend);
     this.yCreak = new t.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.05, decay: 0.3, sustain: 0.6, release: 0.2 }, portamento: 0.35, volume: DB.yCreak }).connect(creakFilter);
 
+    // --- Kipp-Wüste A: Hitze, Wind, Karawane ---
+    // Laute: gezupft, metallisch-holzig (FM, Modulation klingt schnell ab)
+    this.wOudA = new t.PolySynth(t.FMSynth, {
+      harmonicity: 2,
+      modulationIndex: 9,
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.25 },
+      modulationEnvelope: { attack: 0.001, decay: 0.09, sustain: 0, release: 0.05 },
+      volume: DB.wOudA,
+    }).connect(this.busA);
+    this.wOudA.maxPolyphony = 6;
+    this.wOudA.connect(delSendA);
+    // Handtrommel: tiefes Doum (Fell) und helles Tek (Rand)
+    this.wDoum = new t.MembraneSynth({ pitchDecay: 0.03, octaves: 2.2, envelope: { attack: 0.001, decay: 0.28, sustain: 0, release: 0.1 }, volume: DB.wDoum }).connect(this.busA);
+    const tekFilter = new t.Filter({ type: 'bandpass', frequency: 2600, Q: 1.6 }).connect(this.busA);
+    this.wTek = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0 }, volume: DB.wTek }).connect(tekFilter);
+    // Rohrflöte (wie eine Duduk): warmes Rohrblatt, langsames Vibrato, gleitet zwischen Tönen
+    const neyVib = new t.Vibrato({ frequency: 5.2, depth: 0.09 }).connect(this.busA);
+    neyVib.connect(revSend);
+    neyVib.connect(delSendA);
+    const neyFilter = new t.Filter({ type: 'lowpass', frequency: 1900, Q: 1.2 }).connect(neyVib);
+    this.wNeyA = new t.Synth({ oscillator: { type: 'fatsawtooth', count: 2, spread: 12 }, envelope: { attack: 0.07, decay: 0.2, sustain: 0.8, release: 0.3 }, portamento: 0.06, volume: DB.wNeyA }).connect(neyFilter);
+    this.wBassA = new t.MonoSynth({
+      oscillator: { type: 'triangle' },
+      filter: { Q: 1.5, type: 'lowpass', rolloff: -24 },
+      envelope: { attack: 0.003, decay: 0.22, sustain: 0.4, release: 0.08 },
+      filterEnvelope: { attack: 0.002, decay: 0.15, sustain: 0.3, release: 0.08, baseFrequency: 160, octaves: 2.4 },
+      volume: DB.wBassA,
+    }).connect(this.busA);
+    // Bordun: tiefer, flirrender Teppich wie Hitze über dem Sand
+    const wPadAFilter = new t.Filter({ type: 'lowpass', frequency: 1100 }).connect(this.busA);
+    wPadAFilter.connect(revSend);
+    const wPadAVib = new t.Vibrato({ frequency: 0.4, depth: 0.08 }).connect(wPadAFilter);
+    this.wPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 20 }, envelope: { attack: 0.4, decay: 0.3, sustain: 0.8, release: 1.4 }, volume: DB.wPadA }).connect(wPadAVib);
+    this.wPadA.maxPolyphony = 10;
+
+    // --- Kipp-Wüste B: unter Wasser – alles weich und dumpf ---
+    const underB = new t.Filter({ type: 'lowpass', frequency: 2400, Q: 0.8 }).connect(this.busB);
+    underB.connect(revSend);
+    this.wBellB = new t.PolySynth(t.FMSynth, {
+      harmonicity: 3.01,
+      modulationIndex: 2.4,
+      envelope: { attack: 0.002, decay: 1.1, sustain: 0, release: 0.8 },
+      modulationEnvelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.2 },
+      volume: DB.wBellB,
+    }).connect(underB);
+    this.wBellB.maxPolyphony = 8;
+    this.wBellB.connect(delSendB);
+    // Luftblase: kurzer Sinus, der nach oben gleitet („blubb“)
+    this.wBubble = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.002, decay: 0.07, sustain: 0.1, release: 0.04 }, portamento: 0.035, volume: DB.wBubble }).connect(underB);
+    // Walgesang: Sinus mit Dreieck-Anteil, sehr langes Gleiten, langsames Vibrato
+    const whaleVib = new t.Vibrato({ frequency: 3.2, depth: 0.18 }).connect(underB);
+    whaleVib.connect(delSendB);
+    this.wWhaleB = new t.Synth({ oscillator: { type: 'fattriangle', count: 2, spread: 10 }, envelope: { attack: 0.12, decay: 0.3, sustain: 0.85, release: 0.6 }, portamento: 0.16, volume: DB.wWhaleB }).connect(whaleVib);
+    this.wCall = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.25, decay: 0.4, sustain: 0.7, release: 0.9 }, portamento: 0.6, volume: DB.wCall }).connect(whaleVib);
+    this.wBassB = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.4, sustain: 0.5, release: 0.25 }, volume: DB.wBassB }).connect(this.busB);
+    const wPadBFilter = new t.Filter({ type: 'lowpass', frequency: 700 }).connect(this.busB);
+    wPadBFilter.connect(revSend);
+    const wPadBVib = new t.Vibrato({ frequency: 0.2, depth: 0.2 }).connect(wPadBFilter);
+    this.wPadB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 36 }, envelope: { attack: 0.8, decay: 0.4, sustain: 0.8, release: 2.2 }, volume: DB.wPadB }).connect(wPadBVib);
+    this.wPadB.maxPolyphony = 10;
+
   }
 
   /** Musik-Zeit in Sekunden seit Run-Start, null wenn sie nicht läuft. */
@@ -839,6 +929,11 @@ export class Music {
       this.stepToy(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse, bar, arr.riser);
       return;
     }
+    if (song.style === 'desert') {
+      const verse = src.verse !== undefined && arr.phase !== 'drop';
+      this.stepDesert(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse, bar, arr.riser);
+      return;
+    }
     if (song.style === 'chip') {
       const verse = src.verse !== undefined && arr.phase !== 'drop';
       this.stepChip(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse);
@@ -1032,6 +1127,96 @@ export class Music {
       this.yOrganA.triggerAttackRelease(lo, dur * 0.95, time, verse ? vel * 0.7 : vel * 0.9);
       this.yThereB.triggerAttackRelease(lo, dur * 0.95, time, vel);
       this.yMusicB.triggerAttackRelease(hi, dur, time, vel * 0.8);
+    }
+  }
+
+  /**
+   * Kipp-Wüste: Lauten-Ostinato von Anfang an, Handtrommeln im Maqsum (Doum-Tek-_-Tek-Doum-_-Tek-_), Rohrflöte singt.
+   * B: dieselben Noten unter Wasser – Glocken, Luftblasen statt Trommeln, Walgesang, ab und zu ruft ein Wal.
+   */
+  private stepDesert(time: number, step: number, P: PreparedPart, lead: number, L: number, brk: boolean, cb: number, verse: boolean, bar: number, riser: boolean): void {
+    const up = P.chordsUp[cb];
+    const src = P.src;
+    const tones = [up[0], up[1], up[2], up[3] ?? up[0], P.chordsUp2[cb][0]];
+    const s = this.stepDur;
+
+    // --- Handtrommeln (A) ↔ Luftblasen (B) ---
+    if (riser) {
+      // Trommelwirbel und aufsteigende Blasen vor dem Höhepunkt
+      this.wTek.triggerAttackRelease('32n', time, 0.3 + step * 0.045);
+      if (step % 2 === 0) {
+        const n = transpose('C5', step);
+        this.wBubble.triggerAttackRelease(n, s, time, 0.5 + step * 0.03);
+        this.wBubble.setNote(transpose(n, 7), time + 0.02);
+      }
+    } else if (!brk && L >= 1) {
+      const doum = step === 0 || step === 8 || (L >= 3 && step === 11);
+      const tek = step === 2 || step === 6 || step === 12 || (L >= 3 && (step === 14 || step === 15)) || (L >= 4 && step % 2 === 1 && step !== 15);
+      if (doum) {
+        this.wDoum.triggerAttackRelease(step === 0 ? 'D2' : 'C2', '16n', time, step === 0 ? 1 : 0.85);
+        this.wBubble.triggerAttackRelease(P.bassUp[cb].O, s, time, 0.75);
+        this.wBubble.setNote(transpose(P.bassUp[cb].O, 12), time + 0.015);
+      } else if (tek) {
+        const v = step === 2 || step === 6 || step === 12 ? 0.9 : 0.45;
+        this.wTek.triggerAttackRelease('32n', time, v);
+        if (v > 0.5) {
+          const n = transpose(up[(bar + step) % up.length], 24);
+          this.wBubble.triggerAttackRelease(n, s * 0.5, time, 0.5);
+          this.wBubble.setNote(transpose(n, 5), time + 0.012);
+        }
+      }
+    }
+    // --- Walruf (B): alle vier Takte ein langer Gleitton ---
+    if ((L >= 2 || brk) && bar % 4 === 3 && step === 4) {
+      this.wCall.triggerAttackRelease(P.bassUp[cb].R, s * 10, time, 0.8);
+      this.wCall.setNote(P.bassUp[cb].O, time + s * 2);
+      this.wCall.setNote(transpose(P.bassUp[cb].F, 12), time + s * 6);
+    }
+
+    // --- Riff: läuft immer (Pause: nur Achtel). A Laute oben, B Glocke eine Oktave tiefer ---
+    const riff = src.riff;
+    if (riff && (!brk || step % 2 === 0)) {
+      const n = tones[riff[step] % tones.length];
+      const accent = step % 4 === 0 ? 1 : 0.68;
+      const v = (brk ? 0.55 : L >= 4 ? 0.95 : 0.8) * accent;
+      this.wOudA.triggerAttackRelease(transpose(n, 12), '16n', time, v);
+      if (step % 2 === 0) this.wBellB.triggerAttackRelease(n, '8n', time, v * 0.9);
+    }
+
+    // --- Bass ---
+    if (L >= 1 && !brk) {
+      const a = src.bassA[step];
+      if (a) this.wBassA.triggerAttackRelease(P.bassUp[cb][a], '16n', time, 0.95);
+      const b = src.bassB[step];
+      if (b) this.wBassB.triggerAttackRelease(P.bassNotes[cb][b], '8n', time, 0.95);
+    } else if (brk && step === 0) {
+      this.wBassA.triggerAttackRelease(P.bassUp[cb].R, '2n', time, 0.6);
+      this.wBassB.triggerAttackRelease(P.bassNotes[cb].R, '2n', time, 0.6);
+    }
+
+    // --- Flächen: A Bordun (Akkord tief), B weiche Fläche ---
+    if (step === 0) {
+      this.wPadA.triggerAttackRelease(P.chords[cb], '1m', time, brk ? 0.8 : 0.5);
+      this.wPadB.triggerAttackRelease(up, '1m', time, brk ? 0.8 : 0.6);
+    }
+
+    // --- Melodie: Strophe ab Stufe 2, Hook im Höhepunkt. A Rohrflöte (+ Laute verdoppelt), B Walgesang + Glocke ---
+    const playLead = verse ? L >= 2 || brk : L >= 4 && !brk;
+    if (!playLead) return;
+    const events = P.leads[verse ? 0 : lead % P.leads.length];
+    const cycStep = cb * 16 + step;
+    const vel = verse ? (brk ? 0.55 : 0.75) : 0.95;
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
+      if (e.step !== cycStep) continue;
+      const dur = e.len * s;
+      // Strophe ist tiefer notiert: eine Oktave hoch
+      const hi = verse ? transpose(e.note, 12) : e.note;
+      const lo = verse ? e.note : transpose(e.note, -12);
+      this.wNeyA.triggerAttackRelease(hi, dur * 0.95, time, vel);
+      this.wOudA.triggerAttackRelease(hi, '8n', time, vel * 0.45);
+      this.wWhaleB.triggerAttackRelease(lo, dur * 0.95, time, vel);
+      this.wBellB.triggerAttackRelease(hi, dur, time, vel * 0.5);
     }
   }
 

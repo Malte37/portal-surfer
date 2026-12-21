@@ -1,7 +1,7 @@
 // Kamera folgt dem Board, Sichtfeld wächst mit Tempo, Zittern ab 35 m/s.
 import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
-import { bendUniforms } from './bend';
+import { bendUniforms, rollAt } from './bend';
 
 const C = TUNING.camera;
 const RAD = Math.PI / 180;
@@ -91,7 +91,7 @@ export class CameraRig {
     const la2 = B.camLookDist * B.camLookDist;
     this.target.set(this.x * 0.8 + bend.x * la2 * B.camLook, C.lookHeight + this.floor + jumpY * 0.4 + bend.y * la2 * B.camLook, -C.lookAhead);
     this.cam.lookAt(this.target);
-    const roll = (-bend.x / (B.side * B.maxScale)) * B.camRoll * RAD + this.wall * TUNING.wallride.camRoll * RAD;
+    const roll = (-bend.x / (B.side * B.maxScale)) * B.camRoll * RAD + this.wall * TUNING.wallride.camRoll * RAD + rollAt(TUNING.roll.camAt) * TUNING.roll.camRoll;
     this.roll += (roll - this.roll) * k;
     this.tt += dt;
     this.cam.rotateZ(this.roll + Math.sin(this.tt * 1.4) * TUNING.tunnel.roll * this.tunnel);

@@ -3,7 +3,7 @@ import { TUNING } from '../config/tuning';
 
 export type Dim = 'A' | 'B';
 export type DimTag = Dim | 'both';
-export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'gear' | 'marble';
+export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'gear' | 'marble' | 'seesaw';
 
 export interface ObstacleData {
   type: ObstacleType;
@@ -31,6 +31,7 @@ export function obstacleLength(type: ObstacleType, gapLength = 0): number {
   if (type === 'riftwall') return TUNING.obstacles.riftDepth;
   if (type === 'gear') return TUNING.obstacles.gearDepth;
   if (type === 'marble') return TUNING.obstacles.marbleDepth;
+  if (type === 'seesaw') return TUNING.obstacles.seesawDepth;
   return gapLength;
 }
 
@@ -51,6 +52,8 @@ export function collides(p: PlayerProbe, o: ObstacleData, d: Dim): boolean {
   if (o.type === 'gear') return true;
   // Flummi: springt höher als jeder Sprung – in seiner Spur nie überspringbar
   if (o.type === 'marble') return true;
+  // Wippe: Mitte (Sockel + Platte) immer zu, tiefes Ende überspringbar (lanes = Mitte + tiefe Spur)
+  if (o.type === 'seesaw') return p.lane === 1 || p.y < TUNING.obstacles.lowHeight;
   // Rampensprung trägt über Wände hinweg
   if (o.type === 'riftwall') return p.y < TUNING.obstacles.riftHeight;
   return p.y < TUNING.obstacles.wallHeight;

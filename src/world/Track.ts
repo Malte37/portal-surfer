@@ -110,6 +110,25 @@ function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMate
           seam = smoothstep(0.41, 0.48, max(tf.x, tf.y));
           stoneH = fract(sin(dot(floor(tc), vec2(12.9898, 78.233))) * 43758.5453);
           diffuseColor.rgb *= (0.82 + 0.3 * stoneH) * (1.0 - seam * 0.6);
+        } else if (uStyle > 3.5) {
+          // Wüste: Sandstein-Platten mit wandernden Sandrippeln (A) ↔ Meeresboden-Sand mit tanzenden Lichtnetzen (B)
+          vec2 sc = vec2(vDimWorld.x / 1.95, rz / 3.0);
+          sc.x += step(1.0, mod(floor(sc.y), 2.0)) * 0.5;
+          vec2 sf = fract(sc);
+          vec2 sd = min(sf, 1.0 - sf);
+          float slab = smoothstep(0.03, 0.0, min(sd.x * 1.95, sd.y * 3.0) - 0.01);
+          stoneH = fract(sin(dot(floor(sc), vec2(12.9898, 78.233))) * 43758.5453);
+          float rip = sin(rz * 4.2 + sin(vDimWorld.x * 0.9 + rz * 0.15) * 2.2 + uWetTime * 0.8);
+          float drift = smoothstep(0.2, 0.8, sin(vDimWorld.x * 0.55 + rz * 0.21 + stoneH * 3.0) * 0.5 + 0.5);
+          vec3 stone = diffuseColor.rgb * (0.86 + 0.22 * stoneH) * (1.0 - slab * 0.45);
+          stone = mix(stone, diffuseColor.rgb * vec3(1.18, 1.05, 0.85) * (0.95 + 0.07 * rip), drift * 0.75);
+          vec2 cq = vec2(vDimWorld.x, rz) * 0.55;
+          float c1 = abs(sin(cq.x * 2.1 + sin(cq.y * 1.7 + uWetTime * 1.1) * 1.3 + uWetTime * 0.6));
+          float c2 = abs(sin(cq.y * 2.3 + sin(cq.x * 1.5 - uWetTime * 0.9) * 1.4 - uWetTime * 0.5));
+          float caus = pow(1.0 - min(c1, c2), 6.0);
+          vec3 sea = diffuseColor.rgb * (0.85 + 0.12 * rip * 0.5 + 0.12 * stoneH) + vec3(0.25, 0.75, 0.7) * caus * 0.4;
+          seam = mix(slab * (1.0 - drift), 0.0, dimT);
+          diffuseColor.rgb = mix(stone, sea, dimT);
         } else if (uStyle > 2.5) {
           // Spielzeug: Plastik-Rennbahn aus Steckteilen mit Puzzle-Nasen (A) ↔ Nachtbahn mit Kratzern und Schleimpfützen (B)
           float pl = rz / 4.0;
@@ -164,14 +183,14 @@ function roadMaterial(A: DimColors, B: DimColors): { mat: THREE.MeshStandardMate
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         // Fugen matt, Steine nass glänzend; Voxel eher matt
-        roughnessFactor = uStyle < 0.5 ? mix(roughnessFactor * (0.7 + 0.5 * stoneH), 0.95, seam) : uStyle > 2.5 ? mix(mix(0.28, 0.6, dimT), 0.9, seam) : uStyle > 1.5 ? mix(mix(0.3 + 0.2 * stoneH, 0.92, dimT), 0.95, seam) : mix(0.55 + 0.2 * stoneH, 0.95, seam);`,
+        roughnessFactor = uStyle < 0.5 ? mix(roughnessFactor * (0.7 + 0.5 * stoneH), 0.95, seam) : uStyle > 3.5 ? mix(mix(0.85, 0.55, dimT), 0.95, seam) : uStyle > 2.5 ? mix(mix(0.28, 0.6, dimT), 0.9, seam) : uStyle > 1.5 ? mix(mix(0.3 + 0.2 * stoneH, 0.92, dimT), 0.95, seam) : mix(0.55 + 0.2 * stoneH, 0.95, seam);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         {
           float ax = abs(vDimWorld.x);
-          float wet = uStyle < 0.5 ? 1.0 : uStyle > 2.5 ? mix(0.35, 0.6, dimT) : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
+          float wet = uStyle < 0.5 ? 1.0 : uStyle > 3.5 ? mix(0.15, 0.4, dimT) : uStyle > 2.5 ? mix(0.35, 0.6, dimT) : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
           float puddle = 0.55 + 0.45 * sin(rz * 0.349 + sin(vDimWorld.x * 1.7) * 2.0) * sin(rz * 0.1047 - uWetTime * 0.4);
           float edge = exp(-pow((ax - 3.55) / 0.45, 2.0));
           float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(rz * 1.2566));

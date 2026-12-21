@@ -128,3 +128,21 @@ describe('Flummi', () => {
     expect(validateChunk(base([{ beat: 4, type: 'wagon', dim: 'both', lanes: [0], length: 4 }, { beat: 6, type: 'marble', dim: 'both', lanes: [2] }])).length).toBeGreaterThan(0);
   });
 });
+
+describe('Wippe', () => {
+  const base = (items: ChunkDef['items']): ChunkDef => ({ id: 't', world: 'desert', difficulty: 2, beats: 16, items });
+  it('Mitte immer zu, tiefes Ende nur am Boden, hohes Ende frei', () => {
+    const c = base([{ beat: 4, type: 'seesaw', dim: 'both', lanes: [2] }]);
+    expect(blockedAt(c, 1, 0, true, 4, true)).toBe(true);
+    expect(blockedAt(c, 2, 1, false, 4)).toBe(true);
+    expect(blockedAt(c, 2, 0, true, 4)).toBe(false);
+    expect(blockedAt(c, 0, 1, false, 4)).toBe(false);
+  });
+  it('tiefes Ende nur links/rechts, nicht neben Waggons oder Rails', () => {
+    expect(validateChunk(base([{ beat: 4, type: 'seesaw', dim: 'both', lanes: [1] }])).length).toBeGreaterThan(0);
+    expect(validateChunk(base([{ beat: 4, type: 'seesaw', dim: 'both', lanes: [0, 2] }])).length).toBeGreaterThan(0);
+    expect(validateChunk(base([{ beat: 4, type: 'wagon', dim: 'both', lanes: [0], length: 4 }, { beat: 6, type: 'seesaw', dim: 'both', lanes: [2] }])).length).toBeGreaterThan(0);
+    expect(validateChunk(base([{ beat: 4, type: 'rail', dim: 'both', lanes: [0], length: 3 }, { beat: 5, type: 'seesaw', dim: 'both', lanes: [2] }])).length).toBeGreaterThan(0);
+    expect(validateChunk(base([{ beat: 4, type: 'seesaw', dim: 'both', lanes: [0] }]))).toEqual([]);
+  });
+});

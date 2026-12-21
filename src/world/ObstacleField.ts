@@ -12,10 +12,10 @@ import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
 import type { ObstacleSkins, WorldConfig } from './worlds/WorldConfig';
 
-type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark';
+type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase';
 
 /** Teile mit Comic-Skin (beide Dimensionen in einer Geometrie). */
-const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear', 'marble']);
+const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear', 'marble', 'seesaw', 'seesawBase']);
 /** Zahnrad: Spurfolge der Öffnung im Beat (links, Mitte, rechts, Mitte). */
 const GEAR_SEQ = [0, 1, 2, 1] as const;
 
@@ -230,6 +230,8 @@ export class ObstacleField {
         return m;
       }, 3),
       marble: new Pool(mk(skins.marble ?? skins.wall, this.skinMats.both, undefined, undefined, [O.marbleRadius * 1.8, O.marbleRadius * 1.8]), 3),
+      seesaw: new Pool(mk(skins.seesaw ?? skins.wall, this.skinMats.both), 3),
+      seesawBase: new Pool(mk(skins.seesawBase ?? skins.wall, this.skinMats.both, undefined, undefined, [LANE_W * 1.1, O.seesawDepth + 1.2]), 3),
       marbleMark: new Pool(() => {
         const m = mk(targetGeo, this.targetMat)();
         m.userData.hideWhenGhost = true;
@@ -301,6 +303,8 @@ export class ObstacleField {
     this.pools.tentacle.each((m) => (m.geometry = sk.tentacle));
     this.pools.gear.each((m) => (m.geometry = sk.gear ?? sk.wall));
     this.pools.marble.each((m) => (m.geometry = sk.marble ?? sk.wall));
+    this.pools.seesaw.each((m) => (m.geometry = sk.seesaw ?? sk.wall));
+    this.pools.seesawBase.each((m) => (m.geometry = sk.seesawBase ?? sk.wall));
     const { A, B } = world;
     (this.ghostMats.A.uniforms.uColor.value as THREE.Color).setHex(A.ghost);
     (this.ghostMats.B.uniforms.uColor.value as THREE.Color).setHex(B.ghost);
@@ -320,7 +324,7 @@ export class ObstacleField {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
       moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false, gearLane: -1, gearStep: 0,
     };
-    o.gearLane = type === 'gear' || type === 'marble' ? gearLane : -1;
+    o.gearLane = type === 'gear' || type === 'marble' || type === 'seesaw' ? gearLane : -1;
     // Mitte erreicht man von links oder rechts kommend – zufällig
     o.gearStep = gearLane === 0 ? 0 : gearLane === 2 ? 2 : Math.random() < 0.5 ? 1 : 3;
     o.landed = false;
@@ -379,6 +383,12 @@ export class ObstacleField {
       add('marble', LANES[gearLane], O.marbleRadius, 0);
       add('marbleMark', LANES[gearLane], 0, O.marbleMarkAhead);
       this.updateMarble(o, 0);
+    } else if (type === 'seesaw') {
+      // Sockel in der Mitte, Platte kippt im Beat; Goldmarke in der Spur, die beim Eintreffen frei ist
+      add('seesawBase', 0, 0, 0);
+      add('seesaw', 0, O.seesawPivot, 0);
+      add('gearMark', LANES[2 - gearLane], 0, O.seesawMarkAhead);
+      this.updateSeesaw(o, 0);
     } else {
       for (let l = 0; l < 3; l++) {
         if ((o.lanes & (1 << l)) === 0) continue;
@@ -486,6 +496,7 @@ export class ObstacleField {
       if (o.type === 'tentacle' && o.smashT < 0) this.updateTentacle(o);
       if (o.type === 'gear' && o.smashT < 0 && dt > 0) this.updateGear(o, dz / dt);
       if (o.type === 'marble' && o.smashT < 0 && dt > 0) this.updateMarble(o, dz / dt);
+      if (o.type === 'seesaw' && o.smashT < 0 && dt > 0) this.updateSeesaw(o, dz / dt);
       if (o.smashT >= 0) this.updateSmash(o, dt);
       if (o.z - o.length / 2 > 12) {
         this.recycle(o);
@@ -587,6 +598,30 @@ export class ObstacleField {
     m.position.y = R * (1 - squash) + hop;
     m.scale.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6);
     m.rotation.z = this.dimNow === 'B' ? 0 : -x / R;
+  }
+
+  /**
+   * Wippe: kippt jeden Beat auf die andere Seite und liegt beim Eintreffen mit dem tiefen Ende auf gearLane.
+   * Gerechnet über den Abstand wie beim Zahnrad; nach dem Kippen kurzes Nachfedern.
+   */
+  private updateSeesaw(o: Obstacle, speed: number): void {
+    const m = o.pieces[1];
+    const end = o.gearLane === 0 ? 1 : -1; // +Neigung = linkes Ende unten
+    if (speed <= 0) {
+      m.rotation.z = end * O.seesawTilt;
+      return;
+    }
+    const dist = -(o.z + TUNING.player.halfLength + o.length / 2);
+    const f = -dist / (speed * SECONDS_PER_BEAT);
+    const i = Math.floor(f);
+    const fr = f - i;
+    const t = Math.min(1, Math.max(0, (fr - O.gearTickFrom) / (O.gearTickTo - O.gearTickFrom)));
+    const e = t * t * (3 - 2 * t);
+    const a = (i & 1) === 0 ? end : -end;
+    const b = -a;
+    // Nach dem Aufschlag federt die Platte kurz zurück
+    const bounce = t >= 1 ? Math.sin(Math.min(1, (fr - O.gearTickTo) / 0.25) * Math.PI) * 0.12 : 0;
+    m.rotation.z = (a + (b - a) * e) * O.seesawTilt * (1 - bounce);
   }
 
   /** Boost: Hindernis zerbricht und fliegt weg. */

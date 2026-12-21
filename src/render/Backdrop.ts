@@ -16,6 +16,8 @@ export class Backdrop {
     uTime: { value: 0 },
     uAspect: { value: 1 },
     uStyle: { value: 0 },
+    /** Himmel kippen (Schrauben-Rollen der Kipp-Wüste), rad. */
+    uSkyRoll: { value: 0 },
   };
   private readonly geos = new Map<string, THREE.BufferGeometry>();
 
@@ -29,11 +31,17 @@ export class Backdrop {
           varying vec2 vUv;
           void main() { vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`,
         fragmentShader: `
-          uniform vec3 uTop; uniform vec3 uHorizon; uniform float uNight; uniform float uTime; uniform float uAspect; uniform float uStyle;
+          uniform vec3 uTop; uniform vec3 uHorizon; uniform float uNight; uniform float uTime; uniform float uAspect; uniform float uStyle; uniform float uSkyRoll;
           varying vec2 vUv;
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           void main() {
             vec2 uv = vUv;
+            if (uSkyRoll != 0.0) {
+              vec2 q = (uv - 0.5) * vec2(uAspect, 1.0);
+              float c = cos(-uSkyRoll); float s = sin(-uSkyRoll);
+              q = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+              uv = q / vec2(uAspect, 1.0) + 0.5;
+            }
             if (abs(uStyle - 1.0) < 0.5) {
               // Pixel-Himmel: grobe Raster, Glitch-Nacht verschiebt ganze Zeilen
               float row = floor(uv.y * 90.0);
@@ -151,7 +159,8 @@ export class Backdrop {
   }
 
   /** Farben aus der Dimensions-Überblendung; night = 1 in A (Sterne), 0 in B (Wolken). */
-  update(dt: number, top: THREE.Color, horizon: THREE.Color, night: number, aspect: number): void {
+  update(dt: number, top: THREE.Color, horizon: THREE.Color, night: number, aspect: number, skyRoll = 0): void {
+    this.uni.uSkyRoll.value = skyRoll;
     this.uni.uTop.value.copy(top);
     this.uni.uHorizon.value.copy(horizon);
     this.uni.uNight.value = night;

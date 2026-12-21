@@ -1,0 +1,10 @@
+{ "id": "desert_d3_oasis", "world": "desert", "difficulty": 3, "beats": 16, "items": [
+  {"beat": 2, "type": "mover", "dim": "both", "lanes": [1], "to": [0], "moveBeat": 0},
+  {"beat": 4, "type": "seesaw", "dim": "both", "lanes": [0]},
+  {"beat": 6, "type": "low", "dim": "both", "lanes": [2]},
+  {"beat": 6, "type": "ring", "dim": "both", "lanes": [2], "high": true},
+  {"beat": 9, "type": "riftwall", "dim": "B"},
+  {"beat": 11, "type": "seesaw", "dim": "both", "lanes": [2]},
+  {"beat": 13, "type": "tentacle", "dim": "both", "lanes": [0]},
+  {"beat": 15, "type": "wall", "dim": "both", "lanes": [1, 2]}
+] }

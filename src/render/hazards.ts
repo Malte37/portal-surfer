@@ -129,7 +129,7 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           float rip = 0.5 + 0.5 * sin(length(h.xz) * 6.0 - uTime * 2.0);
           colB = bottom ? vec3(0.08, 0.16, 0.08) + vec3(0.18, 0.3, 0.12) * rip * 0.4 : rustc;
         }
-        if (uStyle > 2.5) {
+        if (abs(uStyle - 3.0) < 0.5) {
           // Spielzeug: A = Holzplatte (Schichtholz), unten bunter Teppich mit Bauklötzen;
           // B = dunkles Holz mit Krallenspuren, unten blubbert leuchtender Schleim
           vec2 wc = bottom ? h.xz : vec2(along, -h.y);
@@ -145,6 +145,23 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           float blob = noise(h.xz * 1.5 + vec2(0.0, uTime * 0.6));
           vec3 slime = vec3(0.12, 0.55, 0.1) + vec3(0.4, 1.0, 0.3) * smoothstep(0.55, 0.8, blob) * (0.6 + 0.4 * sin(uTime * 3.0 + blob * 9.0));
           colB = bottom ? slime : dark;
+        }
+        if (uStyle > 3.5) {
+          // Wüste: A = Sandsteinschichten, unten rieselt Sand in die Tiefe;
+          // B = blaue Tiefsee-Schlucht, Luftblasen steigen auf
+          vec2 wc = bottom ? h.xz : vec2(along, -h.y);
+          float sy = -h.y + noise(vec2(along * 0.7, 0.0)) * 0.4;
+          float sl = floor(sy * 2.2);
+          vec3 sand = mix(vec3(0.85, 0.45, 0.22), vec3(0.98, 0.66, 0.36), hash(vec2(sl, 5.0)));
+          sand = mix(sand, vec3(0.88, 0.3, 0.5), step(0.82, hash(vec2(sl, 9.0))) * 0.6);
+          sand *= 0.85 + 0.2 * noise(vec2(along * 2.0, sy * 9.0));
+          float fall = noise(vec2(h.x * 3.0, h.z * 3.0 + uTime * 2.5));
+          vec3 pit = mix(vec3(0.45, 0.18, 0.12), vec3(1.0, 0.7, 0.35), smoothstep(0.4, 0.8, fall));
+          colA = bottom ? pit : sand;
+          float bubble = step(0.92, hash(floor(vec2(along * 3.0, -h.y * 3.0 - uTime * 3.0))));
+          vec3 deep = mix(vec3(0.03, 0.12, 0.3), vec3(0.08, 0.3, 0.5), noise(wc * 1.5 + uTime * 0.2));
+          float caus = pow(1.0 - abs(sin(h.x * 2.0 + sin(h.z * 1.7 + uTime) * 1.4)), 8.0);
+          colB = (bottom ? vec3(0.02, 0.06, 0.18) + vec3(0.2, 0.9, 0.85) * caus * 0.25 : deep) + vec3(0.6, 1.0, 1.0) * bubble * 0.7;
         }
         vec3 col = mix(colA, colB, dimT);
         // Tiefe: Wände werden nach unten dunkler, Boden glüht etwas
