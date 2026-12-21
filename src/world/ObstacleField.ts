@@ -2,6 +2,7 @@
 // Bildsprache: Pink-Rot + Zacken = Gefahr. Risse mit dem Licht der ANDEREN Dimension
 // = „hier hilft ein Dimensionswechsel“. Hindernisse ohne Risse gibt es in beiden Dimensionen.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config/palette';
 import { SECONDS_PER_BEAT, TUNING } from '../config/tuning';
 import { Pool } from '../core/Pool';
@@ -45,6 +46,23 @@ export interface Obstacle extends ObstacleData {
   /** Zahnrad: offene Spur, Flummi: Landespur; Schritt in GEAR_SEQ beim Eintreffen (−1 = keins von beiden). */
   gearLane: number;
   gearStep: number;
+}
+
+/** Teile zu einer Geometrie mit RGBA-Eckfarben verschmelzen (alpha(y) je Ecke). */
+function paintedMerge(parts: [THREE.BufferGeometry, number, (y: number) => number][]): THREE.BufferGeometry {
+  const c = new THREE.Color();
+  const geos = parts.map(([g, hex, alpha]) => {
+    const n = g.index ? g.toNonIndexed() : g.clone();
+    const p = n.attributes.position;
+    c.setHex(hex);
+    const col = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) col.set([c.r, c.g, c.b, alpha(p.getY(i))], i * 4);
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', p);
+    out.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+    return out;
+  });
+  return mergeGeometries(geos)!;
 }
 
 const LANES = TUNING.lanes.x;
@@ -118,9 +136,11 @@ export class ObstacleField {
     };
 
     const glowMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
-    this.markMat = new THREE.MeshBasicMaterial({ color: O.gearMarkColor, fog: false, transparent: true, opacity: 0.9, depthWrite: false });
+    // Hinweise (gold = hier lang, rot = Flummi landet hier): Farben stecken in den Ecken (RGBA) – ein Draw Call pro Hinweis
+    const guideMat = (): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    this.markMat = guideMat();
     this.blinkMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
-    this.targetMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false, transparent: true, opacity: 0.8, depthWrite: false });
+    this.targetMat = guideMat();
     // Riss-Wand: wabernde Energie-Membran, in der Mitte schimmert die andere Dimension
     this.membraneMats = { A: riftMembraneMaterial(world.B.ghost), B: riftMembraneMaterial(world.A.ghost) };
     this.gapMats = { both: gapMaterial('wave'), A: gapMaterial('A'), B: gapMaterial('B') };
@@ -166,13 +186,43 @@ export class ObstacleField {
     ]);
     arrowGeo.translate(0, O.wallHeight + 0.9, 0);
     const sideGeo = new THREE.BoxGeometry(0.1, 0.08, 1, 1, 1, 12);
-    // Flummi-Ziel: Ring mit Kreuz auf der Landespur
+    // Flummi-Ziel: großer Ring mit Kreuz auf der Landespur + schwebendes X darüber
+    const G = O.guide;
+    const xSign = (s: number, y: number): THREE.BufferGeometry[] => [
+      new THREE.PlaneGeometry(0.34 * s, 1.9 * s).rotateZ(Math.PI / 4).translate(0, y, 0),
+      new THREE.PlaneGeometry(0.34 * s, 1.9 * s).rotateZ(-Math.PI / 4).translate(0, y, 0),
+    ];
     const targetGeo = mergeSimple([
-      new THREE.RingGeometry(0.7, 1.05, 24).rotateX(-Math.PI / 2),
-      new THREE.PlaneGeometry(0.22, 1.7).rotateX(-Math.PI / 2).rotateY(Math.PI / 4),
-      new THREE.PlaneGeometry(0.22, 1.7).rotateX(-Math.PI / 2).rotateY(-Math.PI / 4),
+      new THREE.RingGeometry(0.85, 1.3, 28).rotateX(-Math.PI / 2).translate(0, 0.05, 0),
+      new THREE.PlaneGeometry(0.3, 2.1).rotateX(-Math.PI / 2).rotateY(Math.PI / 4).translate(0, 0.05, 0),
+      new THREE.PlaneGeometry(0.3, 2.1).rotateX(-Math.PI / 2).rotateY(-Math.PI / 4).translate(0, 0.05, 0),
+      ...xSign(G.signScale, G.signY),
     ]);
-    targetGeo.translate(0, 0.05, 0);
+    const targetBackGeo = mergeSimple(xSign(G.signScale * 1.3, G.signY)).translate(0, 0, -0.03);
+    // Lichtsäule: unten kräftig, nach oben ausgeblendet (Alpha in den Ecken)
+    const beamGeo = new THREE.PlaneGeometry(G.beamWidth, G.beamHeight, 1, 4).translate(0, G.beamHeight / 2, 0);
+    const beamAlpha = (y: number): number => Math.pow(1 - y / G.beamHeight, 1.5) * G.beamStrength;
+    const BACK = 0x140a1e;
+    // Gold-Hinweis „hier lang“: große Bodenpfeile, schwebender Pfeil nach unten, Lichtsäule
+    const arrowShape = new THREE.Shape();
+    arrowShape.moveTo(-0.32, 0.55).lineTo(0.32, 0.55).lineTo(0.32, 0).lineTo(0.85, 0).lineTo(0, -0.85).lineTo(-0.85, 0).lineTo(-0.32, 0).lineTo(-0.32, 0.55);
+    const signGeo = (s: number): THREE.BufferGeometry => new THREE.ShapeGeometry(arrowShape).scale(s, s, 1).translate(0, G.signY, 0);
+    const guideGeo = mergeSimple([
+      ...[0, 1.7, 3.4].flatMap((dz) => zigzag([[-0.95, 0.03, dz + 0.65], [0, 0.03, dz - 0.4], [0.95, 0.03, dz + 0.65]], 0.34, true)),
+      signGeo(G.signScale),
+    ]);
+    const guideBackGeo = signGeo(G.signScale * 1.32).translate(0, 0.05, -0.03);
+    // Reihenfolge = Zeichenreihenfolge: Säule, dunkle Kontur, leuchtendes Zeichen
+    const goGeo = paintedMerge([
+      [beamGeo, O.gearMarkColor, beamAlpha],
+      [guideBackGeo, BACK, () => 0.75],
+      [guideGeo, O.gearMarkColor, () => 1],
+    ]);
+    const hitGeo = paintedMerge([
+      [beamGeo, PALETTE.danger, beamAlpha],
+      [targetBackGeo, BACK, () => 0.75],
+      [targetGeo, PALETTE.danger, () => 1],
+    ]);
 
     // Tentakel-Schatten: dunkle Ellipse auf der Spur
     const shadowGeo = new THREE.CircleGeometry(1, 20);
@@ -225,7 +275,8 @@ export class ObstacleField {
       tentShadow: new Pool(mk(shadowGeo, shadowMat), 6),
       gear: new Pool(mk(skins.gear ?? skins.wall, this.skinMats.both), 3),
       gearMark: new Pool(() => {
-        const m = mk(warnGeo, this.markMat)();
+        const m = mk(goGeo, this.markMat)();
+        m.renderOrder = 3;
         m.userData.hideWhenGhost = true;
         return m;
       }, 3),
@@ -233,7 +284,8 @@ export class ObstacleField {
       seesaw: new Pool(mk(skins.seesaw ?? skins.wall, this.skinMats.both), 3),
       seesawBase: new Pool(mk(skins.seesawBase ?? skins.wall, this.skinMats.both, undefined, undefined, [LANE_W * 1.1, O.seesawDepth + 1.2]), 3),
       marbleMark: new Pool(() => {
-        const m = mk(targetGeo, this.targetMat)();
+        const m = mk(hitGeo, this.targetMat)();
+        m.renderOrder = 3;
         m.userData.hideWhenGhost = true;
         return m;
       }, 3),
@@ -454,8 +506,10 @@ export class ObstacleField {
   /** Riss-Licht pulsieren lassen (beat: 0..1 Phase im Beat). */
   pulse(beat: number): void {
     this.blinkMat.color.setHex(beat < 0.5 ? PALETTE.danger : 0x4a0a1c);
-    this.markMat.opacity = 0.45 + 0.55 * Math.pow(1 - beat, 2);
-    this.targetMat.opacity = 0.35 + 0.6 * Math.pow(1 - beat, 2);
+    // Hinweise pulsieren im Beat, bleiben aber immer deutlich sichtbar
+    const hp = Math.pow(1 - beat, 2);
+    this.markMat.opacity = 0.75 + 0.25 * hp;
+    this.targetMat.opacity = 0.7 + 0.3 * hp;
     const k = 0.8 + 0.6 * Math.pow(1 - beat, 3);
     this.riftMats.A.color.copy(this.riftBase.A).multiplyScalar(k);
     this.riftMats.B.color.copy(this.riftBase.B).multiplyScalar(k);
@@ -667,13 +721,14 @@ export class ObstacleField {
     return [
       ...Object.values(this.ghostMats), ...Object.values(this.skinGhost), ...Object.values(this.skinMats),
       ...Object.values(this.riftMats), ...Object.values(this.gapWallMats), this.blinkMat, this.markMat,
+      this.targetMat,
       ...Object.values(this.gapMats), ...Object.values(this.membraneMats),
     ];
   }
 
   bend(): void {
     bendTree(this.root);
-    for (const m of [...Object.values(this.gapWallMats), ...Object.values(this.riftMats), this.blinkMat, this.markMat, ...Object.values(this.skinMats), this.blobs.material as THREE.Material]) bendMaterial(m);
+    for (const m of [...Object.values(this.gapWallMats), ...Object.values(this.riftMats), this.blinkMat, this.markMat, this.targetMat, ...Object.values(this.skinMats), this.blobs.material as THREE.Material]) bendMaterial(m);
   }
 
   clear(): void {

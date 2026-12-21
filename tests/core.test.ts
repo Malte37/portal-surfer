@@ -31,6 +31,9 @@ describe('AutoQuality', () => {
   });
   it('senkt bei dauerhaft niedrigen FPS', () => {
     const q = new AutoQuality(2);
+    for (let i = 0; i < 160; i++) q.update(1 / 30);
+    // erst fällt Kantenglättung/Schärfen weg, dann die Pixel-Ratio
+    expect(q.sharp).toBe(false);
     for (let i = 0; i < 200; i++) q.update(1 / 30);
     expect(q.pixelRatio).toBeLessThan(2);
     expect(q.pixelRatio).toBeGreaterThanOrEqual(TUNING.render.minPixelRatio);
@@ -45,6 +48,7 @@ describe('AutoQuality', () => {
     const q = new AutoQuality(2);
     for (let i = 0; i < 600; i++) q.update(1 / 60);
     expect(q.pixelRatio).toBe(2);
+    expect(q.sharp).toBe(true);
   });
 });
 

@@ -47,6 +47,7 @@ export class Renderer {
     }
     this.renderer.info.reset();
     this.fx.enabled = this.quality.bloom && DEBUG.fx;
+    this.fx.setSharp(this.quality.sharp);
     this.fx.render(this.renderer, this.scene, this.camera);
   }
 }

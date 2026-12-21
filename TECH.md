@@ -46,7 +46,7 @@ src/
   render/
     Renderer.ts           WebGLRenderer, Kamera, Auto-Qualität
     materials.ts          Toon-Material + Dimensions-Shader-Patch, Ghost-Material
-    PostFX.ts             Bloom (halbe Auflösung), Radial-Blur, Farbsaum
+    PostFX.ts             MSAA-Szene, Bloom (halbe Auflösung), Radial-Blur, Farbsaum, Nachschärfen
     Backdrop.ts           gemalte Parallax-Ebenen
     Particles.ts          Düsen, Funken, Glitch
   audio/
@@ -143,7 +143,8 @@ Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 ## Rendering & Performance
 
 - `WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })`, `pixelRatio = min(devicePixelRatio, 2)`.
-- Auto-Qualität: gleitender FPS-Mittelwert < 50 für 2 s → Pixel-Ratio −0,25 (min. 1), dann Bloom aus, dann weniger Deko.
+- Auto-Qualität: gleitender FPS-Mittelwert < 50 für 2 s → erst MSAA + Nachschärfen aus, dann Pixel-Ratio −0,25 (min. 1), dann Bloom aus, dann weniger Deko.
+- Fahrhinweise (Zahnrad/Wippe gold, Flummi rot) sind je ein zusammengeführtes Mesh mit RGBA-Vertex-Farben (`paintedMerge` in ObstacleField) – 1 Draw Call pro Hinweis.
 - Outline per „Inverted Hull“ (zweites Mesh, Rückseiten, schwarz) nur für Figur, Board und große Hindernisse.
 - Wiederholte Deko (Kürbisse, Blöcke, Dünen) als `InstancedMesh`.
 - Keine Schatten; dunkler Blob-Decal unter dem Board.

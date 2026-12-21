@@ -9,8 +9,8 @@ function pass(frag: string, uniforms: Record<string, THREE.IUniform>): THREE.Sha
   return new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
 }
 
-const rt = (w: number, h: number, srgb = false): THREE.WebGLRenderTarget => {
-  const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: srgb, type: THREE.UnsignedByteType });
+const rt = (w: number, h: number, srgb = false, samples = 0): THREE.WebGLRenderTarget => {
+  const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: srgb, type: THREE.UnsignedByteType, samples });
   if (srgb) t.texture.colorSpace = THREE.SRGBColorSpace;
   t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter;
   t.texture.generateMipmaps = false;
@@ -25,6 +25,8 @@ export class PostFX {
   night = 1;
   /** Farbsaum-Stärke (klingt von selbst ab). */
   chroma = 0;
+  /** Kantenglättung (MSAA) + Nachschärfen – fällt als Erstes weg, wenn es ruckelt. */
+  private sharpOn = true;
   private readonly scene: THREE.WebGLRenderTarget;
   private readonly bloomA: THREE.WebGLRenderTarget;
   private readonly bloomB: THREE.WebGLRenderTarget;
@@ -39,7 +41,7 @@ export class PostFX {
   private readonly size = new THREE.Vector2();
 
   constructor() {
-    this.scene = rt(1, 1, true);
+    this.scene = rt(1, 1, true, TUNING.render.msaa);
     this.bloomA = rt(1, 1);
     this.bloomB = rt(1, 1);
     this.wideA = rt(1, 1);
@@ -75,6 +77,7 @@ export class PostFX {
       `uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tWide;
       uniform float uStrength; uniform float uRadial; uniform float uChroma; uniform float uSat; uniform float uContrast; uniform vec3 uShadowTint; uniform float uGrain; uniform float uTime; uniform float uExposure; varying vec2 vUv;
       uniform float uShock; uniform vec2 uShockC; uniform vec3 uShockCol; uniform float uAspect; uniform float uShockK;
+      uniform vec2 uTexel; uniform float uSharpen;
       void main() {
         vec2 dir = vUv - vec2(0.5, 0.55);
         vec2 uv = vUv;
@@ -101,6 +104,12 @@ export class PostFX {
           c = vec3(texture2D(tScene, uv + o).r, texture2D(tScene, uv).g, texture2D(tScene, uv - o).b);
         } else {
           c = texture2D(tScene, uv).rgb;
+          if (uSharpen > 0.0) {
+            // Nachschärfen: Unterschied zu den 4 Nachbarn verstärken, begrenzt (keine hellen Säume)
+            vec3 nb = texture2D(tScene, uv + vec2(uTexel.x, 0.0)).rgb + texture2D(tScene, uv - vec2(uTexel.x, 0.0)).rgb
+                    + texture2D(tScene, uv + vec2(0.0, uTexel.y)).rgb + texture2D(tScene, uv - vec2(0.0, uTexel.y)).rgb;
+            c = max(vec3(0.0), c + clamp((c - nb * 0.25) * uSharpen, -0.1, 0.1));
+          }
         }
         if (uRadial > 0.01) {
           // Radial-Blur: Rand verwischt in Richtung Bildmitte
@@ -149,10 +158,21 @@ export class PostFX {
         uShockCol: { value: new THREE.Color() },
         uAspect: { value: 0.5 },
         uShockK: { value: 1 },
+        uTexel: { value: new THREE.Vector2() },
+        uSharpen: { value: TUNING.render.sharpen },
       },
     );
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.comp);
     this.quad.frustumCulled = false;
+  }
+
+  /** Kantenglättung und Nachschärfen an/aus (Auto-Qualität). */
+  setSharp(on: boolean): void {
+    if (on === this.sharpOn) return;
+    this.sharpOn = on;
+    this.scene.samples = on ? TUNING.render.msaa : 0;
+    this.scene.dispose(); // wird beim nächsten Rendern neu angelegt
+    this.comp.uniforms.uSharpen.value = on ? TUNING.render.sharpen : 0;
   }
 
   private draw(r: THREE.WebGLRenderer, mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null): void {
@@ -230,6 +250,7 @@ export class PostFX {
     this.comp.uniforms.uRadial.value = this.radial * TUNING.render.boostBlur;
     this.comp.uniforms.uChroma.value = this.chroma;
     this.comp.uniforms.uAspect.value = this.scene.width / Math.max(1, this.scene.height);
+    (this.comp.uniforms.uTexel.value as THREE.Vector2).set(1 / this.scene.width, 1 / this.scene.height);
     const R = TUNING.render;
     this.comp.uniforms.uExposure.value = R.exposureDay + (1 - R.exposureDay) * this.night;
     this.comp.uniforms.uStrength.value = R.bloomStrength * (R.bloomDay + (1 - R.bloomDay) * this.night);

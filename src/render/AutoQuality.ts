@@ -5,6 +5,8 @@ export class AutoQuality {
   pixelRatio: number;
   /** Bloom an (fällt als Letztes weg, wenn die Pixel-Ratio schon unten ist). */
   bloom = true;
+  /** Kantenglättung + Nachschärfen (fällt als Erstes weg). */
+  sharp = true;
   private avgFps = 60;
   private lowTime = 0;
   /** Schonfrist (s): Anfangs-Ruckler (Shader, Laden) nicht als Dauerlast werten. */
@@ -34,6 +36,12 @@ export class AutoQuality {
     this.avgFps += (fps - this.avgFps) * k;
     if (this.avgFps < TUNING.render.lowFps) {
       this.lowTime += realDt;
+      if (this.lowTime >= TUNING.render.lowFpsDuration && this.sharp) {
+        this.sharp = false;
+        this.lowTime = 0;
+        this.avgFps = 60;
+        return false;
+      }
       if (this.lowTime >= TUNING.render.lowFpsDuration && this.pixelRatio > TUNING.render.minPixelRatio) {
         this.pixelRatio = Math.max(TUNING.render.minPixelRatio, this.pixelRatio - TUNING.render.pixelRatioStep);
         this.lowTime = 0;

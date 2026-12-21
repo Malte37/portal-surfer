@@ -123,6 +123,8 @@ export const TUNING = {
     /** Leuchtmarke in der offenen Spur: so viele m vor dem Rad. */
     gearMarkAhead: 5,
     gearMarkColor: 0xffd36a,
+    /** Fahr-Hinweise (Zahnrad, Wippe: gold; Flummi: rot): Höhe des schwebenden Pfeils, Lichtsäule. */
+    guide: { signY: 3.6, signScale: 1.4, beamWidth: 1.3, beamHeight: 9, beamStrength: 0.75 },
     /** Flummi (Spielzeugzimmer): Tiefe der Hitbox (m), Radius, Sprunghöhe pro Beat (m). Landet beim Eintreffen in seiner Spur. */
     marbleDepth: 1.0,
     marbleRadius: 1.05,
@@ -306,6 +308,9 @@ export const TUNING = {
   },
   render: {
     maxPixelRatio: 2,
+    /** Kantenglättung im Szenen-Puffer (MSAA-Samples, auf iPhone-GPUs fast kostenlos) und Nachschärfen im Endbild. */
+    msaa: 4,
+    sharpen: 0.45,
     minPixelRatio: 1,
     lowFps: 50,
     lowFpsDuration: 2, // s
