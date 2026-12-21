@@ -22,6 +22,8 @@ export interface SongPart {
   snare: number[];
   /** Finale: Hats auf jedem Sechzehntel, offene Hats auf den Offbeats. */
   drive?: boolean;
+  /** Ostinato (Spieluhr-Riff): 16 Schritte, Index in [Akkordtöne +12 …, oberster Ton +24]. */
+  riff?: number[];
   /** Strophe für Einstieg, Aufbau und Portal-Pause (sonst gelten die Refrain-Akkorde überall). */
   verse?: { chords: string[][]; roots: string[]; lead: MelodyBar[] };
 }

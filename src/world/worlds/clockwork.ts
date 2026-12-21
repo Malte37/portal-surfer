@@ -5,6 +5,7 @@ import { buildClockworkBackdrop, buildClockworkObstacles, buildClockworkScenery,
 export const CLOCKWORK: WorldConfig = {
   id: 'clockwork',
   name: 'Uhrwerk-Stadt',
+  nameB: 'Rost-Ruine',
   style: 2,
   art: { scenery: buildClockworkScenery, obstacles: buildClockworkObstacles, wagons: buildClockworkWagons, backdrop: buildClockworkBackdrop },
   // Kulisse kaum beruhigen: die Wahrzeichen sollen leuchten

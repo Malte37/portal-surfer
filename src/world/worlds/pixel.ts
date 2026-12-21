@@ -5,6 +5,7 @@ import { buildPixelBackdrop, buildPixelObstacles, buildPixelScenery, buildPixelW
 export const PIXEL: WorldConfig = {
   id: 'pixel',
   name: 'Pixel-Reich',
+  nameB: 'Glitch-Nacht',
   style: 1,
   art: { scenery: buildPixelScenery, obstacles: buildPixelObstacles, wagons: buildPixelWagons, backdrop: buildPixelBackdrop },
   calm: { sat: 1.0, dim: 0.95 },

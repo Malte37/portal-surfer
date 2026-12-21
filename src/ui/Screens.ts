@@ -12,7 +12,9 @@ export interface RunResult {
 
 export interface MenuInfo {
   freeBest: number;
-  worlds: { id: string; name: string; best: number; color: string; colorB: string }[];
+  worlds: { id: string; name: string; nameB: string; best: number; color: string; colorB: string }[];
+  /** Kommende Welten (verschlossen). */
+  upcoming: readonly string[];
 }
 
 export class Screens {
@@ -21,6 +23,8 @@ export class Screens {
   private readonly swallow: HTMLDivElement;
   private readonly bestEl: HTMLDivElement;
   private readonly levelsEl: HTMLDivElement;
+  private readonly atlasEl: HTMLDivElement;
+  private readonly atlasCount: HTMLSpanElement;
   private onPick: ((world: string | null) => void) | null = null;
   private readonly pauseEl: HTMLDivElement;
   private readonly pauseText: HTMLDivElement;
@@ -35,16 +39,28 @@ export class Screens {
         <button class="btn-free">FREIES SPIEL</button>
         <div class="title-best"></div>
         <div class="menu-sub">Alle Welten · zufällige Reihenfolge</div>
-        <div class="menu-head">LEVEL</div>
-        <div class="menu-levels"></div>
+        <button class="btn-atlas" data-action="atlas"><i class="atlas-orb"></i><b>WELTEN</b><span class="atlas-count"></span></button>
         <div class="title-version">Version ${__BUILD__}</div>
+      </div>
+      <div class="atlas hidden">
+        <div class="atlas-head"><button class="atlas-back" data-action="back">‹</button><h2>WELTEN</h2><div class="atlas-sub">Wähle ein Portal – eine Welt, endlos</div></div>
+        <div class="atlas-grid"></div>
       </div>`;
-    this.levelsEl = this.title.querySelector('.menu-levels')!;
+    this.levelsEl = this.title.querySelector('.atlas-grid')!;
+    this.atlasEl = this.title.querySelector('.atlas')!;
+    this.atlasCount = this.title.querySelector('.atlas-count')!;
     this.title.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation(); // Menü-Tipp nicht als Dimensionssprung werten
       const btn = (e.target as HTMLElement).closest('button');
       if (!btn || !this.onPick) return;
+      // Welten-Menü auf- und zuklappen (kein Start)
+      const action = btn.dataset.action;
+      if (action === 'atlas' || action === 'back') {
+        this.atlasEl.classList.toggle('hidden', action === 'back');
+        this.title.classList.toggle('atlas-open', action === 'atlas');
+        return;
+      }
       const pick = this.onPick;
       this.onPick = null;
       pick(btn.dataset.world ?? null);
@@ -69,12 +85,18 @@ export class Screens {
   /** Startmenü: Freies Spiel (world = null) oder Level einer Welt. */
   showTitle(info: MenuInfo, onPick: (world: string | null) => void): void {
     this.bestEl.textContent = info.freeBest > 0 ? `Rekord ${info.freeBest.toLocaleString('de-DE')}` : '';
-    this.levelsEl.innerHTML = info.worlds
-      .map(
-        (w) => `<button class="btn-level" data-world="${w.id}" style="--wa:${w.color};--wb:${w.colorB}">
-          <b>${w.name}</b><span>${w.best > 0 ? `Rekord ${w.best.toLocaleString('de-DE')}` : 'Noch nicht gespielt'}</span></button>`,
-      )
-      .join('');
+    this.atlasCount.textContent = `${info.worlds.length} Welten`;
+    this.levelsEl.innerHTML =
+      info.worlds
+        .map(
+          (w, i) => `<button class="world-card" data-world="${w.id}" style="--wa:${w.color};--wb:${w.colorB};--d:${i * 0.06}s">
+          <i class="wc-orb"></i><b>${w.name}</b><em>↔ ${w.nameB}</em>
+          <span>${w.best > 0 ? `Rekord ${w.best.toLocaleString('de-DE')}` : 'Neu'}</span></button>`,
+        )
+        .join('') +
+      info.upcoming.map((n, i) => `<div class="world-card locked" style="--d:${(info.worlds.length + i) * 0.06}s"><i class="wc-orb"></i><b>${n}</b><em>Portal noch verschlossen</em><span>Bald</span></div>`).join('');
+    this.atlasEl.classList.add('hidden');
+    this.title.classList.remove('atlas-open');
     this.onPick = onPick;
     this.title.classList.remove('hidden');
   }

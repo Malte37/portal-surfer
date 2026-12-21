@@ -51,17 +51,19 @@ const DB = {
   cStabB: -30,
   cPadB: -28,
   // Uhrwerk: Spieluhr ↔ Kalimba
-  xLeadA: -10,
-  xLeadB: -10,
-  xArpA: -21,
-  xArpB: -18,
-  xPadA: -22,
-  xPadB: -19,
-  xBassA: -8,
-  xBassB: -8,
-  xTick: -17,
-  xBell: -16,
-  xChime: -21,
+  xRiffA: -17,
+  xRiffB: -15,
+  xLeadA: -13,
+  xGlassA: -19,
+  xLeadB: -12,
+  xFluteB: -17,
+  xPadA: -26,
+  xPadB: -23,
+  xBassA: -12,
+  xBassB: -9,
+  xTick: -21,
+  xBell: -17,
+  xChime: -22,
 };
 
 export class Music {
@@ -127,15 +129,18 @@ export class Music {
   private readonly cStabB: ToneNS.PolySynth;
   private readonly cPadB: ToneNS.PolySynth;
 
-  // Uhrwerk-Stadt: A Spieluhr, Harfe, Uhr, Turmglocke · B Kalimba, Abendstreicher, Windspiel
+  // Uhrwerk-Stadt: A Spieluhr-Riff, Spieluhr + Glas-Lead, Säge-Bass, Uhr, Turmglocke
+  // B Kalimba-Riff, Kalimba + Flöte, Sub-Bass, Windspiel (alles leiert)
+  private readonly xRiffA: ToneNS.FMSynth;
   private readonly xLeadA: ToneNS.PolySynth<ToneNS.FMSynth>;
-  private readonly xArpA: ToneNS.Synth;
+  private readonly xGlassA: ToneNS.Synth;
   private readonly xPadA: ToneNS.PolySynth;
-  private readonly xBassA: ToneNS.Synth;
+  private readonly xBassA: ToneNS.MonoSynth;
   private readonly xTick: ToneNS.MembraneSynth;
   private readonly xBell: ToneNS.FMSynth;
+  private readonly xRiffB: ToneNS.FMSynth;
   private readonly xLeadB: ToneNS.PolySynth<ToneNS.FMSynth>;
-  private readonly xArpB: ToneNS.Synth;
+  private readonly xFluteB: ToneNS.Synth;
   private readonly xPadB: ToneNS.PolySynth;
   private readonly xBassB: ToneNS.Synth;
   private readonly xChime: ToneNS.PolySynth<ToneNS.FMSynth>;
@@ -333,12 +338,19 @@ export class Music {
     this.cPadB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 2, spread: 40 }, envelope: { attack: 0.5, decay: 0.3, sustain: 0.8, release: 1.4 }, volume: DB.cPadB }).connect(cPadBFilter);
 
     // --- Uhrwerk A: Spieluhr bei Nacht ---
-    // Spieluhr: FM-Glöckchen, klingt lange nach, Echo im punktierten Achtel
+    // Riff: helles, kurzes Spieluhr-Glöckchen (läuft von Anfang an), Echo im punktierten Achtel
+    this.xRiffA = new t.FMSynth({
+      harmonicity: 3.01,
+      modulationIndex: 3,
+      envelope: { attack: 0.001, decay: 0.42, sustain: 0, release: 0.3 },
+      modulationEnvelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.1 },
+      volume: DB.xRiffA,
+    }).connect(this.busA);
+    this.xRiffA.connect(delSendA);
+    // Hook: Spieluhr klingt lange nach …
     this.xLeadA = new t.PolySynth(t.FMSynth, {
       harmonicity: 3,
       modulationIndex: 2.4,
-      oscillator: { type: 'sine' },
-      modulation: { type: 'sine' },
       envelope: { attack: 0.002, decay: 1.6, sustain: 0, release: 1.2 },
       modulationEnvelope: { attack: 0.002, decay: 0.35, sustain: 0, release: 0.2 },
       volume: DB.xLeadA,
@@ -346,20 +358,34 @@ export class Music {
     this.xLeadA.maxPolyphony = 10;
     this.xLeadA.connect(delSendA);
     this.xLeadA.connect(revSend);
-    // Harfe: Dreieck, kurz gezupft, im Hall
-    const xArpAFilter = new t.Filter({ type: 'lowpass', frequency: 3800 }).connect(this.busA);
-    xArpAFilter.connect(revSend);
-    this.xArpA = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.002, decay: 0.45, sustain: 0, release: 0.4 }, volume: DB.xArpA }).connect(xArpAFilter);
-    // Warme Streicher
-    const xPadAFilter = new t.Filter({ type: 'lowpass', frequency: 1500 }).connect(this.busA);
+    // … und ein gläserner, singender Lead trägt die Töne (Vibrato, leichtes Gleiten)
+    const glassVib = new t.Vibrato({ frequency: 5.2, depth: 0.09 }).connect(this.busA);
+    glassVib.connect(revSend);
+    glassVib.connect(delSendA);
+    const glassFilter = new t.Filter({ type: 'lowpass', frequency: 3200, Q: 1.5 }).connect(glassVib);
+    this.xGlassA = new t.Synth({
+      oscillator: { type: 'fatsquare', count: 2, spread: 14 },
+      envelope: { attack: 0.03, decay: 0.2, sustain: 0.7, release: 0.35 },
+      portamento: 0.03,
+      volume: DB.xGlassA,
+    }).connect(glassFilter);
+    const xPadAFilter = new t.Filter({ type: 'lowpass', frequency: 1300 }).connect(this.busA);
     xPadAFilter.connect(revSend);
-    this.xPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 24 }, envelope: { attack: 0.45, decay: 0.4, sustain: 0.8, release: 1.6 }, volume: DB.xPadA }).connect(xPadAFilter);
+    this.xPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 24 }, envelope: { attack: 0.3, decay: 0.4, sustain: 0.7, release: 1.2 }, volume: DB.xPadA }).connect(xPadAFilter);
     this.xPadA.maxPolyphony = 12;
-    this.xBassA = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.004, decay: 0.3, sustain: 0.5, release: 0.15 }, volume: DB.xBassA }).connect(this.busA);
-    // Uhr: Holzblock-Ticken (Tick hoch, Tack tief)
+    // Säge-Bass mit Filterhüllkurve: knackig, treibt
+    const xBassADist = new t.Distortion(0.25).connect(this.busA);
+    this.xBassA = new t.MonoSynth({
+      oscillator: { type: 'sawtooth' },
+      filter: { Q: 4, type: 'lowpass', rolloff: -24 },
+      envelope: { attack: 0.002, decay: 0.18, sustain: 0.35, release: 0.06 },
+      filterEnvelope: { attack: 0.002, decay: 0.14, sustain: 0.2, release: 0.1, baseFrequency: 140, octaves: 3.2 },
+      volume: DB.xBassA,
+    }).connect(xBassADist);
+    // Uhr: Holzblock-Ticken
     const xTickFilter = new t.Filter({ type: 'highpass', frequency: 700 }).connect(this.busA);
-    this.xTick = new t.MembraneSynth({ pitchDecay: 0.006, octaves: 1.2, envelope: { attack: 0.001, decay: 0.045, sustain: 0, release: 0.02 }, volume: DB.xTick }).connect(xTickFilter);
-    // Turmglocke: unharmonisches FM, langer Nachhall
+    this.xTick = new t.MembraneSynth({ pitchDecay: 0.006, octaves: 1.2, envelope: { attack: 0.001, decay: 0.04, sustain: 0, release: 0.02 }, volume: DB.xTick }).connect(xTickFilter);
+    // Turmglocke
     this.xBell = new t.FMSynth({
       harmonicity: 1.41,
       modulationIndex: 7,
@@ -369,30 +395,35 @@ export class Music {
     }).connect(this.busA);
     this.xBell.connect(revSend);
 
-    // --- Uhrwerk B: Rost-Ruine im Abendlicht, alles leiert ein wenig ---
-    // Bandschwankung (langsames Vibrato) über Melodie und Arpeggio
-    const wow = new t.Vibrato({ frequency: 0.55, depth: 0.18 }).connect(this.busB);
+    // --- Uhrwerk B: Rost-Ruine im Abendlicht, alles leiert (Bandschwankung) ---
+    const wow = new t.Vibrato({ frequency: 0.55, depth: 0.16 }).connect(this.busB);
     wow.connect(revSend);
     wow.connect(delSendB);
+    this.xRiffB = new t.FMSynth({
+      harmonicity: 5.2,
+      modulationIndex: 1.4,
+      envelope: { attack: 0.002, decay: 0.6, sustain: 0, release: 0.4 },
+      modulationEnvelope: { attack: 0.001, decay: 0.06, sustain: 0, release: 0.05 },
+      volume: DB.xRiffB,
+    }).connect(wow);
     this.xLeadB = new t.PolySynth(t.FMSynth, {
       harmonicity: 5.2,
       modulationIndex: 1.6,
-      oscillator: { type: 'sine' },
-      modulation: { type: 'sine' },
       envelope: { attack: 0.003, decay: 1.1, sustain: 0, release: 0.9 },
       modulationEnvelope: { attack: 0.002, decay: 0.08, sustain: 0, release: 0.1 },
       volume: DB.xLeadB,
     }).connect(wow);
     this.xLeadB.maxPolyphony = 10;
-    const xArpBFilter = new t.Filter({ type: 'lowpass', frequency: 1600 }).connect(wow);
-    this.xArpB = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.004, decay: 0.6, sustain: 0, release: 0.5 }, volume: DB.xArpB }).connect(xArpBFilter);
+    // Gehauchte Flöte: Sinus mit Atem-Vibrato
+    const fluteVib = new t.Vibrato({ frequency: 4.4, depth: 0.12 }).connect(wow);
+    this.xFluteB = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.08, decay: 0.2, sustain: 0.8, release: 0.5 }, portamento: 0.05, volume: DB.xFluteB }).connect(fluteVib);
     const xPadBFilter = new t.Filter({ type: 'lowpass', frequency: 1100 }).connect(this.busB);
     xPadBFilter.connect(revSend);
     const xPadBVib = new t.Vibrato({ frequency: 0.3, depth: 0.12 }).connect(xPadBFilter);
-    this.xPadB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 36 }, envelope: { attack: 0.8, decay: 0.5, sustain: 0.85, release: 2.2 }, volume: DB.xPadB }).connect(xPadBVib);
+    this.xPadB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 36 }, envelope: { attack: 0.6, decay: 0.5, sustain: 0.8, release: 2 }, volume: DB.xPadB }).connect(xPadBVib);
     this.xPadB.maxPolyphony = 12;
-    this.xBassB = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.5, sustain: 0.5, release: 0.3 }, volume: DB.xBassB }).connect(this.busB);
-    // Windspiel: hohe, zarte Glöckchen ohne festen Takt
+    const xBassBDist = new t.Distortion(0.15).connect(this.busB);
+    this.xBassB = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.006, decay: 0.4, sustain: 0.5, release: 0.2 }, volume: DB.xBassB }).connect(xBassBDist);
     this.xChime = new t.PolySynth(t.FMSynth, {
       harmonicity: 8,
       modulationIndex: 1.2,
@@ -676,7 +707,7 @@ export class Music {
 
     if (song.style === 'box') {
       const verse = src.verse !== undefined && arr.phase !== 'drop';
-      this.stepBox(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse, bar);
+      this.stepBox(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse, bar, arr.riser);
       return;
     }
     if (song.style === 'chip') {
@@ -736,65 +767,70 @@ export class Music {
   }
 
   /**
-   * Uhrwerk-Stadt: Spieluhr. A tickt (Uhr auf den Achteln, Turmglocke alle vier Takte), B steht still
-   * (Windspiel statt Ticken, Melodie eine Oktave tiefer auf leiernder Kalimba).
+   * Uhrwerk-Stadt: Spieluhr-Ostinato von Anfang an (das „aufgezogene Uhrwerk“), Hook darüber.
+   * A tickt; B steht still (Windspiel statt Ticken), alles eine Oktave tiefer und leiernd.
    */
-  private stepBox(time: number, step: number, P: PreparedPart, lead: number, L: number, brk: boolean, cb: number, verse: boolean, bar: number): void {
+  private stepBox(time: number, step: number, P: PreparedPart, lead: number, L: number, brk: boolean, cb: number, verse: boolean, bar: number, riser: boolean): void {
     const up = P.chordsUp[cb];
     const src = P.src;
+    const tones = [up[0], up[1], up[2], up[3] ?? up[0], P.chordsUp2[cb][0]];
 
-    // --- Uhr: Tick auf dem Schlag, Tack dazwischen; in der Pause nur langsam ---
-    if (!brk ? L >= 1 && step % 2 === 0 : step % 4 === 0) {
-      const tick = step % 4 === 0;
-      this.xTick.triggerAttackRelease(tick ? 'G5' : 'D5', '32n', time, tick ? 0.9 : 0.55);
+    // --- Uhr: Tack auf den Offbeats, im Höhepunkt Sechzehntel; vor dem Höhepunkt zieht jemand die Uhr auf ---
+    if (riser) {
+      this.xTick.triggerAttackRelease(transpose('C5', Math.floor(step / 2)), '32n', time, 0.4 + step * 0.04);
+    } else if (!brk && L >= 1 && (step % 4 === 2 || (L >= 4 && step % 2 === 1))) {
+      this.xTick.triggerAttackRelease(step % 4 === 2 ? 'G5' : 'D6', '32n', time, step % 4 === 2 ? 0.8 : 0.35);
     }
     // --- Turmglocke (A) und Windspiel (B) ---
     if (step === 0 && (cb === 0 || cb === 4) && (L >= 2 || brk)) this.xBell.triggerAttackRelease(P.bassUp[cb].O, '1n', time, cb === 0 ? 0.8 : 0.55);
     if ((L >= 2 || brk) && (step === 3 || step === 11 || (step === 7 && bar % 3 === 1))) {
-      const pick = (bar * 5 + step * 3) % 4;
-      this.xChime.triggerAttackRelease(transpose(up[pick], 24), '8n', time, 0.35 + ((bar + step) % 3) * 0.12);
+      this.xChime.triggerAttackRelease(transpose(up[(bar * 5 + step * 3) % up.length], 24), '8n', time, 0.35 + ((bar + step) % 3) * 0.12);
     }
 
-    // --- Bass: eine Oktave höher (Handy-Lautsprecher), A gezupft, B weich ---
+    // --- Riff: läuft immer (Pause: nur Achtel). A Spieluhr oben, B Kalimba eine Oktave tiefer ---
+    const riff = src.riff;
+    if (riff && (!brk || step % 2 === 0)) {
+      const n = tones[riff[step] % tones.length];
+      const accent = step % 4 === 0 ? 1 : 0.72;
+      const v = (brk ? 0.55 : L >= 4 ? 0.95 : 0.8) * accent;
+      this.xRiffA.triggerAttackRelease(transpose(n, 12), '16n', time, v);
+      this.xRiffB.triggerAttackRelease(n, '8n', time, v);
+    }
+
+    // --- Bass ---
     if (L >= 1 && !brk) {
       const a = src.bassA[step];
-      if (a) this.xBassA.triggerAttackRelease(P.bassUp[cb][a], '8n', time, 0.9);
+      if (a) this.xBassA.triggerAttackRelease(P.bassUp[cb][a], '16n', time, 0.95);
       const b = src.bassB[step];
-      if (b) this.xBassB.triggerAttackRelease(P.bassUp[cb][b], '4n', time, 0.9);
+      if (b) this.xBassB.triggerAttackRelease(P.bassUp[cb][b], '8n', time, 0.95);
     } else if (brk && step === 0) {
       this.xBassA.triggerAttackRelease(P.bassUp[cb].R, '2n', time, 0.6);
       this.xBassB.triggerAttackRelease(P.bassUp[cb].R, '2n', time, 0.6);
     }
 
-    // --- Streicher tragen die Harmonie ---
+    // --- Flächen ---
     if (step === 0) {
-      this.xPadA.triggerAttackRelease(P.chords[cb], '1m', time, brk ? 0.8 : 0.55);
+      this.xPadA.triggerAttackRelease(P.chords[cb], '1m', time, brk ? 0.8 : 0.5);
       this.xPadB.triggerAttackRelease(P.chords[cb], '1m', time, brk ? 0.8 : 0.6);
     }
 
-    // --- Harfe (A, Sechzehntel auf und ab) und Kalimba-Arpeggio (B, Achtel) ---
-    if (L >= 3 || brk) {
-      const top = P.chordsUp2[cb][0];
-      const tones = [up[0], up[1], up[2], up[3], top, up[3], up[2], up[1]];
-      this.xArpA.triggerAttackRelease(tones[step % 8], '16n', time, brk ? 0.45 : 0.65);
-      if (step % 2 === 0) this.xArpB.triggerAttackRelease(tones[(step / 2 + cb) % 8], '8n', time, brk ? 0.5 : 0.7);
-    }
-
-    // --- Melodie: Strophe leise ab Stufe 2, Refrain im Höhepunkt (A mit Oktav-Schimmer) ---
+    // --- Melodie: Strophe ab Stufe 2, Hook im Höhepunkt. A: Spieluhr + Glas, B: Kalimba + Flöte ---
     const playLead = verse ? L >= 2 || brk : L >= 4 && !brk;
     if (!playLead) return;
     const events = P.leads[verse ? 0 : lead % P.leads.length];
     const cycStep = cb * 16 + step;
-    const vel = verse ? (brk ? 0.55 : 0.7) : 0.9;
+    const vel = verse ? (brk ? 0.55 : 0.75) : 0.95;
     for (let i = 0; i < events.length; i++) {
       const e = events[i];
       if (e.step !== cycStep) continue;
       const dur = e.len * this.stepDur;
-      // Strophe tiefer gesetzt: Spieluhr eine Oktave hoch, Kalimba in Originallage
-      const boxNote = verse ? transpose(e.note, 12) : e.note;
-      this.xLeadA.triggerAttackRelease(boxNote, dur, time, vel);
-      if (!verse) this.xLeadA.triggerAttackRelease(transpose(e.note, 12), dur, time + 0.012, vel * 0.3);
-      this.xLeadB.triggerAttackRelease(verse ? e.note : transpose(e.note, -12), dur, time, vel);
+      // Strophe ist tiefer notiert: Spieluhr eine Oktave hoch
+      const hi = verse ? transpose(e.note, 12) : e.note;
+      this.xLeadA.triggerAttackRelease(hi, dur, time, vel);
+      this.xGlassA.triggerAttackRelease(verse ? e.note : transpose(e.note, -12), dur * 0.95, time, verse ? vel * 0.7 : vel);
+      const lo = verse ? e.note : transpose(e.note, -12);
+      this.xLeadB.triggerAttackRelease(lo, dur, time, vel);
+      this.xFluteB.triggerAttackRelease(lo, dur * 0.95, time, verse ? vel * 0.6 : vel * 0.85);
     }
   }
 

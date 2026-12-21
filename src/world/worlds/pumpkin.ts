@@ -6,6 +6,7 @@ import { buildBackdrop, buildObstacleSkins, buildSceneryBlock, buildWagonSkins }
 export const PUMPKIN: WorldConfig = {
   id: 'pumpkin',
   name: 'Kürbis-Nacht',
+  nameB: 'Bonbon-Land',
   style: 0,
   art: { scenery: buildSceneryBlock, obstacles: buildObstacleSkins, wagons: buildWagonSkins, backdrop: buildBackdrop },
   A: {

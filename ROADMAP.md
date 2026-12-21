@@ -89,6 +89,8 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
   - [x] Etappe 3b: Fabrikviertel als zweiter Stadtteil (Gießerei mit glühenden Toren, Schlote mit Rauch, Kran mit pendelnder Kiste, Schienen ↔ überflutete Ruine mit Kanal und Seerosen, umgestürzter Kran, Bäume in den Schloten)
 - [ ] Spielzeugzimmer ↔ Monster unterm Bett (A/B, Murmel-Twist, Song, 12 Chunks)
 - [ ] Dschungel-Tempel ↔ Goldschatz-Falle (A/B, Fallen-Twist, Song, 12 Chunks)
+- [x] Welten-Menü: Knopf „WELTEN“ im Titel öffnet eine Bibliothek mit Portal-Karten (A ↔ B-Name, Rekord), kommende Welten als verschlossene Portale
+- [x] Uhrwerk-Song überarbeitet (Feedback „zu monoton“): Spieluhr-Ostinato von Anfang an, Hook mit Glas-Lead, Säge-Bass, treibender Beat, Aufzieh-Ratschen vor dem Höhepunkt
 - [x] Startmenü: Freies Spiel (zufällige Startwelt und Reihenfolge) + Level-Auswahl pro Welt mit eigenem Rekord; Song-Variation pro Besuch
 - [x] Wahrzeichen für Kürbis-Nacht (Spukvilla ↔ Lebkuchen-Schloss, Spinnennetz-Bogen ↔ Zuckerstangen-Herz) und Pixel-Reich (Pixel-Burg ↔ zerfallende Neon-Burg, Insel-Brücke mit Wasserfall ↔ Datenbrücke)
 - [ ] Nexus-Modus nach der letzten Welt
@@ -216,6 +218,9 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 21.12.2026: Zahnrad-Twist: Chunk-Typ `gear` mit genau einer offenen Spur; alle anderen Spuren sind zu – auf jeder Höhe (kein Drüberspringen, nicht auf Waggons/an Seitenwänden). Die Öffnung wird über den Abstand zum Spieler berechnet, steht also beim Eintreffen immer in der offenen Spur, auch wenn sich das Tempo ändert. In der Rost-Dimension steht das Rad still und zeigt die Lösung (Hilfe per Dimensionswechsel). Goldene Pfeile auf der offenen Spur. Rad ohne Umriss-Hülle (≈4k Dreiecke). Uhrwerk leiht keine Kürbis-Abschnitte mehr.
 - 21.12.2026: Uhrwerk-Song „Das Herz der Uhr“ (d-Moll, mystische Farben: lydische #11, neapolitanisches Es-Dur, Moll-Subdominante): Teil 1 „Aufziehen“ Halbzeit-Groove, Teil 2 „Unruh“ gebrochener Beat, Teil 3 „Glockenturm“ Hymne. Neuer Instrument-Stil `box`. In B steht die Uhr still: kein Ticken, Melodie eine Oktave tiefer auf Kalimba mit Bandschwankung.
 - 21.12.2026: Uhrwerk-Kulisse: 2 von 4 Blöcken sind Fabrikviertel (zu Zahnrad-Brücke und Rohrwerk passend), 2 Altstadt (Uhrring, Riesen-Uhrturm). Kran-Ausleger zeigt von der Straße weg, nichts hängt tiefer als 8 m über der Strecke.
+- 21.12.2026: Nutzer-Wunsch: jede neue Welt bekommt ein eigenes Signatur-Hindernis mit Takt-Mechanik (wie das Zahnrad).
+- 21.12.2026: Level-Auswahl heißt „WELTEN“ und liegt hinter einem eigenen Knopf (Bibliothek als 2-spaltiges Raster, scrollbar für viele Welten). WorldConfig hat dafür `nameB`; kommende Welten stehen in `UPCOMING_WORLDS`.
+- 21.12.2026: Uhrwerk-Song v2: Songs können ein `riff` (Ostinato, 16 Schritte) haben – läuft ab Stufe 1 und macht den Song von Anfang an erkennbar. Harmonik jetzt klarer (i–VI–VII–V mit A-Dur, phrygisches Es, Hymne in F).
 
 ## Offene Fragen
 

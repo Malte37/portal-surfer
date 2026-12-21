@@ -53,6 +53,8 @@ export interface WorldArt {
 export interface WorldConfig {
   id: string;
   name: string;
+  /** Name der B-Dimension (Welten-Menü). */
+  nameB: string;
   /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch), 2 = Uhrwerk (Metall, ticken). */
   style: number;
   A: DimColors;

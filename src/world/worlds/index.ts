@@ -6,6 +6,9 @@ import type { WorldConfig } from './WorldConfig';
 
 export const WORLDS: readonly WorldConfig[] = [PUMPKIN, PIXEL, CLOCKWORK];
 
+/** Welten, die noch kommen (im Welten-Menü als verschlossene Portale). */
+export const UPCOMING_WORLDS: readonly string[] = ['Kipp-Wüste', 'Spielzeugzimmer', 'Dschungel-Tempel'];
+
 export function worldById(id: string | null): WorldConfig | undefined {
   return WORLDS.find((w) => w.id === id);
 }

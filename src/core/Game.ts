@@ -30,7 +30,7 @@ import type { ChunkItem } from '../world/Chunk';
 import { BeatClock } from '../audio/BeatClock';
 import { AudioEngine } from '../audio/AudioEngine';
 import { collides, inDim, isFree, obstacleLength, otherDim, type PlayerProbe } from '../world/Collision';
-import { WorldPlan, WORLDS, type PlayMode } from '../world/worlds';
+import { WorldPlan, UPCOMING_WORLDS, WORLDS, type PlayMode } from '../world/worlds';
 import { hazardCrumble, hazardStyle } from '../render/hazards';
 import type { WorldConfig } from '../world/worlds/WorldConfig';
 import { DimensionSystem, forcingThreat, isPerfectTime } from '../dimension/DimensionSystem';
@@ -363,7 +363,7 @@ export class Game {
       this.audio.sfx?.setCollapse(100, false);
       const hexCss = (n: number): string => '#' + n.toString(16).padStart(6, '0');
       this.screens.showTitle(
-        { freeBest: this.save.data.bestScore, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, best: this.save.best(w.id), color: hexCss(w.A.edge), colorB: hexCss(w.B.edge) })) },
+        { freeBest: this.save.data.bestScore, upcoming: UPCOMING_WORLDS, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, nameB: w.nameB, best: this.save.best(w.id), color: hexCss(w.A.edge), colorB: hexCss(w.B.edge) })) },
         (world) => {
           this.audio.sfx?.uiClick();
           this.mode = world ? 'level' : 'free';
