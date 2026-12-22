@@ -17,6 +17,7 @@ export class Hud {
   private readonly gainEl: HTMLDivElement;
   /** Pause-Knopf gedrückt. */
   onPause: (() => void) | null = null;
+  private statsAt = 0;
   private gainSum = 0;
   private gainAt = 0;
   private last = { score: -1, dist: -1, bar: -1, combo: -1, cue: -1, glitch: -1, boost: -1, bstate: '' };
@@ -71,13 +72,17 @@ export class Hud {
   }
 
   setStats(score: number, distance: number, collapse: number): void {
+    // Zahlen nur 10× pro Sekunde: jede Änderung zeichnet den Text samt Leuchten neu
+    const now = performance.now();
+    const due = now - this.statsAt >= 100 || score < this.last.score;
+    if (due) this.statsAt = now;
     const s = Math.floor(score);
-    if (s !== this.last.score) {
+    if (due && s !== this.last.score) {
       this.last.score = s;
-      this.scoreEl.textContent = s.toLocaleString('de-DE');
+      this.scoreEl.textContent = thousands(s);
     }
     const d = Math.floor(distance);
-    if (d !== this.last.dist) {
+    if (due && d !== this.last.dist) {
       this.last.dist = d;
       this.distEl.textContent = `${d} m`;
     }
@@ -88,7 +93,7 @@ export class Hud {
       this.barFill.classList.toggle('danger', b < 30);
     }
     // Kollaps-Glitch am unteren Rand: je näher, desto höher
-    const g = Math.round(Math.max(0, 1 - collapse / 100) * 100) / 100;
+    const g = Math.round(Math.max(0, 1 - collapse / 100) * 25) / 25;
     if (g !== this.last.glitch) {
       this.last.glitch = g;
       this.glitchEl.style.height = `${8 + g * 34}vh`;
@@ -200,6 +205,11 @@ export class Hud {
     void this.el.offsetWidth;
     this.el.classList.add('crash-flash');
   }
+}
+
+/** 12345 → 12.345 (toLocaleString ist auf dem iPhone teuer). */
+function thousands(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+$)/g, '.');
 }
 
 function div(cls: string): HTMLDivElement {

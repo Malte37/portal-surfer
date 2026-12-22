@@ -130,6 +130,7 @@ Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 
 - `BeatClock` nutzt `Tone.Transport` (150 BPM) als einzige Zeitquelle für Beats. Spawner und Perfect-Fenster lesen von dort.
 - Pro Welt: zwei `Tone.Part`-Spuren mit identischem Pattern, unterschiedlichen Synths; beide laufen immer, `Tone.Gain`-Crossfade 80 ms.
+- Rechenzeit: Instrumente hängen in `Rack`s (Song-Stil × Dimension), nur das hörbare ist eingesteckt; Noten des stummen werden gemerkt und beim Wechsel fortgesetzt. Seltene Klänge und Effekte hängen an einem `Gate`. Neue Instrumente immer über `rack(...)`/`Gate` anschließen, nie direkt an die Busse.
 - iOS: Audio startet erst nach dem ersten Tippen (`Tone.start()` im Start-Tap). Wenn vorhanden, `navigator.audioSession.type = 'playback'`, damit der Lautlos-Schalter die Musik nicht stumm macht.
 
 ## Eingabe

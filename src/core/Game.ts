@@ -8,6 +8,7 @@ import { ShiftFX } from '../render/ShiftFX';
 import { CameraRig } from '../render/CameraRig';
 import { SpeedLines } from '../render/SpeedLines';
 import { JetParticles } from '../render/Particles';
+import { JetTrail } from '../render/JetTrail';
 import { Ambient } from '../render/Ambient';
 import { GroundFog } from '../render/GroundFog';
 import { Powers, POWER_NAMES } from '../player/Powers';
@@ -123,6 +124,10 @@ export class Game {
   private readonly rig: CameraRig;
   private readonly speedLines = new SpeedLines();
   private readonly jets = new JetParticles();
+  private readonly trail = new JetTrail();
+  /** Noch so viele Bilder zeichnen, obwohl Pause ist (danach steht das Bild). */
+  private pauseDraws = 0;
+  private touchedAt = 0;
   private readonly screens: Screens;
   private readonly hud: Hud;
   private readonly debug: DebugOverlay | null;
@@ -163,7 +168,7 @@ export class Game {
   private maxCombo = 1;
   private dying = 0;
 
-  constructor(root: HTMLElement) {
+  constructor(private readonly root: HTMLElement) {
     this.gfx = new Renderer(root);
     this.fog = this.gfx.scene.fog as THREE.Fog;
     this.rig = new CameraRig(this.gfx.camera);
@@ -215,7 +220,7 @@ export class Game {
 
     this.sparks.setColor(0xffc23a);
     scene.add(this.sparks.mesh);
-    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh);
+    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh, this.trail.mesh);
     scene.add(this.backdrop.sky, this.backdrop.skyline, this.scenery.root);
     this.ambient = new Ambient(this.world.A.edge, this.world.B.edge);
     scene.add(this.ambient.points, this.groundFog.mesh);
@@ -251,7 +256,15 @@ export class Game {
 
     // Audio: Tone.js im Hintergrund vorladen, bei jeder Berührung (Capture) freischalten/fortsetzen
     setTimeout(() => this.audio.preload(), 300);
-    root.addEventListener('pointerdown', () => this.audio.unlock(), { capture: true });
+    root.addEventListener(
+      'pointerdown',
+      () => {
+        this.touchedAt = performance.now();
+        this.audio.unlock();
+      },
+      { capture: true },
+    );
+    window.addEventListener('resize', () => (this.pauseDraws = 3));
     this.audio.setVolumes(this.save.data.settings.music, this.save.data.settings.sfx);
     this.clock.setSource(() => this.audio.music?.time() ?? null);
     this.audio.onReady = () => {
@@ -278,6 +291,7 @@ export class Game {
       } else {
         // Im Lauf: Pause-Bildschirm, erst nach Tippen + Countdown geht es weiter
         if (!this.paused) this.audio.resume();
+        this.pauseDraws = 3;
         this.loop.start();
       }
     });
@@ -328,6 +342,8 @@ export class Game {
   private pause(): void {
     if (this.paused || !DEBUG.autoPause) return;
     this.paused = true;
+    this.pauseDraws = 2;
+    this.root.classList.add('is-paused');
     this.resumeIn = 0;
     this.audio.suspend();
     this.screens.showPause(() => {
@@ -342,6 +358,7 @@ export class Game {
     this.screens.setPauseCount(Math.ceil(this.resumeIn));
     if (this.resumeIn <= 0) {
       this.paused = false;
+      this.root.classList.remove('is-paused');
       this.screens.hidePause();
       this.audio.resume();
     }
@@ -459,6 +476,7 @@ export class Game {
     this.hud.setCombo(1);
     this.hud.setBoost(this.boost.value, false, false);
     this.speed = this.baseSpeed();
+    this.trail.reset();
     this.model.body.rotation.set(0, 0, 0);
     this.flip = 0;
     this.hud.show(true);
@@ -708,6 +726,8 @@ export class Game {
   private setJetColor(c: number): void {
     this.model.setJetColor(c);
     this.jets.setColor(c);
+    this.trail.setColor(c);
+    this.track.setBoardColor(c);
   }
 
   // ---------- Spielschleife ----------
@@ -813,7 +833,12 @@ export class Game {
     if (this.paused) {
       dt = 0;
       this.updatePause(realDt);
+      // Das Bild steht: nicht jedes Mal neu zeichnen
+      if (this.paused && this.pauseDraws-- <= 0) return;
     }
+    // Menü ohne Berührung: halbe Bildrate reicht
+    const menu = this.state === 'title' || this.state === 'gameover';
+    this.loop.maxFps = menu && performance.now() - this.touchedAt > TUNING.render.idleAfter * 1000 ? 30 : 60;
     this.t += dt;
     if (this.state === 'run' && !this.paused) {
       this.updateRun(dt, realDt);
@@ -835,7 +860,7 @@ export class Game {
     this.bend.update(dt, this.state === 'title' ? 0 : this.round, this.state === 'title' ? 8 : this.speed);
     this.updateRoll(dt);
     this.backdrop.update(dt, this.tmpCol, this.fog.color, this.night, this.gfx.camera, this.wave.dimT, rollAt(1e4) - rollAt(TUNING.roll.camAt) * TUNING.roll.camRoll);
-    this.gfx.fx.radial = Math.max(this.model.boost, this.tunnel.inside * TUNING.tunnel.blur);
+    this.gfx.fx.radial = Math.max(this.model.boost, this.tunnel.inside * TUNING.tunnel.blur, this.state === 'run' && this.gfx.quality.lowRate ? TUNING.render.lowRateBlur : 0);
     this.model.cruise = this.tunnel.inside;
     this.rig.tunnel = this.tunnel.inside;
     this.gfx.fx.night = this.night;
@@ -848,7 +873,7 @@ export class Game {
     this.backdrop.updateViews();
     this.obstacles.updateViews();
     this.pickups.updateViews();
-    this.gfx.render(realDt);
+    this.gfx.render(menu ? 0 : realDt);
     if (this.debug) {
       const info = this.gfx.renderer.info.render;
       const th = forcingThreat(this.obstacles.active, this.player.occupiedLane, this.dim.active, this.speed);
@@ -875,6 +900,8 @@ export class Game {
     this.model.update(dt);
     this.model.updateNozzles();
     this.jets.update(dt, 0, this.model.nozzleWorld, false);
+    this.trail.reset();
+    this.track.setBoard(0, 0.3, 0.3, 0);
     this.speedLines.update(dt, 0);
     const cam = this.gfx.camera;
     cam.position.set(0, 2.1, 5.6);
@@ -1390,6 +1417,8 @@ export class Game {
     this.model.update(dt, 0.8 + (this.speed / TUNING.speed.max) * 0.8);
     this.model.updateNozzles();
     this.jets.update(dt, this.speed, this.model.nozzleWorld, true);
+    this.trail.update(dt, this.speed, this.model.nozzleWorld, this.model.boost);
+    this.track.setBoard(p.x, 0.9, p.y, this.model.boost);
     this.sparks.update(dt, this.speed, this.model.nozzleWorld, false);
   }
 }

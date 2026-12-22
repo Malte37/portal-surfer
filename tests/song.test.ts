@@ -106,9 +106,9 @@ describe('Run-Ablauf und Arrangement', () => {
     expect(keyForRound(3)).toBeGreaterThan(0);
   });
 
-  it('Intensität: Einstieg ruhig, Aufbau mit Riser, Höhepunkt voll, Portal als Pause', () => {
-    expect(arrangementAt(0, 1).level).toBe(0);
-    expect(arrangementAt(2, 1).level).toBe(1);
+  it('Intensität: Song ab Sekunde 0 da, Aufbau mit Riser, Höhepunkt voll, Portal als Pause', () => {
+    expect(arrangementAt(0, 1).level).toBeGreaterThanOrEqual(2);
+    expect(arrangementAt(2, 1).level).toBeGreaterThanOrEqual(2);
     const build = arrangementAt(2 + 12 + 3, 1); // Slot 3, letzter Takt
     expect(build.riser).toBe(true);
     expect(arrangementAt(2 + 16, 1).level).toBe(4);

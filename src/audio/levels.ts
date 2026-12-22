@@ -49,11 +49,12 @@ export function arrangementAt(bar: number, combo: number): Arrangement {
   const comboBonus = combo >= 4 ? 1 : 0;
   switch (s.phase) {
     case 'leadin':
-      a.level = 0;
+      // Auftakt: Song ist ab der ersten Sekunde voll da
+      a.level = 3;
+      a.crash = bar === 0;
       break;
     case 'intro':
-      // Neue Runde startet direkt mit Groove, Runde 1 langsamer
-      a.level = s.round === 0 ? (s.barInSlot < 2 ? 1 : 2) : 2;
+      a.level = 2;
       a.crash = s.round > 0 && s.barInSlot === 0;
       break;
     case 'build':

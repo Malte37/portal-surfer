@@ -114,7 +114,7 @@ export class PostFX {
         {
           // Nachschärfen: Unterschied zu den 4 Nachbarn verstärken, begrenzt (keine hellen Säume). Läuft auch
           // während des Farbsaums, sonst würde das Bild bei jedem Sprung kurz weich.
-          vec3 m = S(uv).rgb;
+          vec3 m = uChroma > 0.0005 || sband > 0.002 ? S(uv).rgb : c;
           vec3 nb = S(uv + vec2(uTexel.x, 0.0)).rgb + S(uv - vec2(uTexel.x, 0.0)).rgb + S(uv + vec2(0.0, uTexel.y)).rgb + S(uv - vec2(0.0, uTexel.y)).rgb;
           c = max(vec3(0.0), c + clamp((m - nb * 0.25) * uSharpen, -0.1, 0.1));
         }

@@ -39,6 +39,11 @@ export class AutoQuality {
     return this.maxPixelRatio * this.scale;
   }
 
+  /** Das System begrenzt auf 30 Bilder (Stromsparmodus). */
+  get lowRate(): boolean {
+    return this.target === 30;
+  }
+
   get bloom(): boolean {
     return this.level < LAST;
   }

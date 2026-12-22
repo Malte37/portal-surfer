@@ -167,6 +167,8 @@ html, body {
   background: repeating-linear-gradient(0deg, rgba(0,0,0,0) 0 6px, rgba(255,46,99,0.25) 6px 8px, rgba(0,0,0,0) 8px 15px, rgba(63,232,255,0.18) 15px 16px);
   animation: glitchShift 0.18s step-end infinite;
 }
+/* Pause: nichts bewegt sich, der Akku ruht */
+.is-paused .collapse-glitch::before, .is-paused .hud *, .is-paused .boost-edge, .is-paused .tap-hint-run { animation-play-state: paused !important; }
 @keyframes glitchShift { 0% { transform: translateY(0); } 33% { transform: translateY(3px); } 66% { transform: translateY(9px); } }
 
 .swallow {

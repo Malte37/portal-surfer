@@ -1,6 +1,7 @@
 // Synthetische Soundeffekte. Alle Synths werden einmal angelegt und wiederverwendet.
 import type * as ToneNS from 'tone';
 import { TUNING } from '../config/tuning';
+import { Gate } from './Gate';
 
 type T = typeof ToneNS;
 
@@ -61,15 +62,42 @@ export class Sfx {
   private readonly click: ToneNS.Synth;
   private jetOn = false;
 
+  /** Schleuse je Instrument (öffnet in at()). */
+  private readonly gates = new Map<object, Gate>();
+  private readonly jetGate: Gate;
+  private readonly rumbleGate: Gate;
+  private readonly riserGate: Gate;
+  private readonly grindGate: Gate;
+
   constructor(
     private readonly Tone: T,
     destination: ToneNS.InputNode,
   ) {
     const t = Tone;
     this.out = new t.Gain(1).connect(destination);
+    // Jeder Klang hängt an einer Schleuse: eingesteckt nur, solange er klingt (spart Rechenzeit und Akku)
+    const gate = (tail: number): Gate => new Gate(t, this.out, tail);
+    const jet = (this.jetGate = gate(0.5));
+    const rumble = (this.rumbleGate = gate(0.5));
+    const riser = (this.riserGate = gate(0.3));
+    const shift = gate(1.6);
+    const bell = gate(2.6);
+    const sparkle = gate(0.6);
+    const jump = gate(1);
+    const land = gate(0.6);
+    const lane = gate(0.5);
+    const spin = gate(0.7);
+    const crash = gate(2);
+    const grind = (this.grindGate = gate(0.4));
+    const clack = gate(0.4);
+    const flick = gate(0.4);
+    const boost = gate(1.5);
+    const near = gate(0.6);
+    const shard = gate(0.7);
+    const click = gate(0.4);
 
     // Düse: rauschender Schub + tiefes Brummen, Tonhöhe folgt dem Tempo
-    this.jetGain = new t.Gain(0).connect(this.out);
+    this.jetGain = new t.Gain(0).connect(jet.input);
     this.jetNoiseFilter = new t.Filter({ type: 'lowpass', frequency: 900, Q: 1.2 }).connect(this.jetGain);
     new t.Noise('pink').connect(this.jetNoiseFilter).start();
     const jetOscFilter = new t.Filter({ type: 'lowpass', frequency: 320 }).connect(this.jetGain);
@@ -77,19 +105,19 @@ export class Sfx {
     this.jetOsc = new t.Oscillator({ type: 'sawtooth', frequency: 55 }).connect(jetOscGain).start();
 
     // Kollaps-Grollen: lauter, je näher
-    this.rumbleGain = new t.Gain(0).connect(this.out);
+    this.rumbleGain = new t.Gain(0).connect(rumble.input);
     const rumbleFilter = new t.Filter({ type: 'lowpass', frequency: 140, Q: 2 }).connect(this.rumbleGain);
     new t.Noise('brown').connect(rumbleFilter).start();
 
     // Riser vor Riss-Wänden: Rauschen + steigender Ton
-    this.riserGain = new t.Gain(0).connect(this.out);
+    this.riserGain = new t.Gain(0).connect(riser.input);
     this.riserFilter = new t.Filter({ type: 'bandpass', frequency: 400, Q: 2.5 }).connect(this.riserGain);
     new t.Noise('white').connect(this.riserFilter).start();
-    this.riserOscGain = new t.Gain(0).connect(this.out);
+    this.riserOscGain = new t.Gain(0).connect(riser.input);
     this.riserOsc = new t.Oscillator({ type: 'triangle', frequency: 200 }).connect(this.riserOscGain).start();
 
     // Dimensionssprung: dezentes Schimmern – leises Luftfegen + weicher Zweiklang im Hall
-    const shiftVerb = new t.Reverb({ decay: 1.2, wet: 0.45 }).connect(this.out);
+    const shiftVerb = new t.Reverb({ decay: 1.2, wet: 0.45 }).connect(shift.input);
     this.shiftFilter = new t.Filter({ type: 'bandpass', frequency: 1500, Q: 0.9 }).connect(shiftVerb);
     this.shiftNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.03, decay: 0.16, sustain: 0 }, volume: -14 }).connect(this.shiftFilter);
     this.shiftTone = new t.PolySynth(t.Synth, {
@@ -99,7 +127,7 @@ export class Sfx {
     }).connect(shiftVerb);
 
     // Perfect / Rettung: Glocke + Funkeln
-    const bellVerb = new t.Reverb({ decay: 1.6, wet: 0.3 }).connect(this.out);
+    const bellVerb = new t.Reverb({ decay: 1.6, wet: 0.3 }).connect(bell.input);
     this.bell = new t.PolySynth(t.FMSynth, {
       harmonicity: 4,
       modulationIndex: 6,
@@ -107,34 +135,34 @@ export class Sfx {
       modulationEnvelope: { attack: 0.001, decay: 0.2, sustain: 0, release: 0.2 },
       volume: -9,
     }).connect(bellVerb);
-    const sparkleFilter = new t.Filter({ type: 'highpass', frequency: 9000 }).connect(this.out);
+    const sparkleFilter = new t.Filter({ type: 'highpass', frequency: 9000 }).connect(sparkle.input);
     this.sparkle = new t.NoiseSynth({ envelope: { attack: 0.001, decay: 0.18, sustain: 0 }, volume: -16 }).connect(sparkleFilter);
 
     // Sprung: Düsenstoß – anschwellendes, sich öffnendes Rauschen + tiefer Schub-Puls
-    this.jumpFilter = new t.Filter({ type: 'lowpass', frequency: 500, Q: 1.4 }).connect(this.out);
+    this.jumpFilter = new t.Filter({ type: 'lowpass', frequency: 500, Q: 1.4 }).connect(jump.input);
     this.jumpNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.012, decay: 0.34, sustain: 0 }, volume: -13 }).connect(this.jumpFilter);
-    this.jumpSub = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.003, decay: 0.16, sustain: 0, release: 0.04 }, volume: -12 }).connect(this.out);
+    this.jumpSub = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.003, decay: 0.16, sustain: 0, release: 0.04 }, volume: -12 }).connect(jump.input);
     // Landung: weicher, tiefer Aufsetzer + kurzes Schleifen
-    this.landThump = new t.MembraneSynth({ pitchDecay: 0.04, octaves: 2.5, envelope: { attack: 0.002, decay: 0.18, sustain: 0, release: 0.05 }, volume: -13 }).connect(this.out);
-    const skidFilter = new t.Filter({ type: 'bandpass', frequency: 1100, Q: 1.1 }).connect(this.out);
+    this.landThump = new t.MembraneSynth({ pitchDecay: 0.04, octaves: 2.5, envelope: { attack: 0.002, decay: 0.18, sustain: 0, release: 0.05 }, volume: -13 }).connect(land.input);
+    const skidFilter = new t.Filter({ type: 'bandpass', frequency: 1100, Q: 1.1 }).connect(land.input);
     this.landSkid = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.004, decay: 0.12, sustain: 0 }, volume: -24 }).connect(skidFilter);
     // Spurwechsel: kurzes Luft-„Fwip“ zur Seite, Stereo in Fahrtrichtung
-    this.lanePan = new t.Panner(0).connect(this.out);
+    this.lanePan = new t.Panner(0).connect(lane.input);
     this.laneFilter = new t.Filter({ type: 'bandpass', frequency: 1200, Q: 0.9 }).connect(this.lanePan);
     this.laneNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.018, decay: 0.11, sustain: 0 }, volume: 3 }).connect(this.laneFilter);
     // Trick: Wirbel, der einmal durchs Stereobild fegt
-    this.spinPan = new t.Panner(0).connect(this.out);
+    this.spinPan = new t.Panner(0).connect(spin.input);
     this.spinFilter = new t.Filter({ type: 'bandpass', frequency: 800, Q: 1.6 }).connect(this.spinPan);
     this.spin = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.05, decay: 0.3, sustain: 0 }, volume: -1 }).connect(this.spinFilter);
 
     // Crash und Game Over
-    const crunchDist = new t.Distortion(0.6).connect(this.out);
+    const crunchDist = new t.Distortion(0.6).connect(crash.input);
     const crunchFilter = new t.Filter({ type: 'lowpass', frequency: 1400 }).connect(crunchDist);
     this.crunch = new t.NoiseSynth({ noise: { type: 'brown' }, envelope: { attack: 0.002, decay: 0.45, sustain: 0 }, volume: -6 }).connect(crunchFilter);
-    this.boom = new t.MembraneSynth({ pitchDecay: 0.12, octaves: 5, envelope: { attack: 0.001, decay: 0.8, sustain: 0, release: 0.4 }, volume: -4 }).connect(this.out);
+    this.boom = new t.MembraneSynth({ pitchDecay: 0.12, octaves: 5, envelope: { attack: 0.001, decay: 0.8, sustain: 0, release: 0.4 }, volume: -4 }).connect(crash.input);
     // Grind: hohles metallisches Singen (unharmonische Teiltöne wie ein angeschlagenes Rohr)
     // + weiches Rutsch-Rauschen. Tonhöhe folgt dem Tempo. Pfosten klacken im Achteltakt.
-    this.grindGain = new t.Gain(0).connect(this.out);
+    this.grindGain = new t.Gain(0).connect(grind.input);
     const grindHp = new t.Filter({ type: 'highpass', frequency: 280 }).connect(this.grindGain);
     const grindVib = new t.Vibrato({ frequency: 9, depth: 0.04 }).connect(grindHp);
     const partials: [number, number][] = [[1, 0.5], [2.71, 0.22], [4.13, 0.1]];
@@ -145,33 +173,50 @@ export class Sfx {
     this.grindHiss = new t.Filter({ type: 'bandpass', frequency: 2400, Q: 0.8 }).connect(grindHp);
     const hissGain = new t.Gain(0.5).connect(this.grindHiss);
     new t.Noise('pink').connect(hissGain).start();
-    this.clackPing = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.02 }, volume: -20 }).connect(this.out);
-    this.clackThock = new t.MembraneSynth({ pitchDecay: 0.01, octaves: 1.5, envelope: { attack: 0.001, decay: 0.05, sustain: 0 }, volume: -16 }).connect(this.out);
-    const clackFilter = new t.Filter({ type: 'bandpass', frequency: 3800, Q: 1.5 }).connect(this.out);
+    this.clackPing = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.02 }, volume: -20 }).connect(clack.input);
+    this.clackThock = new t.MembraneSynth({ pitchDecay: 0.01, octaves: 1.5, envelope: { attack: 0.001, decay: 0.05, sustain: 0 }, volume: -16 }).connect(clack.input);
+    const clackFilter = new t.Filter({ type: 'bandpass', frequency: 3800, Q: 1.5 }).connect(clack.input);
     this.clackNoise = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.025, sustain: 0 }, volume: -18 }).connect(clackFilter);
 
     // Kickflip: kurzes Holz-Klacken + Luftschnippen
-    this.flick = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.001, decay: 0.035, sustain: 0, release: 0.01 }, volume: -14 }).connect(this.out);
-    const flickFilter = new t.Filter({ type: 'highpass', frequency: 2500 }).connect(this.out);
+    this.flick = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.001, decay: 0.035, sustain: 0, release: 0.01 }, volume: -14 }).connect(flick.input);
+    const flickFilter = new t.Filter({ type: 'highpass', frequency: 2500 }).connect(flick.input);
     this.flickNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.005, decay: 0.12, sustain: 0 }, volume: -12 }).connect(flickFilter);
     // Boost: aufreißendes Rauschen, tiefer Absacker, heller Akkord-Stich (d-Moll)
-    this.boostFilter = new t.Filter({ type: 'lowpass', frequency: 300, Q: 2 }).connect(this.out);
+    this.boostFilter = new t.Filter({ type: 'lowpass', frequency: 300, Q: 2 }).connect(boost.input);
     this.boostNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.05, decay: 0.7, sustain: 0 }, volume: -8 }).connect(this.boostFilter);
-    this.boostSub = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.003, decay: 0.6, sustain: 0, release: 0.1 }, volume: -6 }).connect(this.out);
-    const chordFilter = new t.Filter({ type: 'lowpass', frequency: 3200 }).connect(this.out);
+    this.boostSub = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.003, decay: 0.6, sustain: 0, release: 0.1 }, volume: -6 }).connect(boost.input);
+    const chordFilter = new t.Filter({ type: 'lowpass', frequency: 3200 }).connect(boost.input);
     this.boostChord = new t.PolySynth(t.Synth, {
       oscillator: { type: 'fatsawtooth', count: 2, spread: 25 },
       envelope: { attack: 0.005, decay: 0.45, sustain: 0, release: 0.2 },
       volume: -20,
     }).connect(chordFilter);
     // Knapp vorbei: Doppler-Fegen von einer Seite zur anderen
-    this.nearPan = new t.Panner(0).connect(this.out);
+    this.nearPan = new t.Panner(0).connect(near.input);
     this.nearFilter = new t.Filter({ type: 'bandpass', frequency: 1800, Q: 1.5 }).connect(this.nearPan);
     this.nearNoise = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.02, decay: 0.2, sustain: 0 }, volume: 2 }).connect(this.nearFilter);
     // Durchbrechen: Splittern
-    const shardFilter = new t.Filter({ type: 'highpass', frequency: 5000 }).connect(this.out);
+    const shardFilter = new t.Filter({ type: 'highpass', frequency: 5000 }).connect(shard.input);
     this.shards = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.22, sustain: 0 }, volume: -14 }).connect(shardFilter);
-    this.click = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0 }, volume: -14 }).connect(this.out);
+    this.click = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0 }, volume: -14 }).connect(click.input);
+    const owners: [Gate, object[]][] = [
+      [shift, [this.shiftNoise, this.shiftTone]],
+      [bell, [this.bell]],
+      [sparkle, [this.sparkle]],
+      [jump, [this.jumpNoise, this.jumpSub]],
+      [land, [this.landThump, this.landSkid]],
+      [lane, [this.laneNoise]],
+      [spin, [this.spin]],
+      [crash, [this.crunch, this.boom]],
+      [clack, [this.clackPing, this.clackThock, this.clackNoise]],
+      [flick, [this.flick, this.flickNoise]],
+      [boost, [this.boostNoise, this.boostSub, this.boostChord]],
+      [near, [this.nearNoise]],
+      [shard, [this.shards]],
+      [click, [this.click]],
+    ];
+    for (const [g, list] of owners) for (const k of list) this.gates.set(k, g);
   }
 
   /** Letzte Startzeit je Instrument: Tone verlangt streng steigende Zeiten. */
@@ -182,6 +227,7 @@ export class Sfx {
     const last = this.lastStart.get(inst) ?? -1;
     const t = time > last + 0.002 ? time : last + 0.002;
     this.lastStart.set(inst, t);
+    this.gates.get(inst)?.wake(t);
     return t;
   }
 
@@ -202,6 +248,7 @@ export class Sfx {
   setJet(speed: number, active: boolean): void {
     this.safe(() => {
       const now = this.Tone.immediate();
+      if (active) this.jetGate.wake(now + 0.5);
       const k = Math.min(1, Math.max(0, (speed - TUNING.speed.start) / (TUNING.speed.max - TUNING.speed.start)));
       this.jetNoiseFilter.frequency.rampTo(600 + k * 2400, 0.12, now);
       this.jetOsc.frequency.rampTo(45 + k * 55, 0.12, now);
@@ -218,6 +265,7 @@ export class Sfx {
   setCollapse(value: number, active: boolean): void {
     this.safe(() => {
       const k = active ? Math.max(0, (55 - value) / 55) : 0;
+      if (k > 0) this.rumbleGate.wake(this.Tone.immediate() + 0.5);
       this.rumbleGain.gain.rampTo(k * k * 0.9, 0.15);
     });
   }
@@ -227,6 +275,7 @@ export class Sfx {
     this.safe(() => {
       const now = this.Tone.immediate();
       const end = now + Math.max(0.2, duration);
+      this.riserGate.wake(end);
       for (const p of [this.riserGain.gain, this.riserOscGain.gain, this.riserFilter.frequency, this.riserOsc.frequency]) p.cancelScheduledValues(now);
       this.riserFilter.frequency.setValueAtTime(350, now);
       this.riserFilter.frequency.exponentialRampToValueAtTime(7000, end);
@@ -376,6 +425,7 @@ export class Sfx {
     this.safe(() => {
       if (on === this.grindOn) return;
       this.grindOn = on;
+      this.grindGate.wake(this.Tone.immediate() + (on ? 0.5 : 0));
       this.grindGain.gain.rampTo(on ? 0.13 : 0, on ? 0.04 : 0.12, this.Tone.immediate());
     });
   }
@@ -483,6 +533,7 @@ export class Sfx {
   setGrindSpeed(speed: number): void {
     this.safe(() => {
       const now = this.Tone.immediate();
+      if (this.grindOn) this.grindGate.wake(now + 0.5);
       const base = 520 + speed * 6;
       const ratios = [1, 2.71, 4.13];
       for (let i = 0; i < this.grindOscs.length; i++) this.grindOscs[i].frequency.rampTo(base * ratios[i], 0.1, now);

@@ -241,6 +241,12 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 22.12.2026: Bild in Bewegung (Nutzerwunsch): Auto-Qualität konnte bisher nur senken (bis auf ein Viertel der Pixel) und tat das auch im Stromsparmodus – jetzt feine Stufen, die zurückkommen. Weniger Dunst, Boost-Unschärfe nur am Rand, Bodenmuster flimmern nicht mehr, gleichmäßigere Bildzeit.
 - 22.12.2026: Kamera fuhr beim Ausweichen durch Flummi, Wände und Riesenrad (Bild kurz schwarz) – die versinken bzw. heben sich jetzt direkt hinter der Figur.
 - 22.12.2026: Fertige Arbeit geht immer ohne Rückfrage auf `main` (Nutzer).
+- 22.12.2026: Unsichtbares Zahnrad (Schaden „aus der Luft“): nachträglich angelegte Pool-Teile hatten das Aussehen der Startwelt. Aussehen wird jetzt bei jedem Einsatz gesetzt; Test `tests/obstacles.test.ts`.
+- 22.12.2026: Song ist ab der ersten Sekunde voll da (Auftakt Stufe 3 statt nur Pad). Pegel werden nach dem Start mehrmals auf demselben Weg gesetzt wie beim Dimensionswechsel (iOS).
+- 22.12.2026: Strom: Es spielt nur noch die hörbare Instrumentengruppe (Welt + Dimension), seltene Klänge sind nur beim Klingen eingesteckt. Tonlast in Chrome gemessen: 98 % → rund 36 % eines Kerns, im Menü fast null. Bildrate höchstens 60 (auch auf 120-Hz-iPhones), ruhendes Menü 30, Pause zeichnet gar nicht. HUD-Zahlen 10× pro Sekunde.
+- 22.12.2026: Stromsparmodus: iOS begrenzt Web-Apps auf 30 Bilder/s, das lässt sich nicht umgehen. Leichte Randunschärfe überbrückt die Sprünge.
+- 22.12.2026: Optik: Leuchtspuren der Düsen, Lichtschein des Boards auf der Straße, Licht läuft im Beat den Straßenrand entlang. Bildkosten im Software-Renderer unverändert.
+- 22.12.2026: Nach der Pause sprang die Spielzeit um den Countdown vor – Song und Strecke laufen jetzt genau an der Pausenstelle weiter.
 
 ## Offene Fragen
 

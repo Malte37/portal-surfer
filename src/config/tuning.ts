@@ -212,6 +212,8 @@ export const TUNING = {
   fx: {
     speedLineCount: 60,
     speedLinesFrom: 24, // m/s ab hier sichtbar
+    /** Leuchtspur der Düsen: Punkte, Abstand (s), Breite, Deckkraft, Wegdriften (m/s fest + Anteil vom Tempo). */
+    trail: { points: 18, step: 0.028, width: 0.13, opacity: 0.5, drift: 5, driftPerSpeed: 0.16 },
     jetParticles: 90,
     jetRate: 140, // Partikel pro Sekunde
     jetLife: 0.16, // s
@@ -326,6 +328,15 @@ export const TUNING = {
     bloomStrength: 0.85,
     /** Radial-Blur beim Boost (0..1). */
     boostBlur: 0.4,
+    /** Stromsparmodus (30 Bilder/s): leichte Randunschärfe überbrückt die größeren Sprünge am Bildrand. */
+    lowRateBlur: 0.9,
+    /** Menüs: nach so vielen Sekunden ohne Berührung nur noch 30 Bilder/s. */
+    idleAfter: 6,
+    /** Lichtschein des Boards auf der Straße. */
+    underglow: 0.55,
+    /** Licht läuft im Beat den Straßenrand entlang: Stärke, Abstand der Pulse (m). */
+    edgeRun: 0.9,
+    edgeRunGap: 36,
     /** Radial-Blur nur am Bildrand: ab hier bis hier (Abstand zur Mitte) – Strecke und Figur bleiben scharf. */
     blurFrom: 0.3,
     blurTo: 0.62,

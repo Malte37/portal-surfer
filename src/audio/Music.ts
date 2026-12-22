@@ -3,6 +3,8 @@
 import type * as ToneNS from 'tone';
 import { TUNING } from '../config/tuning';
 import { melodyEvents, transpose, type NoteEvent, type SongDef, type SongPart } from './songs/SongDef';
+import { Gate } from './Gate';
+import { Rack } from './Rack';
 import { arrangementAt, partForRound } from './levels';
 
 /** Song-Teil in einer Tonart, fertig umgerechnet (wird zwischengespeichert). */
@@ -97,7 +99,16 @@ export class Music {
   private readonly busA: ToneNS.Gain;
   private readonly busB: ToneNS.Gain;
   private dimNow: 'A' | 'B' = 'A';
-  private gainFix = false;
+  /** Sekunden (Audio-Uhr), zu denen die Pegel nach dem Start noch einmal gesetzt werden. */
+  private readonly gainChecks: number[] = [];
+  private gainBase = 0;
+  /** Instrumente je Song-Stil und Dimension; nur die hörbaren sind eingesteckt. */
+  private readonly racks = new Map<string, { A: Rack; B: Rack }>();
+  private style = '';
+  private sleepAt = 0;
+  /** Songposition beim Anhalten (s). */
+  private pausedAt: number | null = null;
+  private awake = true;
   private readonly duck: ToneNS.Gain;
   private readonly filter: ToneNS.Filter;
   readonly out: ToneNS.Gain;
@@ -218,7 +229,7 @@ export class Music {
   constructor(
     private readonly Tone: T,
     songs: SongDef[],
-    destination: ToneNS.InputNode,
+    private readonly destination: ToneNS.InputNode,
   ) {
     const t = Tone;
     const song = songs[0];
@@ -266,11 +277,54 @@ export class Music {
     const hatFilter = new t.Filter({ type: 'highpass', frequency: 7500 }).connect(drums);
     this.hat = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.035, sustain: 0 }, volume: DB.hat }).connect(hatFilter);
     this.openHat = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.002, decay: 0.28, sustain: 0 }, volume: DB.openHat }).connect(hatFilter);
-    const crashFilter = new t.Filter({ type: 'highpass', frequency: 4500 }).connect(drums);
+    // Selten gespielte Klänge stecken nur im Mix, solange sie klingen
+    const crashGate = new Gate(t, drums, 2.2);
+    const crashFilter = new t.Filter({ type: 'highpass', frequency: 4500 }).connect(crashGate.input);
     this.crashCym = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.002, decay: 1.8, sustain: 0 }, volume: DB.crash }).connect(crashFilter);
+    crashGate.guard(this.crashCym);
+
+    // --- Riser vor dem Höhepunkt und am Rundenende: anschwellendes Rauschen ---
+    const riserGate = new Gate(t, drums, 0.4);
+    const riserVerb = new Gate(t, revSend, 0.4);
+    this.riserFilter = new t.Filter({ type: 'bandpass', frequency: 500, Q: 1.8 }).connect(riserGate.input);
+    this.riserFilter.connect(riserVerb.input);
+    this.riserNoise = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 1.4, decay: 0.1, sustain: 0.9, release: 0.08 }, volume: -17 }).connect(this.riserFilter);
+    riserGate.guard(this.riserNoise);
+    riserVerb.guard(this.riserNoise);
+
+    // --- Boost-Drop: treibender Offbeat-Bass + breite Akkord-Stiche ---
+    const dropGate = new Gate(t, this.duck, 1);
+    const dropVerb = new Gate(t, revSend, 1);
+    const dropDist = new t.Distortion(0.3).connect(dropGate.input);
+    this.dropBass = new t.MonoSynth({
+      oscillator: { type: 'fatsawtooth', count: 2, spread: 20 },
+      filter: { Q: 2, type: 'lowpass', rolloff: -24 },
+      envelope: { attack: 0.003, decay: 0.18, sustain: 0.2, release: 0.06 },
+      filterEnvelope: { attack: 0.003, decay: 0.15, sustain: 0.2, release: 0.1, baseFrequency: 120, octaves: 3.6 },
+      volume: -12,
+    }).connect(dropDist);
+    const stabFilter = new t.Filter({ type: 'lowpass', frequency: 2800 }).connect(dropGate.input);
+    stabFilter.connect(dropVerb.input);
+    this.dropStab = new t.PolySynth(t.Synth, {
+      oscillator: { type: 'fatsawtooth', count: 3, spread: 30 },
+      envelope: { attack: 0.004, decay: 0.3, sustain: 0.1, release: 0.25 },
+      volume: -22,
+    }).connect(stabFilter);
+    this.dropStab.maxPolyphony = 10;
+    dropGate.guard(this.dropBass, this.dropStab);
+    dropVerb.guard(this.dropStab);
+
+    const rack = (style: string, dim: 'A' | 'B'): Rack => {
+      const r = new Rack(t, { bus: dim === 'A' ? this.busA : this.busB, delay: dim === 'A' ? delSendA : delSendB, reverb: revSend });
+      const pair = this.racks.get(style);
+      if (pair) pair[dim] = r;
+      else this.racks.set(style, { A: r, B: r });
+      return r;
+    };
 
     // --- Dimension A: düster, verzerrte Orgel ---
-    const bassADist = new t.Distortion(0.35).connect(this.busA);
+    const rockA = rack('rock', 'A');
+    const bassADist = new t.Distortion(0.35).connect(rockA.bus);
     this.bassA = new t.MonoSynth({
       oscillator: { type: 'sawtooth' },
       filter: { Q: 3, type: 'lowpass', rolloff: -24 },
@@ -278,7 +332,7 @@ export class Music {
       filterEnvelope: { attack: 0.002, decay: 0.16, sustain: 0.15, release: 0.1, baseFrequency: 90, octaves: 3.3 },
       volume: DB.bassA,
     }).connect(bassADist);
-    const organChorus = new t.Chorus({ frequency: 3.5, delayTime: 2.5, depth: 0.5, wet: 0.5 }).connect(this.busA).start();
+    const organChorus = new t.Chorus({ frequency: 3.5, delayTime: 2.5, depth: 0.5, wet: 0.5 }).connect(rockA.bus).start();
     const organDist = new t.Distortion(0.45).connect(organChorus);
     const organFilter = new t.Filter({ type: 'lowpass', frequency: 2000 }).connect(organDist);
     this.organA = new t.PolySynth(t.Synth, {
@@ -287,18 +341,18 @@ export class Music {
       volume: DB.organA,
     }).connect(organFilter);
     this.organA.maxPolyphony = 12;
-    const padAFilter = new t.Filter({ type: 'lowpass', frequency: 750 }).connect(this.busA);
+    const padAFilter = new t.Filter({ type: 'lowpass', frequency: 750 }).connect(rockA.bus);
     this.padA = new t.PolySynth(t.Synth, {
       oscillator: { type: 'fatsawtooth', count: 2, spread: 30 },
       envelope: { attack: 0.6, decay: 0.4, sustain: 0.8, release: 1.2 },
       volume: DB.padA,
     }).connect(padAFilter);
-    const arpAFilter = new t.Filter({ type: 'lowpass', frequency: 2600 }).connect(this.busA);
-    arpAFilter.connect(delSendA);
+    const arpAFilter = new t.Filter({ type: 'lowpass', frequency: 2600 }).connect(rockA.bus);
+    arpAFilter.connect(rockA.delay);
     this.arpA = new t.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.001, decay: 0.13, sustain: 0, release: 0.05 }, volume: DB.arpA }).connect(arpAFilter);
-    const leadAVib = new t.Vibrato({ frequency: 5.5, depth: 0.08 }).connect(this.busA);
-    leadAVib.connect(delSendA);
-    leadAVib.connect(revSend);
+    const leadAVib = new t.Vibrato({ frequency: 5.5, depth: 0.08 }).connect(rockA.bus);
+    leadAVib.connect(rockA.delay);
+    leadAVib.connect(rockA.reverb);
     const leadAFilter = new t.Filter({ type: 'lowpass', frequency: 3400 }).connect(leadAVib);
     this.leadA = new t.Synth({
       oscillator: { type: 'fatsawtooth', count: 3, spread: 22 },
@@ -306,9 +360,11 @@ export class Music {
       portamento: 0.015,
       volume: DB.leadA,
     }).connect(leadAFilter);
+    rockA.add(this.bassA, this.organA, this.padA, this.arpA, this.leadA);
 
     // --- Dimension B: Bonbon, Glockenspiel + Chiptune ---
-    const bassBFilter = new t.Filter({ type: 'lowpass', frequency: 2400 }).connect(this.busB);
+    const rockB = rack('rock', 'B');
+    const bassBFilter = new t.Filter({ type: 'lowpass', frequency: 2400 }).connect(rockB.bus);
     this.bassB = new t.Synth({
       oscillator: { type: 'pulse', width: 0.25 },
       envelope: { attack: 0.002, decay: 0.12, sustain: 0.45, release: 0.04 },
@@ -322,60 +378,41 @@ export class Music {
       envelope: { attack: 0.001, decay: 1.2, sustain: 0, release: 1.2 },
       modulationEnvelope: { attack: 0.001, decay: 0.25, sustain: 0, release: 0.2 },
       volume: DB.glockB,
-    }).connect(this.busB);
+    }).connect(rockB.bus);
     this.glockB.maxPolyphony = 16;
-    this.glockB.connect(revSend);
+    this.glockB.connect(rockB.reverb);
     this.padB = new t.PolySynth(t.Synth, {
       oscillator: { type: 'triangle' },
       envelope: { attack: 0.5, decay: 0.3, sustain: 0.8, release: 1.4 },
       volume: DB.padB,
-    }).connect(this.busB);
-    this.arpB = new t.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0.15, release: 0.02 }, volume: DB.arpB }).connect(this.busB);
-    const leadBVib = new t.Vibrato({ frequency: 6, depth: 0.05 }).connect(this.busB);
-    leadBVib.connect(delSendB);
-    // --- Riser vor dem Höhepunkt und am Rundenende: anschwellendes Rauschen ---
-    this.riserFilter = new t.Filter({ type: 'bandpass', frequency: 500, Q: 1.8 }).connect(drums);
-    this.riserFilter.connect(revSend);
-    this.riserNoise = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 1.4, decay: 0.1, sustain: 0.9, release: 0.08 }, volume: -17 }).connect(this.riserFilter);
-
-    // --- Boost-Drop: treibender Offbeat-Bass + breite Akkord-Stiche ---
-    const dropDist = new t.Distortion(0.3).connect(this.duck);
-    this.dropBass = new t.MonoSynth({
-      oscillator: { type: 'fatsawtooth', count: 2, spread: 20 },
-      filter: { Q: 2, type: 'lowpass', rolloff: -24 },
-      envelope: { attack: 0.003, decay: 0.18, sustain: 0.2, release: 0.06 },
-      filterEnvelope: { attack: 0.003, decay: 0.15, sustain: 0.2, release: 0.1, baseFrequency: 120, octaves: 3.6 },
-      volume: -12,
-    }).connect(dropDist);
-    const stabFilter = new t.Filter({ type: 'lowpass', frequency: 2800 }).connect(this.duck);
-    stabFilter.connect(revSend);
-    this.dropStab = new t.PolySynth(t.Synth, {
-      oscillator: { type: 'fatsawtooth', count: 3, spread: 30 },
-      envelope: { attack: 0.004, decay: 0.3, sustain: 0.1, release: 0.25 },
-      volume: -22,
-    }).connect(stabFilter);
-    this.dropStab.maxPolyphony = 10;
-
+    }).connect(rockB.bus);
+    this.arpB = new t.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0.15, release: 0.02 }, volume: DB.arpB }).connect(rockB.bus);
+    const leadBVib = new t.Vibrato({ frequency: 6, depth: 0.05 }).connect(rockB.bus);
+    leadBVib.connect(rockB.delay);
     this.leadB = new t.Synth({
       oscillator: { type: 'square' },
       envelope: { attack: 0.005, decay: 0.1, sustain: 0.5, release: 0.08 },
       volume: DB.leadB,
     }).connect(leadBVib);
+    rockB.add(this.bassB, this.glockB, this.padB, this.arpB, this.leadB);
 
     // --- Pixel A: sonniger 8-Bit-Klang ---
-    this.cBassA = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.002, decay: 0.1, sustain: 0.8, release: 0.04 }, volume: DB.cBassA }).connect(this.busA);
-    const cLeadAVib = new t.Vibrato({ frequency: 5.5, depth: 0.06 }).connect(this.busA);
-    cLeadAVib.connect(delSendA); // Echo wie auf alten Konsolen
-    cLeadAVib.connect(revSend);
+    const chipA = rack('chip', 'A');
+    this.cBassA = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.002, decay: 0.1, sustain: 0.8, release: 0.04 }, volume: DB.cBassA }).connect(chipA.bus);
+    const cLeadAVib = new t.Vibrato({ frequency: 5.5, depth: 0.06 }).connect(chipA.bus);
+    cLeadAVib.connect(chipA.delay); // Echo wie auf alten Konsolen
+    cLeadAVib.connect(chipA.reverb);
     this.cLeadA = new t.Synth({ oscillator: { type: 'pulse', width: 0.25 }, envelope: { attack: 0.003, decay: 0.1, sustain: 0.7, release: 0.08 }, volume: DB.cLeadA }).connect(cLeadAVib);
-    this.cArpA = new t.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0.2, release: 0.02 }, volume: DB.cArpA }).connect(this.busA);
-    this.cStabA = new t.PolySynth(t.Synth, { oscillator: { type: 'pulse', width: 0.125 }, envelope: { attack: 0.002, decay: 0.12, sustain: 0.25, release: 0.06 }, volume: DB.cStabA }).connect(this.busA);
+    this.cArpA = new t.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0.2, release: 0.02 }, volume: DB.cArpA }).connect(chipA.bus);
+    this.cStabA = new t.PolySynth(t.Synth, { oscillator: { type: 'pulse', width: 0.125 }, envelope: { attack: 0.002, decay: 0.12, sustain: 0.25, release: 0.06 }, volume: DB.cStabA }).connect(chipA.bus);
     this.cStabA.maxPolyphony = 8;
-    this.cPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'triangle' }, envelope: { attack: 0.4, decay: 0.3, sustain: 0.8, release: 1.2 }, volume: DB.cPadA }).connect(this.busA);
-    this.cPadA.connect(revSend);
+    this.cPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'triangle' }, envelope: { attack: 0.4, decay: 0.3, sustain: 0.8, release: 1.2 }, volume: DB.cPadA }).connect(chipA.bus);
+    this.cPadA.connect(chipA.reverb);
+    chipA.add(this.cBassA, this.cLeadA, this.cArpA, this.cStabA, this.cPadA);
 
     // --- Pixel B: Glitch-Nacht, verzerrt und verstimmt ---
-    const cBassBDist = new t.Distortion(0.5).connect(this.busB);
+    const chipB = rack('chip', 'B');
+    const cBassBDist = new t.Distortion(0.5).connect(chipB.bus);
     this.cBassB = new t.MonoSynth({
       oscillator: { type: 'sawtooth' },
       filter: { Q: 4, type: 'lowpass', rolloff: -24 },
@@ -383,19 +420,21 @@ export class Music {
       filterEnvelope: { attack: 0.002, decay: 0.12, sustain: 0.2, release: 0.08, baseFrequency: 110, octaves: 3.5 },
       volume: DB.cBassB,
     }).connect(cBassBDist);
-    const cLeadBDist = new t.Distortion(0.25).connect(this.busB);
-    cLeadBDist.connect(delSendB);
+    const cLeadBDist = new t.Distortion(0.25).connect(chipB.bus);
+    cLeadBDist.connect(chipB.delay);
     const cLeadBVib = new t.Vibrato({ frequency: 7, depth: 0.12 }).connect(cLeadBDist);
     this.cLeadB = new t.Synth({ oscillator: { type: 'fatsquare', count: 2, spread: 28 }, envelope: { attack: 0.004, decay: 0.12, sustain: 0.6, release: 0.1 }, volume: DB.cLeadB }).connect(cLeadBVib);
-    const cArpBFilter = new t.Filter({ type: 'lowpass', frequency: 3200, Q: 3 }).connect(this.busB);
+    const cArpBFilter = new t.Filter({ type: 'lowpass', frequency: 3200, Q: 3 }).connect(chipB.bus);
     this.cArpB = new t.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.001, decay: 0.07, sustain: 0.1, release: 0.03 }, volume: DB.cArpB }).connect(cArpBFilter);
-    const cStabBDist = new t.Distortion(0.4).connect(this.busB);
+    const cStabBDist = new t.Distortion(0.4).connect(chipB.bus);
     this.cStabB = new t.PolySynth(t.Synth, { oscillator: { type: 'sawtooth' }, envelope: { attack: 0.002, decay: 0.15, sustain: 0.1, release: 0.08 }, volume: DB.cStabB }).connect(cStabBDist);
     this.cStabB.maxPolyphony = 8;
-    const cPadBFilter = new t.Filter({ type: 'lowpass', frequency: 900 }).connect(this.busB);
+    const cPadBFilter = new t.Filter({ type: 'lowpass', frequency: 900 }).connect(chipB.bus);
     this.cPadB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 2, spread: 40 }, envelope: { attack: 0.5, decay: 0.3, sustain: 0.8, release: 1.4 }, volume: DB.cPadB }).connect(cPadBFilter);
+    chipB.add(this.cBassB, this.cLeadB, this.cArpB, this.cStabB, this.cPadB);
 
     // --- Uhrwerk A: Spieluhr bei Nacht ---
+    const boxA = rack('box', 'A');
     // Riff: helles, kurzes Spieluhr-Glöckchen (läuft von Anfang an), Echo im punktierten Achtel
     this.xRiffA = new t.FMSynth({
       harmonicity: 3.01,
@@ -403,8 +442,8 @@ export class Music {
       envelope: { attack: 0.001, decay: 0.42, sustain: 0, release: 0.3 },
       modulationEnvelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.1 },
       volume: DB.xRiffA,
-    }).connect(this.busA);
-    this.xRiffA.connect(delSendA);
+    }).connect(boxA.bus);
+    this.xRiffA.connect(boxA.delay);
     // Hook: Spieluhr klingt lange nach …
     this.xLeadA = new t.PolySynth(t.FMSynth, {
       harmonicity: 3,
@@ -412,14 +451,14 @@ export class Music {
       envelope: { attack: 0.002, decay: 1.6, sustain: 0, release: 1.2 },
       modulationEnvelope: { attack: 0.002, decay: 0.35, sustain: 0, release: 0.2 },
       volume: DB.xLeadA,
-    }).connect(this.busA);
+    }).connect(boxA.bus);
     this.xLeadA.maxPolyphony = 10;
-    this.xLeadA.connect(delSendA);
-    this.xLeadA.connect(revSend);
+    this.xLeadA.connect(boxA.delay);
+    this.xLeadA.connect(boxA.reverb);
     // … und ein gläserner, singender Lead trägt die Töne (Vibrato, leichtes Gleiten)
-    const glassVib = new t.Vibrato({ frequency: 5.2, depth: 0.09 }).connect(this.busA);
-    glassVib.connect(revSend);
-    glassVib.connect(delSendA);
+    const glassVib = new t.Vibrato({ frequency: 5.2, depth: 0.09 }).connect(boxA.bus);
+    glassVib.connect(boxA.reverb);
+    glassVib.connect(boxA.delay);
     const glassFilter = new t.Filter({ type: 'lowpass', frequency: 3200, Q: 1.5 }).connect(glassVib);
     this.xGlassA = new t.Synth({
       oscillator: { type: 'fatsquare', count: 2, spread: 14 },
@@ -427,12 +466,12 @@ export class Music {
       portamento: 0.03,
       volume: DB.xGlassA,
     }).connect(glassFilter);
-    const xPadAFilter = new t.Filter({ type: 'lowpass', frequency: 1300 }).connect(this.busA);
-    xPadAFilter.connect(revSend);
+    const xPadAFilter = new t.Filter({ type: 'lowpass', frequency: 1300 }).connect(boxA.bus);
+    xPadAFilter.connect(boxA.reverb);
     this.xPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 24 }, envelope: { attack: 0.3, decay: 0.4, sustain: 0.7, release: 1.2 }, volume: DB.xPadA }).connect(xPadAFilter);
     this.xPadA.maxPolyphony = 12;
     // Säge-Bass mit Filterhüllkurve: knackig, treibt
-    const xBassADist = new t.Distortion(0.25).connect(this.busA);
+    const xBassADist = new t.Distortion(0.25).connect(boxA.bus);
     this.xBassA = new t.MonoSynth({
       oscillator: { type: 'sawtooth' },
       filter: { Q: 4, type: 'lowpass', rolloff: -24 },
@@ -441,7 +480,7 @@ export class Music {
       volume: DB.xBassA,
     }).connect(xBassADist);
     // Uhr: Holzblock-Ticken
-    const xTickFilter = new t.Filter({ type: 'highpass', frequency: 700 }).connect(this.busA);
+    const xTickFilter = new t.Filter({ type: 'highpass', frequency: 700 }).connect(boxA.bus);
     this.xTick = new t.MembraneSynth({ pitchDecay: 0.006, octaves: 1.2, envelope: { attack: 0.001, decay: 0.04, sustain: 0, release: 0.02 }, volume: DB.xTick }).connect(xTickFilter);
     // Turmglocke
     this.xBell = new t.FMSynth({
@@ -450,13 +489,15 @@ export class Music {
       envelope: { attack: 0.002, decay: 3.2, sustain: 0, release: 2 },
       modulationEnvelope: { attack: 0.002, decay: 1.4, sustain: 0, release: 1 },
       volume: DB.xBell,
-    }).connect(this.busA);
-    this.xBell.connect(revSend);
+    }).connect(boxA.bus);
+    this.xBell.connect(boxA.reverb);
+    boxA.add(this.xRiffA, this.xLeadA, this.xGlassA, this.xPadA, this.xBassA, this.xTick, this.xBell);
 
     // --- Uhrwerk B: Rost-Ruine im Abendlicht, alles leiert (Bandschwankung) ---
-    const wow = new t.Vibrato({ frequency: 0.55, depth: 0.16 }).connect(this.busB);
-    wow.connect(revSend);
-    wow.connect(delSendB);
+    const boxB = rack('box', 'B');
+    const wow = new t.Vibrato({ frequency: 0.55, depth: 0.16 }).connect(boxB.bus);
+    wow.connect(boxB.reverb);
+    wow.connect(boxB.delay);
     this.xRiffB = new t.FMSynth({
       harmonicity: 5.2,
       modulationIndex: 1.4,
@@ -475,12 +516,12 @@ export class Music {
     // Gehauchte Flöte: Sinus mit Atem-Vibrato
     const fluteVib = new t.Vibrato({ frequency: 4.4, depth: 0.12 }).connect(wow);
     this.xFluteB = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.08, decay: 0.2, sustain: 0.8, release: 0.5 }, portamento: 0.05, volume: DB.xFluteB }).connect(fluteVib);
-    const xPadBFilter = new t.Filter({ type: 'lowpass', frequency: 1100 }).connect(this.busB);
-    xPadBFilter.connect(revSend);
+    const xPadBFilter = new t.Filter({ type: 'lowpass', frequency: 1100 }).connect(boxB.bus);
+    xPadBFilter.connect(boxB.reverb);
     const xPadBVib = new t.Vibrato({ frequency: 0.3, depth: 0.12 }).connect(xPadBFilter);
     this.xPadB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 36 }, envelope: { attack: 0.6, decay: 0.5, sustain: 0.8, release: 2 }, volume: DB.xPadB }).connect(xPadBVib);
     this.xPadB.maxPolyphony = 12;
-    const xBassBDist = new t.Distortion(0.15).connect(this.busB);
+    const xBassBDist = new t.Distortion(0.15).connect(boxB.bus);
     this.xBassB = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.006, decay: 0.4, sustain: 0.5, release: 0.2 }, volume: DB.xBassB }).connect(xBassBDist);
     this.xChime = new t.PolySynth(t.FMSynth, {
       harmonicity: 8,
@@ -488,11 +529,13 @@ export class Music {
       envelope: { attack: 0.001, decay: 2.2, sustain: 0, release: 1.5 },
       modulationEnvelope: { attack: 0.001, decay: 0.2, sustain: 0, release: 0.2 },
       volume: DB.xChime,
-    }).connect(this.busB);
+    }).connect(boxB.bus);
     this.xChime.maxPolyphony = 6;
-    this.xChime.connect(revSend);
+    this.xChime.connect(boxB.reverb);
+    boxB.add(this.xRiffB, this.xLeadB, this.xFluteB, this.xPadB, this.xBassB, this.xChime);
 
     // --- Spielzeugzimmer A: sonniger Nachmittag ---
+    const toyA = rack('toy', 'A');
     // Xylofon: holzig, kurz (FM mit Obertönen der 4. Harmonischen)
     this.yXyloA = new t.PolySynth(t.FMSynth, {
       harmonicity: 4,
@@ -500,9 +543,9 @@ export class Music {
       envelope: { attack: 0.001, decay: 0.32, sustain: 0, release: 0.2 },
       modulationEnvelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.05 },
       volume: DB.yXyloA,
-    }).connect(this.busA);
+    }).connect(toyA.bus);
     this.yXyloA.maxPolyphony = 6;
-    this.yXyloA.connect(delSendA);
+    this.yXyloA.connect(toyA.delay);
     // Spielzeugklavier: hell, leicht schief (Metallstäbe statt Saiten)
     this.yPianoA = new t.PolySynth(t.FMSynth, {
       harmonicity: 3.48,
@@ -511,13 +554,13 @@ export class Music {
       envelope: { attack: 0.001, decay: 0.9, sustain: 0.05, release: 0.6 },
       modulationEnvelope: { attack: 0.001, decay: 0.18, sustain: 0, release: 0.1 },
       volume: DB.yPianoA,
-    }).connect(this.busA);
+    }).connect(toyA.bus);
     this.yPianoA.maxPolyphony = 8;
-    this.yPianoA.connect(revSend);
-    this.yPianoA.connect(delSendA);
+    this.yPianoA.connect(toyA.reverb);
+    this.yPianoA.connect(toyA.delay);
     // Spielorgel: singt die Melodie eine Oktave tiefer mit (Pulswelle, flottes Vibrato)
-    const yOrganVib = new t.Vibrato({ frequency: 6.5, depth: 0.07 }).connect(this.busA);
-    yOrganVib.connect(revSend);
+    const yOrganVib = new t.Vibrato({ frequency: 6.5, depth: 0.07 }).connect(toyA.bus);
+    yOrganVib.connect(toyA.reverb);
     const yOrganFilter = new t.Filter({ type: 'lowpass', frequency: 2600 }).connect(yOrganVib);
     this.yOrganA = new t.Synth({ oscillator: { type: 'pulse', width: 0.3 }, envelope: { attack: 0.02, decay: 0.15, sustain: 0.7, release: 0.2 }, portamento: 0.02, volume: DB.yOrganA }).connect(yOrganFilter);
     // Hüpf-Bass: Rechteck mit Gleiten (Oktavsprünge „hüpfen“)
@@ -528,15 +571,17 @@ export class Music {
       filterEnvelope: { attack: 0.002, decay: 0.12, sustain: 0.25, release: 0.08, baseFrequency: 180, octaves: 2.8 },
       portamento: 0.025,
       volume: DB.yBassA,
-    }).connect(this.busA);
-    const yPadAFilter = new t.Filter({ type: 'lowpass', frequency: 1600 }).connect(this.busA);
-    yPadAFilter.connect(revSend);
+    }).connect(toyA.bus);
+    const yPadAFilter = new t.Filter({ type: 'lowpass', frequency: 1600 }).connect(toyA.bus);
+    yPadAFilter.connect(toyA.reverb);
     this.yPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'triangle' }, envelope: { attack: 0.25, decay: 0.3, sustain: 0.8, release: 1 }, volume: DB.yPadA }).connect(yPadAFilter);
     this.yPadA.maxPolyphony = 10;
     // Sprungfeder: Sinus gleitet hoch
-    this.yBoing = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.003, decay: 0.25, sustain: 0.2, release: 0.1 }, portamento: 0.09, volume: DB.yBoing }).connect(this.busA);
+    this.yBoing = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.003, decay: 0.25, sustain: 0.2, release: 0.1 }, portamento: 0.09, volume: DB.yBoing }).connect(toyA.bus);
+    toyA.add(this.yXyloA, this.yPianoA, this.yOrganA, this.yBassA, this.yPadA, this.yBoing);
 
     // --- Spielzeugzimmer B: Monster unterm Bett ---
+    const toyB = rack('toy', 'B');
     // Knochen-Xylofon: hohl, eine Oktave tiefer
     this.yBoneB = new t.PolySynth(t.FMSynth, {
       harmonicity: 1.41,
@@ -544,17 +589,17 @@ export class Music {
       envelope: { attack: 0.001, decay: 0.45, sustain: 0, release: 0.3 },
       modulationEnvelope: { attack: 0.001, decay: 0.07, sustain: 0, release: 0.05 },
       volume: DB.yBoneB,
-    }).connect(this.busB);
+    }).connect(toyB.bus);
     this.yBoneB.maxPolyphony = 6;
-    this.yBoneB.connect(delSendB);
+    this.yBoneB.connect(toyB.delay);
     // Theremin: Sinus, starkes Vibrato, langes Gleiten
-    const thereVib = new t.Vibrato({ frequency: 6.2, depth: 0.28 }).connect(this.busB);
-    thereVib.connect(revSend);
-    thereVib.connect(delSendB);
+    const thereVib = new t.Vibrato({ frequency: 6.2, depth: 0.28 }).connect(toyB.bus);
+    thereVib.connect(toyB.reverb);
+    thereVib.connect(toyB.delay);
     this.yThereB = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.06, decay: 0.2, sustain: 0.85, release: 0.4 }, portamento: 0.11, volume: DB.yThereB }).connect(thereVib);
     // Spieluhr, die leiert und schief klingt
-    const yWow = new t.Vibrato({ frequency: 0.7, depth: 0.25 }).connect(this.busB);
-    yWow.connect(revSend);
+    const yWow = new t.Vibrato({ frequency: 0.7, depth: 0.25 }).connect(toyB.bus);
+    yWow.connect(toyB.reverb);
     this.yMusicB = new t.PolySynth(t.FMSynth, {
       harmonicity: 6.93,
       modulationIndex: 2.2,
@@ -564,7 +609,7 @@ export class Music {
     }).connect(yWow);
     this.yMusicB.maxPolyphony = 8;
     // Knurr-Bass
-    const yBassBDist = new t.Distortion(0.55).connect(this.busB);
+    const yBassBDist = new t.Distortion(0.55).connect(toyB.bus);
     this.yBassB = new t.MonoSynth({
       oscillator: { type: 'sawtooth' },
       filter: { Q: 6, type: 'lowpass', rolloff: -24 },
@@ -572,21 +617,23 @@ export class Music {
       filterEnvelope: { attack: 0.01, decay: 0.25, sustain: 0.15, release: 0.1, baseFrequency: 90, octaves: 2.6 },
       volume: DB.yBassB,
     }).connect(yBassBDist);
-    const yPadBFilter = new t.Filter({ type: 'lowpass', frequency: 800 }).connect(this.busB);
-    yPadBFilter.connect(revSend);
+    const yPadBFilter = new t.Filter({ type: 'lowpass', frequency: 800 }).connect(toyB.bus);
+    yPadBFilter.connect(toyB.reverb);
     const yPadBVib = new t.Vibrato({ frequency: 0.25, depth: 0.15 }).connect(yPadBFilter);
     this.yPadB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 40 }, envelope: { attack: 0.7, decay: 0.4, sustain: 0.8, release: 2 }, volume: DB.yPadB }).connect(yPadBVib);
     this.yPadB.maxPolyphony = 10;
     // Monster-Atem: gefiltertes Rauschen, schwillt an
-    const breathFilter = new t.Filter({ type: 'bandpass', frequency: 420, Q: 3 }).connect(this.busB);
-    breathFilter.connect(revSend);
+    const breathFilter = new t.Filter({ type: 'bandpass', frequency: 420, Q: 3 }).connect(toyB.bus);
+    breathFilter.connect(toyB.reverb);
     this.yBreath = new t.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.5, decay: 0.3, sustain: 0.4, release: 0.6 }, volume: DB.yBreath }).connect(breathFilter);
     // Knarrende Schranktür: Säge gleitet tief, schmal gefiltert
-    const creakFilter = new t.Filter({ type: 'bandpass', frequency: 1300, Q: 7 }).connect(this.busB);
-    creakFilter.connect(revSend);
+    const creakFilter = new t.Filter({ type: 'bandpass', frequency: 1300, Q: 7 }).connect(toyB.bus);
+    creakFilter.connect(toyB.reverb);
     this.yCreak = new t.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.05, decay: 0.3, sustain: 0.6, release: 0.2 }, portamento: 0.35, volume: DB.yCreak }).connect(creakFilter);
+    toyB.add(this.yBoneB, this.yThereB, this.yMusicB, this.yBassB, this.yPadB, this.yBreath, this.yCreak);
 
     // --- Kipp-Wüste A: Hitze, Wind, Karawane ---
+    const desertA = rack('desert', 'A');
     // Laute: gezupft, metallisch-holzig (FM, Modulation klingt schnell ab)
     this.wOudA = new t.PolySynth(t.FMSynth, {
       harmonicity: 2,
@@ -595,17 +642,17 @@ export class Music {
       envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.25 },
       modulationEnvelope: { attack: 0.001, decay: 0.09, sustain: 0, release: 0.05 },
       volume: DB.wOudA,
-    }).connect(this.busA);
+    }).connect(desertA.bus);
     this.wOudA.maxPolyphony = 6;
-    this.wOudA.connect(delSendA);
+    this.wOudA.connect(desertA.delay);
     // Handtrommel: tiefes Doum (Fell) und helles Tek (Rand)
-    this.wDoum = new t.MembraneSynth({ pitchDecay: 0.03, octaves: 2.2, envelope: { attack: 0.001, decay: 0.28, sustain: 0, release: 0.1 }, volume: DB.wDoum }).connect(this.busA);
-    const tekFilter = new t.Filter({ type: 'bandpass', frequency: 2600, Q: 1.6 }).connect(this.busA);
+    this.wDoum = new t.MembraneSynth({ pitchDecay: 0.03, octaves: 2.2, envelope: { attack: 0.001, decay: 0.28, sustain: 0, release: 0.1 }, volume: DB.wDoum }).connect(desertA.bus);
+    const tekFilter = new t.Filter({ type: 'bandpass', frequency: 2600, Q: 1.6 }).connect(desertA.bus);
     this.wTek = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0 }, volume: DB.wTek }).connect(tekFilter);
     // Rohrflöte (wie eine Duduk): warmes Rohrblatt, langsames Vibrato, gleitet zwischen Tönen
-    const neyVib = new t.Vibrato({ frequency: 5.2, depth: 0.09 }).connect(this.busA);
-    neyVib.connect(revSend);
-    neyVib.connect(delSendA);
+    const neyVib = new t.Vibrato({ frequency: 5.2, depth: 0.09 }).connect(desertA.bus);
+    neyVib.connect(desertA.reverb);
+    neyVib.connect(desertA.delay);
     const neyFilter = new t.Filter({ type: 'lowpass', frequency: 1900, Q: 1.2 }).connect(neyVib);
     this.wNeyA = new t.Synth({ oscillator: { type: 'fatsawtooth', count: 2, spread: 12 }, envelope: { attack: 0.07, decay: 0.2, sustain: 0.8, release: 0.3 }, portamento: 0.06, volume: DB.wNeyA }).connect(neyFilter);
     this.wBassA = new t.MonoSynth({
@@ -614,17 +661,19 @@ export class Music {
       envelope: { attack: 0.003, decay: 0.22, sustain: 0.4, release: 0.08 },
       filterEnvelope: { attack: 0.002, decay: 0.15, sustain: 0.3, release: 0.08, baseFrequency: 160, octaves: 2.4 },
       volume: DB.wBassA,
-    }).connect(this.busA);
+    }).connect(desertA.bus);
     // Bordun: tiefer, flirrender Teppich wie Hitze über dem Sand
-    const wPadAFilter = new t.Filter({ type: 'lowpass', frequency: 1100 }).connect(this.busA);
-    wPadAFilter.connect(revSend);
+    const wPadAFilter = new t.Filter({ type: 'lowpass', frequency: 1100 }).connect(desertA.bus);
+    wPadAFilter.connect(desertA.reverb);
     const wPadAVib = new t.Vibrato({ frequency: 0.4, depth: 0.08 }).connect(wPadAFilter);
     this.wPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 20 }, envelope: { attack: 0.4, decay: 0.3, sustain: 0.8, release: 1.4 }, volume: DB.wPadA }).connect(wPadAVib);
     this.wPadA.maxPolyphony = 10;
+    desertA.add(this.wOudA, this.wDoum, this.wTek, this.wNeyA, this.wBassA, this.wPadA);
 
     // --- Kipp-Wüste B: unter Wasser – alles weich und dumpf ---
-    const underB = new t.Filter({ type: 'lowpass', frequency: 2400, Q: 0.8 }).connect(this.busB);
-    underB.connect(revSend);
+    const desertB = rack('desert', 'B');
+    const underB = new t.Filter({ type: 'lowpass', frequency: 2400, Q: 0.8 }).connect(desertB.bus);
+    underB.connect(desertB.reverb);
     this.wBellB = new t.PolySynth(t.FMSynth, {
       harmonicity: 3.01,
       modulationIndex: 2.4,
@@ -633,20 +682,21 @@ export class Music {
       volume: DB.wBellB,
     }).connect(underB);
     this.wBellB.maxPolyphony = 8;
-    this.wBellB.connect(delSendB);
+    this.wBellB.connect(desertB.delay);
     // Luftblase: kurzer Sinus, der nach oben gleitet („blubb“)
     this.wBubble = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.002, decay: 0.07, sustain: 0.1, release: 0.04 }, portamento: 0.035, volume: DB.wBubble }).connect(underB);
     // Walgesang: Sinus mit Dreieck-Anteil, sehr langes Gleiten, langsames Vibrato
     const whaleVib = new t.Vibrato({ frequency: 3.2, depth: 0.18 }).connect(underB);
-    whaleVib.connect(delSendB);
+    whaleVib.connect(desertB.delay);
     this.wWhaleB = new t.Synth({ oscillator: { type: 'fattriangle', count: 2, spread: 10 }, envelope: { attack: 0.12, decay: 0.3, sustain: 0.85, release: 0.6 }, portamento: 0.16, volume: DB.wWhaleB }).connect(whaleVib);
     this.wCall = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.25, decay: 0.4, sustain: 0.7, release: 0.9 }, portamento: 0.6, volume: DB.wCall }).connect(whaleVib);
-    this.wBassB = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.4, sustain: 0.5, release: 0.25 }, volume: DB.wBassB }).connect(this.busB);
-    const wPadBFilter = new t.Filter({ type: 'lowpass', frequency: 700 }).connect(this.busB);
-    wPadBFilter.connect(revSend);
+    this.wBassB = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.4, sustain: 0.5, release: 0.25 }, volume: DB.wBassB }).connect(desertB.bus);
+    const wPadBFilter = new t.Filter({ type: 'lowpass', frequency: 700 }).connect(desertB.bus);
+    wPadBFilter.connect(desertB.reverb);
     const wPadBVib = new t.Vibrato({ frequency: 0.2, depth: 0.2 }).connect(wPadBFilter);
     this.wPadB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 36 }, envelope: { attack: 0.8, decay: 0.4, sustain: 0.8, release: 2.2 }, volume: DB.wPadB }).connect(wPadBVib);
     this.wPadB.maxPolyphony = 10;
+    desertB.add(this.wBellB, this.wBubble, this.wWhaleB, this.wCall, this.wBassB, this.wPadB);
 
   }
 
@@ -666,25 +716,73 @@ export class Music {
     this.wasBreak = false;
     this.combo = 1;
     this.dimNow = dim;
-    this.setDimension(dim, 0);
-    this.gainFix = true;
+    if (!this.awake) this.out.connect(this.destination);
+    this.awake = true;
     const now = this.Tone.immediate();
     this.filter.frequency.cancelScheduledValues(now);
     this.filter.frequency.setValueAtTime(this.openFreq, now);
-    this.out.gain.cancelScheduledValues(now);
-    this.out.gain.setValueAtTime(1, now);
+    this.setGains(now);
+    this.armGains();
     this.playing = true;
+    this.pausedAt = null;
     this.align(offset);
+    for (const r of this.racks.values()) {
+      r.A.reset();
+      r.B.reset();
+    }
+    this.style = '';
+    this.useStyle(this.songAt(this.nextIndex).style ?? 'rock', now);
     // Eigener Taktgeber statt Tone.Transport: plant Noten direkt auf der Audio-Uhr
     // (wie die Soundeffekte) – robust auf iOS.
     this.timer ??= setInterval(this.pump, 25);
     this.pump();
   }
 
+  /** Song, der an diesem Sechzehntel läuft. */
+  private songAt(idx: number): SongDef {
+    const sel = this.songFor?.(arrangementAt(Math.floor(idx / 16), 1).round);
+    return (sel && this.songs.get(sel.id)) || this.song;
+  }
+
+  /** Nur Instrumente dieses Stils in der aktuellen Dimension spielen lassen. */
+  private useStyle(style: string, now: number): void {
+    const changed = style !== this.style;
+    this.style = style;
+    for (const [id, r] of this.racks) {
+      for (const d of ['A', 'B'] as const) {
+        if (id === style && d === this.dimNow) r[d].open(now);
+        else r[d].close(now, changed ? 4 : 1.6);
+      }
+    }
+  }
+
+  /**
+   * iOS übernimmt Pegel aus dem gesperrten oder gerade erst startenden Zustand nicht zuverlässig (Song bleibt stumm,
+   * bis man die Dimension wechselt). Darum nach dem Anlaufen mehrmals denselben Weg gehen wie beim Wechsel.
+   */
+  private armGains(): void {
+    this.gainChecks.length = 0;
+    this.gainChecks.push(0, 0.25, 0.7, 1.5);
+  }
+
+  private setGains(now: number): void {
+    this.fadeTo(this.busA.gain, this.dimNow === 'A' ? 1 : 0, now, 0.02);
+    this.fadeTo(this.busB.gain, this.dimNow === 'B' ? 1 : 0, now, 0.02);
+    this.fadeTo(this.out.gain, 1, now, 0.02);
+  }
+
+  private fadeTo(p: ToneNS.Param<'gain'>, v: number, now: number, fade: number): void {
+    const from = p.value;
+    p.cancelScheduledValues(now);
+    p.setValueAtTime(from, now);
+    p.linearRampToValueAtTime(v, now + Math.max(0.005, fade));
+  }
+
   /** Songposition offset (s) auf die aktuelle Audio-Uhr legen. */
   private align(offset: number): void {
     this.waiting = !this.running();
     const now = this.Tone.immediate();
+    this.gainBase = now;
     this.startTime = now + 0.03 - offset;
     this.nextIndex = Math.max(0, Math.ceil((offset - 0.03) / this.stepDur));
     this.nextTime = this.startTime + this.nextIndex * this.stepDur;
@@ -692,21 +790,27 @@ export class Music {
 
   /** Noten bis 0,2 s in die Zukunft einplanen. */
   private readonly pump = (): void => {
-    if (!this.playing) return;
     if (!this.running()) {
       this.waiting = true;
       return;
     }
-    // Audio-Uhr läuft erst jetzt: an der aktuellen Spielzeit einsetzen
-    if (this.waiting) this.align(this.syncSource?.() ?? this.Tone.immediate() - this.startTime);
     const now = this.Tone.immediate();
-    // iOS übernimmt Pegel-Automation aus dem gesperrten Zustand nicht zuverlässig:
-    // sobald die Audio-Uhr läuft, Busse und Ausgang einmal hart neu setzen
-    if (this.gainFix) {
-      this.gainFix = false;
-      this.hardGain(this.busA.gain, this.dimNow === 'A' ? 1 : 0, now);
-      this.hardGain(this.busB.gain, this.dimNow === 'B' ? 1 : 0, now);
-      this.hardGain(this.out.gain, 1, now);
+    if (!this.playing) {
+      if (now > this.sleepAt) this.sleep(now);
+      return;
+    }
+    // Audio-Uhr läuft erst jetzt: an der aktuellen Spielzeit einsetzen
+    if (this.waiting) {
+      this.align(this.syncSource?.() ?? now - this.startTime);
+      this.gainBase = now;
+    }
+    if (this.gainChecks.length && now >= this.gainBase + this.gainChecks[0]) {
+      this.gainChecks.shift();
+      this.setGains(now);
+    }
+    for (const r of this.racks.values()) {
+      r.A.update(now);
+      r.B.update(now);
     }
     // Zu weit hinterher (z. B. nach Pause): Lücke überspringen statt nachzuholen
     if (this.nextTime < now - 0.1) {
@@ -740,17 +844,38 @@ export class Music {
     this.out.gain.cancelScheduledValues(now);
     this.out.gain.setValueAtTime(this.out.gain.value, now);
     this.out.gain.linearRampToValueAtTime(0, now + fade);
+    this.gainChecks.length = 0;
+    this.sleepAt = now + fade + 0.3;
+  }
+
+  /** Nach dem Ausblenden alles ausstecken – im Menü kostet die Musik dann nichts mehr. */
+  private sleep(now: number): void {
+    for (const r of this.racks.values()) {
+      for (const k of [r.A, r.B]) {
+        k.close(now, 0);
+        k.update(now + 1);
+      }
+    }
+    this.out.disconnect(this.destination);
+    this.awake = false;
+    this.pause();
   }
 
   /** App im Hintergrund: Taktgeber ruht (Audio-Uhr steht ohnehin). */
   pause(): void {
+    if (this.playing && this.timer) this.pausedAt = this.Tone.immediate() - this.startTime;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
   }
 
   resume(): void {
-    if (!this.playing) return;
-    this.gainFix = true;
+    if (!this.awake) return;
+    if (this.playing) {
+      this.armGains();
+      // Die Audio-Uhr kann schon seit dem Antippen (Countdown) laufen: genau an der Pausenstelle weitermachen
+      if (!this.timer && this.pausedAt !== null) this.align(this.pausedAt);
+      this.pausedAt = null;
+    }
     this.timer ??= setInterval(this.pump, 25);
   }
 
@@ -758,22 +883,9 @@ export class Music {
   setDimension(dim: 'A' | 'B', fade: number = TUNING.dimension.musicCrossfade): void {
     this.dimNow = dim;
     const now = this.Tone.immediate();
-    if (fade <= 0) {
-      this.hardGain(this.busA.gain, dim === 'A' ? 1 : 0, now);
-      this.hardGain(this.busB.gain, dim === 'B' ? 1 : 0, now);
-      return;
-    }
-    this.busA.gain.cancelScheduledValues(now);
-    this.busB.gain.cancelScheduledValues(now);
-    this.busA.gain.setValueAtTime(this.busA.gain.value, now);
-    this.busB.gain.setValueAtTime(this.busB.gain.value, now);
-    this.busA.gain.linearRampToValueAtTime(dim === 'A' ? 1 : 0, now + Math.max(0.005, fade));
-    this.busB.gain.linearRampToValueAtTime(dim === 'B' ? 1 : 0, now + Math.max(0.005, fade));
-  }
-
-  private hardGain(p: ToneNS.Param<'gain'>, v: number, now: number): void {
-    p.cancelScheduledValues(0);
-    p.setValueAtTime(v, now);
+    if (this.playing) this.useStyle(this.style, now);
+    this.fadeTo(this.busA.gain, dim === 'A' ? 1 : 0, now, fade);
+    this.fadeTo(this.busB.gain, dim === 'B' ? 1 : 0, now, fade);
   }
 
   /** Boost an: Drop mit Becken, Offbeat-Bass, Stichen, doppelten Hats. */
@@ -840,6 +952,8 @@ export class Music {
     const arr = arrangementAt(bar, this.combo);
     const sel = this.songFor?.(arr.round);
     const song = (sel && this.songs.get(sel.id)) || this.song;
+    const style = song.style ?? 'rock';
+    if (style !== this.style) this.useStyle(style, this.Tone.immediate());
     const partIdx = sel ? partForRound(sel.visit) : arr.part;
     const P = this.part(song, partIdx, arr.key);
     const src = P.src;

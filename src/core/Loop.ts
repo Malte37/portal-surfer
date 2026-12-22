@@ -9,6 +9,8 @@ export class Loop {
   timeScale = 1;
   /** Globaler Faktor aus Debug (`slow`). */
   baseScale = 1;
+  /** Obergrenze: 60 im Spiel (auch auf 120-Hz-Displays, spart Akku), 30 im ruhenden Menü. */
+  maxFps = 60;
   private last = 0;
   private running = false;
   private rafId = 0;
@@ -31,10 +33,11 @@ export class Loop {
 
   private frame = (now: number): void => {
     if (!this.running) return;
+    this.rafId = requestAnimationFrame(this.frame);
+    if (now - this.last < 1000 / this.maxFps - 3) return;
     // Lange Pausen (Tab-Wechsel) nicht als Riesenschritt rechnen
     const realDt = this.pacer.next(Math.min(Math.max(0, now - this.last) / 1000, 1 / 20));
     this.last = now;
     this.tick(realDt * this.timeScale * this.baseScale, realDt);
-    this.rafId = requestAnimationFrame(this.frame);
   };
 }

@@ -7,6 +7,7 @@ import { dimMaterial, waveUniforms } from '../render/materials';
 import { mergeSimple } from '../render/geometry';
 import type { WorldConfig } from './worlds/WorldConfig';
 import { bendMaterial, bendUniforms } from '../render/bend';
+import { skinUniforms } from '../render/skin';
 
 const ROAD_W = 7.8;
 /** Voxel-Kachel: 7 Spalten (Spuren liegen mittig auf Kacheln), 16 Reihen pro Segment. */
@@ -21,6 +22,10 @@ const roadUni = {
   uBuildFar: { value: TUNING.pixel.buildFar },
   uBuildLen: { value: TUNING.pixel.buildLength },
   uBuildDrop: { value: TUNING.pixel.buildDrop },
+  /** Schein des Boards: x, z, Stärke. */
+  uBoard: { value: new THREE.Vector3(0, 0, 0) },
+  uBoardCol: { value: new THREE.Color() },
+  uRunBeat: skinUniforms.uBeat,
 };
 
 /** Kacheln steigen auf (Stil 1): Vertex-Patch für alle Fahrbahn-Materialien. */
@@ -61,6 +66,10 @@ function buildPatch(shader: THREE.WebGLProgramParametersWithUniforms): void {
     );
 }
 
+/** Lichtpuls, der im Beat den Straßenrand entlang nach vorn läuft (mit Schweif). */
+const EDGE_RUN = `uniform float uRunBeat;
+float edgeRun(float z) { float p = fract(uRunBeat * 0.5 + z / ${TUNING.render.edgeRunGap.toFixed(1)}); return exp(-p * 5.0) * smoothstep(0.0, 0.04, p) + 0.0; }`;
+
 function patched<T extends THREE.Material>(mat: T, key: string, frag?: (shader: THREE.WebGLProgramParametersWithUniforms) => void): T {
   const prev = mat.onBeforeCompile.bind(mat);
   mat.onBeforeCompile = (shader, r) => {
@@ -92,7 +101,8 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
         '#include <common>',
         `#include <common>
         uniform vec3 uEdgeA; uniform vec3 uEdgeB; uniform vec3 uLineA; uniform vec3 uLineB; uniform float uWetTime; uniform vec3 uPoolA; uniform vec3 uPoolB;
-        uniform float uRoadPhase; uniform float uRoadLight; const float uStyle = ${style.toFixed(1)};
+        uniform float uRoadPhase; uniform float uRoadLight; uniform vec3 uBoard; uniform vec3 uBoardCol; ${EDGE_RUN}
+        const float uStyle = ${style.toFixed(1)};
         varying vec3 vTileLocal; varying float vTileRnd;`,
       )
       .replace(
@@ -202,11 +212,14 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(rz * 1.2566));
           vec3 ec = mix(uEdgeA, uEdgeB, dimT);
           vec3 lc = mix(uLineA, uLineB, dimT);
-          totalEmissiveRadiance += (ec * edge * 0.55 + lc * line * 0.18) * puddle * (1.0 - seam * 0.7) * wet;
+          totalEmissiveRadiance += (ec * edge * (0.5 + edgeRun(vDimWorld.z) * ${TUNING.render.edgeRun.toFixed(2)}) + lc * line * 0.18) * puddle * (1.0 - seam * 0.7) * wet;
           // Lichtkegel der Pfosten (alle 10 m an beiden Rändern)
           float pz = mod(rz + 5.0, 10.0) - 5.0;
           float pool = exp(-pz * pz / 5.0) * exp(-pow(ax - 3.0, 2.0) / 1.6);
           totalEmissiveRadiance += mix(uPoolA, uPoolB, dimT) * pool * uRoadLight * (0.75 + 0.25 * puddle);
+          // Schein der Düsen unter dem Board: verbindet die Figur mit der Welt
+          vec2 bd = vec2(vDimWorld.x - uBoard.x, vDimWorld.z - uBoard.y);
+          totalEmissiveRadiance += uBoardCol * exp(-bd.x * bd.x * 1.1 - bd.y * bd.y * 0.28) * uBoard.z * (1.0 - seam * 0.5);
           // Glitch-Dimension: Raster glimmt, Lauflicht zieht über die Kacheln
           if (abs(uStyle - 1.0) < 0.5) {
             float sweep = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(rz * 0.6981 + uWetTime * 3.0), 6.0);
@@ -341,7 +354,11 @@ export class Track {
     const { A, B } = world;
     const road = this.roadFor(world.style);
     this.lineMat = patched(dimMaterial(new THREE.MeshBasicMaterial(), A.line, B.line), 'roadLine');
-    this.edgeMat = patched(dimMaterial(new THREE.MeshBasicMaterial(), A.edge, B.edge), 'roadEdge');
+    this.edgeMat = patched(dimMaterial(new THREE.MeshBasicMaterial(), A.edge, B.edge), 'roadEdge', (shader) => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${EDGE_RUN}`)
+        .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>\ndiffuseColor.rgb *= 0.82 + edgeRun(vDimWorld.z) * ${TUNING.render.edgeRun.toFixed(2)};`);
+    });
     const count = Math.ceil(TUNING.world.viewDistance / L) + 2;
     const g = this.geos[0];
     for (let i = 0; i < count; i++) {
@@ -392,6 +409,15 @@ export class Track {
   prepare(world: WorldConfig): THREE.Mesh {
     if (world.style === 1) this.geos[1] ??= buildPixelSegment();
     return new THREE.Mesh(this.geos[world.style === 1 ? 1 : 0].road, this.roadFor(world.style));
+  }
+
+  /** Lichtschein des Boards auf der Straße (Höhe schwächt ihn ab). */
+  setBoard(x: number, z: number, height: number, power: number): void {
+    roadUni.uBoard.value.set(x, z, (TUNING.render.underglow * (1 + 0.6 * power)) / (1 + height * 1.4));
+  }
+
+  setBoardColor(hex: number): void {
+    roadUni.uBoardCol.value.setHex(hex);
   }
 
   /** Welt bewegt sich um dz auf den Spieler zu. */

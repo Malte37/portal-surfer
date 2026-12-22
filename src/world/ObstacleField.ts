@@ -105,7 +105,9 @@ export class ObstacleField {
   /** Blinkt im Beat: Warnpfeile, Mover-Pfeil. */
   private readonly blinkMat: THREE.MeshBasicMaterial;
   /** Verschiedene Aussehen pro Typ (gleiche Hitbox). */
-  private variants: { low: THREE.BufferGeometry[]; wall: THREE.BufferGeometry[] };
+  private variants!: { low: THREE.BufferGeometry[]; wall: THREE.BufferGeometry[] };
+  /** Aussehen der aktuellen Welt je Teil – wird bei jedem Einsatz gesetzt, denn Pools legen auch später noch Teile an. */
+  private bases: Partial<Record<PieceKind, THREE.BufferGeometry>> = {};
   private readonly skinSets = new Map<string, ObstacleSkins>();
   private variantSeed = 0;
   /** Loch mit Tiefe (Shader) und Riss-Membran je Dimension. */
@@ -126,7 +128,7 @@ export class ObstacleField {
     this.skinGhost = { A: skinGhostMaterial(world.A.ghost, 'A'), B: skinGhostMaterial(world.B.ghost, 'B') };
     this.skinMats = { both: skinMaterial('wave', { fog: false }), A: skinMaterial('A', { fog: false }), B: skinMaterial('B', { fog: false }) };
     const skins = this.prepare(world);
-    this.variants = { low: skins.lowVariants, wall: skins.wallVariants };
+    this.useSkins(skins);
     this.riftBase = { A: new THREE.Color(world.B.ghost), B: new THREE.Color(world.A.ghost) };
     this.riftMats = {
       A: new THREE.MeshBasicMaterial({ color: world.B.ghost, fog: false }),
@@ -358,22 +360,26 @@ export class ObstacleField {
     return sk;
   }
 
+  private useSkins(sk: ObstacleSkins): void {
+    this.variants = { low: sk.lowVariants, wall: sk.wallVariants };
+    this.bases = {
+      mover: sk.mover, riftwall: sk.riftFrame, tentacle: sk.tentacle,
+      gear: sk.gear ?? sk.wall, marble: sk.marble ?? sk.wall, seesaw: sk.seesaw ?? sk.wall, seesawBase: sk.seesawBase ?? sk.wall,
+    };
+  }
+
   /** Neue Welt: Aussehen und Farben aller Hindernisse (auch gerade sichtbarer) tauschen. */
   setWorld(world: WorldConfig): void {
     const sk = this.prepare(world);
-    this.variants = { low: sk.lowVariants, wall: sk.wallVariants };
+    this.useSkins(sk);
     const pick = (list: THREE.BufferGeometry[]) => (m: THREE.Mesh) => {
       m.userData.base = list[((m.userData.variant as number | undefined) ?? 0) % list.length];
     };
     this.pools.low.each(pick(sk.lowVariants));
     this.pools.wall.each(pick(sk.wallVariants));
-    this.pools.mover.each((m) => (m.userData.base = sk.mover));
-    this.pools.riftwall.each((m) => (m.userData.base = sk.riftFrame));
-    this.pools.tentacle.each((m) => (m.userData.base = sk.tentacle));
-    this.pools.gear.each((m) => (m.userData.base = sk.gear ?? sk.wall));
-    this.pools.marble.each((m) => (m.userData.base = sk.marble ?? sk.wall));
-    this.pools.seesaw.each((m) => (m.userData.base = sk.seesaw ?? sk.wall));
-    this.pools.seesawBase.each((m) => (m.userData.base = sk.seesawBase ?? sk.wall));
+    for (const [kind, geo] of Object.entries(this.bases) as [PieceKind, THREE.BufferGeometry][]) {
+      this.pools[kind].each((m) => (m.userData.base = geo));
+    }
     const { A, B } = world;
     (this.ghostMats.A.uniforms.uColor.value as THREE.Color).setHex(A.ghost);
     (this.ghostMats.B.uniforms.uColor.value as THREE.Color).setHex(B.ghost);
@@ -420,6 +426,8 @@ export class ObstacleField {
       m.rotation.set(0, 0, 0);
       m.scale.set(1, 1, sz);
       m.userData.offset = offset;
+      const base = this.bases[kind];
+      if (base) m.userData.base = base;
       if (kind === 'gapWall') m.userData.solid = this.gapWallMats[dim];
       if (kind === 'gap') m.userData.solid = this.gapMats[dim];
       const mem = m.userData.membrane as THREE.Mesh | undefined;
