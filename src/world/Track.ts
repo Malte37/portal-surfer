@@ -100,13 +100,19 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
         `#include <alphamap_fragment>
         float rz = vDimWorld.z - uRoadPhase;
         float seam; float stoneH;
+        // Größe eines Pixels auf der Straße (m): Muster feiner als das werden weich ausgeblendet, sonst flimmern sie beim Fahren
+        float pxZ = fwidth(vDimWorld.z); float pxX = fwidth(vDimWorld.x);
+        float fine = 1.0 - smoothstep(0.12, 0.5, pxZ);
+        float mid = 1.0 - smoothstep(0.35, 1.3, pxZ);
         if (uStyle < 0.5) {
           // Pflaster: versetzte Steine mit Fugen, leicht unterschiedliche Helligkeit
           vec2 tc = vec2(vDimWorld.x * 1.25, rz * 0.8);
           tc.x += step(1.0, mod(floor(tc.y), 2.0)) * 0.5;
           vec2 tf = abs(fract(tc) - 0.5);
-          seam = smoothstep(0.41, 0.48, max(tf.x, tf.y));
+          float sw = 0.4 * pxZ;
+          seam = smoothstep(0.41 - sw, 0.48 + sw, max(tf.x, tf.y)) * mid + 0.2 * (1.0 - mid);
           stoneH = fract(sin(dot(floor(tc), vec2(12.9898, 78.233))) * 43758.5453);
+          stoneH = mix(0.5, stoneH, mid);
           diffuseColor.rgb *= (0.82 + 0.3 * stoneH) * (1.0 - seam * 0.6);
         } else if (uStyle > 3.5) {
           // Wüste: Sandstein-Platten mit wandernden Sandrippeln (A) ↔ Meeresboden-Sand mit tanzenden Lichtnetzen (B)
@@ -114,16 +120,16 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           sc.x += step(1.0, mod(floor(sc.y), 2.0)) * 0.5;
           vec2 sf = fract(sc);
           vec2 sd = min(sf, 1.0 - sf);
-          float slab = smoothstep(0.03, 0.0, min(sd.x * 1.95, sd.y * 3.0) - 0.01);
+          float slab = smoothstep(0.03 + pxZ, 0.0, min(sd.x * 1.95, sd.y * 3.0) - 0.01) * mid;
           stoneH = fract(sin(dot(floor(sc), vec2(12.9898, 78.233))) * 43758.5453);
-          float rip = sin(rz * 4.2 + sin(vDimWorld.x * 0.9 + rz * 0.15) * 2.2 + uWetTime * 0.8);
+          float rip = sin(rz * 4.2 + sin(vDimWorld.x * 0.9 + rz * 0.15) * 2.2 + uWetTime * 0.8) * fine;
           float drift = smoothstep(0.2, 0.8, sin(vDimWorld.x * 0.55 + rz * 0.21 + stoneH * 3.0) * 0.5 + 0.5);
           vec3 stone = diffuseColor.rgb * (0.86 + 0.22 * stoneH) * (1.0 - slab * 0.45);
           stone = mix(stone, diffuseColor.rgb * vec3(1.18, 1.05, 0.85) * (0.95 + 0.07 * rip), drift * 0.75);
           vec2 cq = vec2(vDimWorld.x, rz) * 0.55;
           float c1 = abs(sin(cq.x * 2.1 + sin(cq.y * 1.7 + uWetTime * 1.1) * 1.3 + uWetTime * 0.6));
           float c2 = abs(sin(cq.y * 2.3 + sin(cq.x * 1.5 - uWetTime * 0.9) * 1.4 - uWetTime * 0.5));
-          float caus = pow(1.0 - min(c1, c2), 6.0);
+          float caus = mix(0.18, pow(1.0 - min(c1, c2), 6.0), fine);
           vec3 sea = diffuseColor.rgb * (0.85 + 0.12 * rip * 0.5 + 0.12 * stoneH) + vec3(0.25, 0.75, 0.7) * caus * 0.4;
           seam = mix(slab * (1.0 - drift), 0.0, dimT);
           diffuseColor.rgb = mix(stone, sea, dimT);
@@ -132,16 +138,17 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           float pl = rz / 4.0;
           float pf = fract(pl);
           float nose = smoothstep(0.32, 0.26, length(vec2(mod(vDimWorld.x + 1.1, 2.2) - 1.1, (pf - 0.5) * 4.0 - 1.9)));
-          float joint = smoothstep(0.03, 0.0, min(pf, 1.0 - pf));
+          float joint = smoothstep(0.03 + pxZ * 0.25, 0.0, min(pf, 1.0 - pf)) * mid;
           stoneH = fract(sin(floor(pl) * 12.9898) * 43758.5453);
           float gloss = 0.92 + 0.08 * sin(vDimWorld.x * 3.0 + rz * 0.5);
           vec3 plastic = diffuseColor.rgb * gloss * (0.95 + 0.1 * stoneH) * (1.0 - joint * 0.5) * (1.0 - nose * 0.12);
           // Rand-Bordstein rot-weiß
           float ax0 = abs(vDimWorld.x);
           float kerb = step(3.3, ax0);
-          plastic = mix(plastic, step(0.5, fract(rz * 0.5)) > 0.5 ? vec3(0.95, 0.95, 0.92) : vec3(0.9, 0.16, 0.14), kerb);
+          float kz = smoothstep(-0.5, 0.5, (abs(fract(rz * 0.5) - 0.5) - 0.25) * 2.0 / max(pxZ, 0.01));
+          plastic = mix(plastic, mix(vec3(0.95, 0.95, 0.92), vec3(0.9, 0.16, 0.14), mix(0.5, kz, mid)), kerb);
           // B: Kratzer und Schleim
-          float scr = smoothstep(0.015, 0.0, abs(fract(vDimWorld.x * 0.7 + rz * 0.23 + stoneH) - 0.5) - 0.48) * step(0.6, fract(sin(floor(rz * 0.7) * 7.1) * 937.3));
+          float scr = smoothstep(0.015, 0.0, abs(fract(vDimWorld.x * 0.7 + rz * 0.23 + stoneH) - 0.5) - 0.48) * step(0.6, fract(sin(floor(rz * 0.7) * 7.1) * 937.3)) * fine;
           float sl = smoothstep(0.62, 0.7, fract(sin(dot(floor(vec2(vDimWorld.x * 0.45, rz * 0.3)), vec2(12.9, 78.2))) * 4375.8) * (0.7 + 0.3 * sin(vDimWorld.x * 2.0 + rz)));
           vec3 night = diffuseColor.rgb * (0.85 + 0.2 * stoneH) * (1.0 - joint * 0.6) + vec3(0.2) * scr;
           night = mix(night, vec3(0.25, 0.85, 0.2), sl * 0.85);
@@ -153,15 +160,15 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           pc.x += step(1.0, mod(floor(pc.y), 2.0)) * 0.5;
           vec2 pf = fract(pc);
           vec2 pd = min(pf, 1.0 - pf);
-          seam = smoothstep(0.035, 0.0, min(pd.x * 1.95, pd.y * 2.5) - 0.005);
+          seam = smoothstep(0.035 + pxZ, 0.0, min(pd.x * 1.95, pd.y * 2.5) - 0.005) * mid;
           stoneH = fract(sin(dot(floor(pc), vec2(12.9898, 78.233))) * 43758.5453);
           vec2 rv = abs(pf - 0.5) - vec2(0.42, 0.4);
-          float rivet = smoothstep(0.05, 0.02, length(rv * vec2(1.95, 2.5)));
-          float brush = 0.94 + 0.06 * sin(vDimWorld.x * 40.0 + stoneH * 9.0);
+          float rivet = smoothstep(0.05, 0.02, length(rv * vec2(1.95, 2.5))) * fine;
+          float brush = 0.94 + 0.06 * sin(vDimWorld.x * 40.0 + stoneH * 9.0) * (1.0 - smoothstep(0.02, 0.07, pxX));
           vec3 metal = diffuseColor.rgb * (0.85 + 0.25 * stoneH) * brush;
           float rn = fract(sin(dot(floor(vec2(vDimWorld.x, rz) * 3.0), vec2(41.3, 17.9))) * 9137.1);
           float rn2 = fract(sin(dot(floor(vec2(vDimWorld.x, rz) * 0.9), vec2(7.3, 91.7))) * 4371.7);
-          vec3 rusty = diffuseColor.rgb * (0.75 + 0.35 * rn * rn2 + 0.2 * stoneH);
+          vec3 rusty = diffuseColor.rgb * (0.75 + 0.35 * mix(0.25, rn * rn2, fine) + 0.2 * stoneH);
           rusty = mix(rusty, vec3(0.16, 0.26, 0.1), seam * 0.9);
           diffuseColor.rgb = mix(metal * (1.0 - seam * 0.6), rusty, dimT);
           diffuseColor.rgb += mix(vec3(0.5, 0.36, 0.12), vec3(0.12, 0.06, 0.02), dimT) * rivet;
@@ -170,9 +177,11 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           vec2 q = vTileLocal.xz / vec2(${(TILE_W / 2).toFixed(4)}, ${(TILE_L / 2).toFixed(4)});
           float side = step(0.02, -vTileLocal.y);
           float m = max(abs(q.x), abs(q.y));
-          seam = max(smoothstep(0.86, 0.96, m), side);
+          float sm = pxZ * 0.8;
+          seam = max(mix(0.14, smoothstep(0.86 - sm, 0.96 + sm * 0.5, m), mid), side);
           stoneH = vTileRnd;
           float bevel = step(0.74, -q.x) + step(0.74, -q.y) - step(0.74, q.x) - step(0.74, q.y);
+          bevel *= fine;
           float lane = step(abs(abs(vDimWorld.x) - ${TILE_W.toFixed(4)}), ${(TILE_W / 2).toFixed(4)});
           diffuseColor.rgb *= (0.86 + 0.18 * stoneH) * (1.0 + bevel * 0.12) * (1.0 - lane * 0.12) * (1.0 - seam * 0.5);
         }`,

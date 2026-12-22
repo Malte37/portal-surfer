@@ -16,6 +16,8 @@ import type { ObstacleSkins, WorldConfig } from './worlds/WorldConfig';
 
 type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase';
 
+/** Hohe Hindernisse, die nach dem Vorbeifahren vor der Kamera versinken. */
+const SINKS = new Set<ObstacleType>(['wall', 'mover', 'marble', 'tentacle', 'gear']);
 /** Teile mit Comic-Skin (beide Dimensionen in einer Geometrie). */
 const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear', 'marble', 'seesaw', 'seesawBase']);
 /** Zahnrad: Spurfolge der Öffnung im Beat (links, Mitte, rechts, Mitte). */
@@ -413,6 +415,7 @@ export class ObstacleField {
     const add = (kind: PieceKind, x: number, y: number, offset: number, sz = 1): THREE.Mesh => {
       const m = this.pools[kind].acquire();
       m.visible = true;
+      m.userData.sink = false;
       m.position.set(x, y, 0);
       m.rotation.set(0, 0, 0);
       m.scale.set(1, 1, sz);
@@ -553,6 +556,9 @@ export class ObstacleField {
     }
   }
 
+  /** Seitliche Kameralage (setzt das Spiel jeden Frame). */
+  cameraX = 0;
+
   /** Comic-Skins: nur die sichtbaren Teile zeichnen (Dimension des Hindernisses, fern ohne Kontur). Jeden Frame aufrufen. */
   updateViews(): void {
     const now = visibleDim();
@@ -583,9 +589,33 @@ export class ObstacleField {
         this.active.pop();
       } else {
         this.place(o);
+        if (dt > 0 && SINKS.has(o.type)) this.sinkPassed(o);
       }
     }
     this.syncBlobs();
+  }
+
+  /**
+   * Hohe Hindernisse, die hinter dem Board genau auf die Kamera zulaufen, versinken im Boden –
+   * sonst füllen sie beim Vorbeifahren ein paar Bilder lang den ganzen Bildschirm.
+   */
+  private sinkPassed(o: Obstacle): void {
+    const k = (o.z - o.length / 2 - O.sinkFrom) / (O.sinkTo - O.sinkFrom);
+    if (k <= 0) return;
+    const e = Math.min(1, k) * Math.min(1, k);
+    if (o.type === 'gear') {
+      // Riesenrad: hebt sich wie ein Tor über die Kamera (die fährt etwas neben der Öffnung)
+      o.pieces[0].position.y = O.gearAxle + O.gearLift * e;
+      return;
+    }
+    const y = -O.sinkDepth * e;
+    for (const m of o.pieces) {
+      m.userData.sink ||= Math.abs(m.position.x - this.cameraX) < O.sinkWidth;
+      if (!m.userData.sink) continue;
+      // Flummi und Tentakel setzen ihre Höhe jeden Frame selbst, der Rest steht fest auf der Straße
+      if (o.type === 'marble' || o.type === 'tentacle') m.position.y += y;
+      else m.position.y = y;
+    }
   }
 
   /** Bodenschatten unter sichtbaren, festen Hindernissen (ein InstancedMesh). */

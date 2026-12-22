@@ -100,6 +100,13 @@ export const TUNING = {
   obstacles: {
     shadowOpacity: 0.6, // weicher Bodenschatten unter Hindernissen
     width: 1.9, // m pro Spur
+    /** Vorbei an der Figur versinken hohe Hindernisse vor der Kamera: ab/bis (m hinter dem Board), Tiefe (m), Breite um die Kamera (m). */
+    sinkFrom: 0.5,
+    sinkTo: 3.2,
+    sinkDepth: 5,
+    sinkWidth: 2.0,
+    /** Riesenrad hebt sich stattdessen so weit (m). */
+    gearLift: 8,
     lowHeight: 0.6,
     lowDepth: 0.5,
     wallHeight: 3.0,
@@ -297,7 +304,7 @@ export const TUNING = {
   },
   world: {
     viewDistance: 140, // m
-    fogStart: 55, // m
+    fogStart: 70, // m
     /** So weit reicht die Kamera hinter die Sichtweite (m): Horizont, Mond und Sonne dürfen nicht abgeschnitten werden. */
     skyMargin: 60,
     segmentLength: 20, // m
@@ -313,14 +320,15 @@ export const TUNING = {
     /** Kantenglättung im Szenen-Puffer (MSAA-Samples, auf iPhone-GPUs fast kostenlos) und Nachschärfen im Endbild. */
     msaa: 4,
     sharpen: 0.45,
-    minPixelRatio: 1,
-    lowFps: 50,
-    lowFpsDuration: 2, // s
-    pixelRatioStep: 0.25,
+    /** Dynamische Auflösung: Stufen (Anteil), Messfenster (s), „zu langsam“ unter diesem Anteil der Bildrate, Wartezeit bis zum Hochschalten (s). */
+    auto: { scales: [1, 0.9, 0.8, 0.7, 0.6] as const, window: 0.75, slowBelow: 0.88, raiseAfter: 8, raiseMax: 120 },
     bloomThreshold: 0.6,
     bloomStrength: 0.85,
     /** Radial-Blur beim Boost (0..1). */
-    boostBlur: 0.55,
+    boostBlur: 0.4,
+    /** Radial-Blur nur am Bildrand: ab hier bis hier (Abstand zur Mitte) – Strecke und Figur bleiben scharf. */
+    blurFrom: 0.3,
+    blurTo: 0.62,
     /** Farbsaum beim Dimensionssprung: Stärke und Dauer (s). */
     chroma: 0.012,
     chromaTime: 0.3,
@@ -329,13 +337,13 @@ export const TUNING = {
     /** Schatten-Tinte: so stark schimmert die Farbe der anderen Dimension in den Schatten (0 = aus). */
     ink: 0.12,
     /** Luftperspektive: ab (m), Länge (m) und Höchstwert für Kulisse, Horizont, Hindernisse. */
-    hazeFrom: 12,
+    hazeFrom: 22,
     hazeLength: 55,
-    hazeScenery: 0.8,
+    hazeScenery: 0.68,
     hazeSkyline: 0.55,
-    hazeObstacles: 0.3,
+    hazeObstacles: 0.15,
     /** Ab hier (m) werden Kulisse und Hindernisse ohne dunkle Kontur gezeichnet. */
-    outlineFar: 60,
+    outlineFar: 80,
     /** Helligkeit ganz unten am Boden (Abdunklung zum Boden hin). */
     groundAo: 0.55,
     scenerySat: 0.6, // Kulisse entsättigt (1 = unverändert)
@@ -356,7 +364,7 @@ export const TUNING = {
     saturation: 1.15,
     contrast: 1.08,
     shadowTint: [0.018, 0.004, 0.04] as const,
-    grain: 0.025,
+    grain: 0.012,
     /** Tag-Dimension (B): Belichtung und Bloom-Anteil, damit Pastell nicht ausbrennt. */
     exposureDay: 0.78,
     bloomDay: 0.45,

@@ -72,7 +72,7 @@ tests/
 
 - Der Spieler steht fest nahe dem Ursprung (z = 0), die **Welt bewegt sich** auf ihn zu (+z). Verhindert Ungenauigkeit bei langen Runs.
 - Spuren: x = −2,2 / 0 / +2,2 m. Fahrbahn y = 0.
-- Sichtweite 140 m, Nebel ab 55 m verdeckt das Erscheinen.
+- Sichtweite 140 m, Nebel ab 70 m verdeckt das Erscheinen.
 - Track-Segmente à 20 m werden recycelt. Roll/Kurven (Kipp-Wüste) als reine Optik: `bendWorld` dreht jeden Vertex vor dem Board um die Fahrtachse (Uniform `uRoll`: Stärke, Phase, Wellenzahl; am Board Winkel 0), Kamera rollt anteilig mit (`rollAt`), Himmel kippt über `uSkyRoll`. Spurlogik bleibt gerade.
 
 ## Chunk-Format
@@ -143,7 +143,10 @@ Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 ## Rendering & Performance
 
 - `WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })`, `pixelRatio = min(devicePixelRatio, 2)`.
-- Auto-Qualität: gleitender FPS-Mittelwert < 50 für 2 s → erst MSAA + Nachschärfen aus, dann Pixel-Ratio −0,25 (min. 1), dann Bloom aus, dann weniger Deko.
+- Auto-Qualität (`AutoQuality`): dynamische Auflösung in Stufen (100/90/80/70/60 %, danach ohne Bloom), geht von selbst wieder hoch. Leinwand und Puffer behalten ihre Größe, nur der benutzte Ausschnitt ändert sich (`PostFX.scale`) – kein Stocken beim Umschalten. MSAA und Nachschärfen bleiben immer an. Feste 30 Bilder (iPhone-Stromsparmodus) werden erkannt und senken die Schärfe nicht.
+- Bildzeit: `FramePacer` glättet die auf 1 ms gerundeten Safari-Zeitstempel, echte Aussetzer bleiben.
+- Feine Boden- und Grubenmuster blenden über die Pixelgröße (`fwidth`) aus, bevor sie flimmern. Neue Muster immer so bauen.
+- Hohe Hindernisse versinken hinter dem Board vor der Kamera (`ObstacleField.sinkPassed`), das Riesenrad hebt sich.
 - Fahrhinweise (Zahnrad/Wippe gold, Flummi rot) sind je ein zusammengeführtes Mesh mit RGBA-Vertex-Farben (`paintedMerge` in ObstacleField) – 1 Draw Call pro Hinweis.
 - Outline per „Inverted Hull“ (zweites Mesh, Rückseiten, schwarz) nur für Figur, Board und große Hindernisse.
 - Wiederholte Deko (Kürbisse, Blöcke, Dünen) als `InstancedMesh`.

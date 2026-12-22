@@ -179,6 +179,7 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 3. Himmel mit Comic-Punktraster rund um Mond/Sonne (im Pixel-Reich eckig).
 4. Am kräftigsten sind Figur, Hindernisse und Hinweise, die Kulisse bleibt ruhiger.
 5. Die Figur hat immer Gegenlicht und hebt sich von der Straße ab.
+6. Es zählt das Bild in Bewegung: Strecke, Figur und Hindernisse bleiben immer scharf (Unschärfe beim Boost nur am Rand), nichts flimmert, nichts verdeckt die Kamera.
 
 ## 11. Musik & Sound
 

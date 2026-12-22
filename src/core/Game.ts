@@ -921,6 +921,7 @@ export class Game {
     this.track.advance(dz);
     this.ambientZ += dz;
     this.scenery.advance(dz);
+    this.obstacles.cameraX = this.gfx.camera.position.x;
     this.obstacles.advance(dz, dt);
     this.pickups.advance(dz);
     this.updatePlayerVisuals(dt);
@@ -956,6 +957,7 @@ export class Game {
     this.track.advance(dz);
     this.ambientZ += dz;
     this.scenery.advance(dz);
+    this.obstacles.cameraX = this.gfx.camera.position.x;
     this.obstacles.advance(dz, dt);
     this.obstacles.updateSwitches(this.t, this.dim.active);
     if (this.obstacles.slams > 0) {

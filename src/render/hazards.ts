@@ -61,6 +61,9 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
         bool bottom = tb <= min(tx, tz);
         // Koordinate entlang der Wand (für Muster)
         float along = (tx < tz) ? h.z : h.x;
+        // Pixelgröße auf der Straße (m): feine Raster in der Ferne weich ausblenden, sonst flimmern sie
+        float px = max(fwidth(vWorld.x), fwidth(vWorld.z));
+        float fine = 1.0 - smoothstep(0.08, 0.35, px);
         vec3 colA; vec3 colB;
         if (bottom) {
           // A: wirbelnde Leere mit Sternen, B: blubberndes Karamell
@@ -91,7 +94,7 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           vec2 wc = bottom ? h.xz : vec2(along, -h.y);
           vec2 cell = floor(wc * 2.2);
           vec2 f = abs(fract(wc * 2.2) - 0.5);
-          float edge = smoothstep(0.42, 0.5, max(f.x, f.y));
+          float edge = mix(0.16, smoothstep(0.42 - px * 1.1, 0.5 + px * 0.5, max(f.x, f.y)), fine);
           float lay = floor(-h.y * 2.2);
           vec3 dirt = lay < 1.0 ? vec3(0.23, 0.72, 0.32) : lay < 3.0 ? vec3(0.45, 0.3, 0.18) : vec3(0.32, 0.32, 0.4);
           dirt *= (0.8 + 0.3 * hash(cell)) * (1.0 - edge * 0.45);
@@ -134,7 +137,7 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           // B = dunkles Holz mit Krallenspuren, unten blubbert leuchtender Schleim
           vec2 wc = bottom ? h.xz : vec2(along, -h.y);
           float ply = fract(-h.y * 3.0);
-          vec3 wood = mix(vec3(0.86, 0.62, 0.36), vec3(0.95, 0.75, 0.48), step(0.5, ply)) * (0.9 + 0.1 * noise(vec2(along * 4.0, -h.y * 30.0)));
+          vec3 wood = mix(vec3(0.86, 0.62, 0.36), vec3(0.95, 0.75, 0.48), mix(0.5, step(0.5, ply), fine)) * (0.9 + 0.1 * noise(vec2(along * 4.0, -h.y * 30.0)));
           vec2 cp = floor(h.xz * 0.7);
           float ck = mod(cp.x + cp.y, 2.0);
           float ring = smoothstep(0.08, 0.0, abs(fract(length(h.xz) * 0.25) - 0.5) - 0.42);
@@ -229,7 +232,7 @@ export function riftMembraneMaterial(other: number): THREE.ShaderMaterial {
         // Rand: Gefahrenfarbe, flimmernd
         vec2 e = abs(vUv - 0.5) * 2.0;
         float edge = smoothstep(0.75, 1.0, max(e.x, e.y));
-        float scan = 0.85 + 0.15 * sin(vUv.y * 120.0 - uTime * 8.0);
+        float scan = 0.85 + 0.15 * sin(vUv.y * 120.0 - uTime * 8.0) * (1.0 - smoothstep(0.006, 0.02, fwidth(vUv.y)));
         vec3 col = mix(uDanger, uOther, core * (0.6 + 0.4 * swirl)) * scan;
         col += uOther * ring * core + vec3(1.0) * bolt * 0.7 + uDanger * edge * 1.2;
         float a = clamp(0.32 + core * 0.35 * swirl + edge * 0.5 + bolt * 0.5 + ring * 0.3, 0.0, 0.92);

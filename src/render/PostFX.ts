@@ -32,8 +32,8 @@ export class PostFX {
   night = 1;
   /** Farbsaum-Stärke (klingt von selbst ab). */
   chroma = 0;
-  /** Kantenglättung (MSAA) + Nachschärfen – fällt als Erstes weg, wenn es ruckelt. */
-  private sharpOn = true;
+  /** Anteil des Szenen-Puffers, der benutzt wird (dynamische Auflösung). Der Puffer selbst bleibt gleich groß: kein Stocken beim Umschalten. */
+  scale = 1;
   private readonly scene: THREE.WebGLRenderTarget;
   private readonly bloomA: THREE.WebGLRenderTarget;
   private readonly bloomB: THREE.WebGLRenderTarget;
@@ -45,6 +45,8 @@ export class PostFX {
   private readonly blur: THREE.ShaderMaterial;
   private readonly comp: THREE.ShaderMaterial;
   private readonly size = new THREE.Vector2();
+  private readonly view = new THREE.Vector2(1, 1);
+  private readonly texel = new THREE.Vector2();
 
   constructor() {
     this.scene = rt(1, 1, true, TUNING.render.msaa);
@@ -53,17 +55,18 @@ export class PostFX {
     this.wideA = rt(1, 1);
     this.wideB = rt(1, 1);
     this.bright = pass(
-      `uniform sampler2D tDiffuse; uniform float uThreshold; uniform vec2 uTexel; varying vec2 vUv;
+      `uniform sampler2D tDiffuse; uniform float uThreshold; uniform vec2 uTexel; uniform vec2 uView; varying vec2 vUv;
+      vec4 S(vec2 p) { return texture2D(tDiffuse, clamp(p, uTexel, 1.0 - uTexel) * uView); }
       void main() {
         // 4 Samples = sanftes Verkleinern
-        vec3 c = texture2D(tDiffuse, vUv + uTexel * vec2(-1.0, -1.0)).rgb + texture2D(tDiffuse, vUv + uTexel * vec2(1.0, -1.0)).rgb
-               + texture2D(tDiffuse, vUv + uTexel * vec2(-1.0, 1.0)).rgb + texture2D(tDiffuse, vUv + uTexel * vec2(1.0, 1.0)).rgb;
+        vec3 c = S(vUv + uTexel * vec2(-1.0, -1.0)).rgb + S(vUv + uTexel * vec2(1.0, -1.0)).rgb
+               + S(vUv + uTexel * vec2(-1.0, 1.0)).rgb + S(vUv + uTexel * vec2(1.0, 1.0)).rgb;
         c *= 0.25;
         float l = max(c.r, max(c.g, c.b));
         float k = smoothstep(uThreshold, uThreshold + 0.25, l);
         gl_FragColor = vec4(c * k, 1.0);
       }`,
-      { tDiffuse: { value: null }, uThreshold: { value: TUNING.render.bloomThreshold }, uTexel: { value: new THREE.Vector2() } },
+      { tDiffuse: { value: null }, uThreshold: { value: TUNING.render.bloomThreshold }, uTexel: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2(1, 1) } },
     );
     this.blur = pass(
       `uniform sampler2D tDiffuse; uniform vec2 uDir; varying vec2 vUv;
@@ -79,7 +82,8 @@ export class PostFX {
       `uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tWide;
       uniform float uStrength; uniform float uRadial; uniform float uChroma; uniform float uSat; uniform float uContrast; uniform vec3 uShadowTint; uniform float uGrain; uniform float uTime; uniform float uExposure; varying vec2 vUv;
       uniform float uShock; uniform vec2 uShockC; uniform vec3 uShockCol; uniform float uAspect; uniform float uShockK;
-      uniform vec2 uTexel; uniform float uSharpen;
+      uniform vec2 uTexel; uniform float uSharpen; uniform vec2 uView;
+      vec4 S(vec2 p) { return texture2D(tScene, clamp(p, uTexel, 1.0 - uTexel) * uView); }
       void main() {
         vec2 dir = vUv - vec2(0.5, 0.55);
         vec2 uv = vUv;
@@ -103,21 +107,22 @@ export class PostFX {
         vec3 c;
         if (uChroma > 0.0005 || sband > 0.002) {
           vec2 o = dir * uChroma * 2.0 + sdir * sband * 0.014 * uShockK;
-          c = vec3(texture2D(tScene, uv + o).r, texture2D(tScene, uv).g, texture2D(tScene, uv - o).b);
+          c = vec3(S(uv + o).r, S(uv).g, S(uv - o).b);
         } else {
-          c = texture2D(tScene, uv).rgb;
-          if (uSharpen > 0.0) {
-            // Nachschärfen: Unterschied zu den 4 Nachbarn verstärken, begrenzt (keine hellen Säume)
-            vec3 nb = texture2D(tScene, uv + vec2(uTexel.x, 0.0)).rgb + texture2D(tScene, uv - vec2(uTexel.x, 0.0)).rgb
-                    + texture2D(tScene, uv + vec2(0.0, uTexel.y)).rgb + texture2D(tScene, uv - vec2(0.0, uTexel.y)).rgb;
-            c = max(vec3(0.0), c + clamp((c - nb * 0.25) * uSharpen, -0.1, 0.1));
-          }
+          c = S(uv).rgb;
         }
-        if (uRadial > 0.01) {
+        {
+          // Nachschärfen: Unterschied zu den 4 Nachbarn verstärken, begrenzt (keine hellen Säume). Läuft auch
+          // während des Farbsaums, sonst würde das Bild bei jedem Sprung kurz weich.
+          vec3 m = S(uv).rgb;
+          vec3 nb = S(uv + vec2(uTexel.x, 0.0)).rgb + S(uv - vec2(uTexel.x, 0.0)).rgb + S(uv + vec2(0.0, uTexel.y)).rgb + S(uv - vec2(0.0, uTexel.y)).rgb;
+          c = max(vec3(0.0), c + clamp((m - nb * 0.25) * uSharpen, -0.1, 0.1));
+        }
+        float edge = smoothstep(${TUNING.render.blurFrom.toFixed(2)}, ${TUNING.render.blurTo.toFixed(2)}, length(dir));
+        if (uRadial * edge > 0.01) {
           // Radial-Blur: Rand verwischt in Richtung Bildmitte
           vec3 acc = c;
-          for (int i = 1; i < 6; i++) acc += texture2D(tScene, vUv - dir * float(i) * 0.012 * uRadial).rgb;
-          float edge = smoothstep(0.08, 0.5, length(dir));
+          for (int i = 1; i < 6; i++) acc += S(vUv - dir * float(i) * 0.012 * uRadial).rgb;
           c = mix(c, acc / 6.0, edge);
         }
         if (sband + sinside > 0.002) {
@@ -162,19 +167,11 @@ export class PostFX {
         uShockK: { value: 1 },
         uTexel: { value: new THREE.Vector2() },
         uSharpen: { value: TUNING.render.sharpen },
+        uView: { value: new THREE.Vector2(1, 1) },
       },
     );
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.comp);
     this.quad.frustumCulled = false;
-  }
-
-  /** Kantenglättung und Nachschärfen an/aus (Auto-Qualität). */
-  setSharp(on: boolean): void {
-    if (on === this.sharpOn) return;
-    this.sharpOn = on;
-    this.scene.samples = on ? TUNING.render.msaa : 0;
-    this.scene.dispose(); // wird beim nächsten Rendern neu angelegt
-    this.comp.uniforms.uSharpen.value = on ? TUNING.render.sharpen : 0;
   }
 
   private draw(r: THREE.WebGLRenderer, mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null): void {
@@ -220,7 +217,8 @@ export class PostFX {
     // Helle Stellen → Viertel-Auflösung, dann weichzeichnen
     this.bright.uniforms.tDiffuse.value = this.scene.texture;
     this.bright.uniforms.uThreshold.value = TUNING.render.bloomThreshold + (1 - this.night) * 0.25;
-    this.bright.uniforms.uTexel.value.set(1 / this.scene.width, 1 / this.scene.height);
+    this.bright.uniforms.uTexel.value.copy(this.texel);
+    this.bright.uniforms.uView.value.copy(this.view);
     this.draw(r, this.bright, this.bloomA);
     const bu = this.blur.uniforms;
     bu.tDiffuse.value = this.bloomA.texture;
@@ -245,6 +243,14 @@ export class PostFX {
       return;
     }
     this.resizeIfNeeded(r);
+    // Nur einen Ausschnitt des Puffers benutzen (dynamische Auflösung)
+    const w = Math.max(1, Math.round(this.scene.width * this.scale));
+    const h = Math.max(1, Math.round(this.scene.height * this.scale));
+    this.scene.viewport.set(0, 0, w, h);
+    this.scene.scissor.set(0, 0, w, h);
+    this.scene.scissorTest = this.scale < 1;
+    this.view.set(w / this.scene.width, h / this.scene.height);
+    this.texel.set(1 / w, 1 / h);
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
     const autoClear = r.autoClear;
@@ -254,7 +260,8 @@ export class PostFX {
     this.comp.uniforms.uRadial.value = this.radial * TUNING.render.boostBlur;
     this.comp.uniforms.uChroma.value = this.chroma;
     this.comp.uniforms.uAspect.value = this.scene.width / Math.max(1, this.scene.height);
-    (this.comp.uniforms.uTexel.value as THREE.Vector2).set(1 / this.scene.width, 1 / this.scene.height);
+    this.comp.uniforms.uTexel.value.copy(this.texel);
+    this.comp.uniforms.uView.value.copy(this.view);
     const R = TUNING.render;
     this.comp.uniforms.uExposure.value = R.exposureDay + (1 - R.exposureDay) * this.night;
     this.comp.uniforms.uStrength.value = !this.bloomOn ? 0 : R.bloomStrength * (R.bloomDay + (1 - R.bloomDay) * this.night);

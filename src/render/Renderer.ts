@@ -18,7 +18,7 @@ export class Renderer {
     // Statistik über alle Passes eines Frames (Szene + Nachbearbeitung)
     this.renderer.info.autoReset = false;
     this.quality = new AutoQuality(window.devicePixelRatio || 1);
-    this.renderer.setPixelRatio(this.quality.pixelRatio);
+    this.renderer.setPixelRatio(this.quality.maxPixelRatio);
     this.renderer.setClearColor(PALETTE.background);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.domElement.className = 'game-canvas';
@@ -66,14 +66,11 @@ export class Renderer {
   }
 
   render(realDt: number): void {
-    if (this.quality.update(realDt)) {
-      this.renderer.setPixelRatio(this.quality.pixelRatio);
-      this.resize();
-    }
+    this.quality.update(realDt);
     this.renderer.info.reset();
     this.fx.enabled = DEBUG.fx;
     this.fx.bloomOn = this.quality.bloom;
-    this.fx.setSharp(this.quality.sharp);
+    this.fx.scale = this.quality.scale;
     this.fx.render(this.renderer, this.scene, this.camera);
   }
 }
