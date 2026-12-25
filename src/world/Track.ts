@@ -109,7 +109,7 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
         '#include <alphamap_fragment>',
         `#include <alphamap_fragment>
         float rz = vDimWorld.z - uRoadPhase;
-        float seam; float stoneH;
+        float seam; float stoneH; float nexGlow = 0.0;
         // Größe eines Pixels auf der Straße (m): Muster feiner als das werden weich ausgeblendet, sonst flimmern sie beim Fahren
         float pxZ = fwidth(vDimWorld.z); float pxX = fwidth(vDimWorld.x);
         float fine = 1.0 - smoothstep(0.12, 0.5, pxZ);
@@ -124,6 +124,27 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           stoneH = fract(sin(dot(floor(tc), vec2(12.9898, 78.233))) * 43758.5453);
           stoneH = mix(0.5, stoneH, mid);
           diffuseColor.rgb *= (0.82 + 0.3 * stoneH) * (1.0 - seam * 0.6);
+        } else if (uStyle > 5.5) {
+          // Nexus: verzogene Schollen. A = Sternenglas über der Leere mit Energie in den Rissen,
+          // B = schwarzer Basalt, in den Rissen fließt geschmolzenes Licht
+          vec2 np = vec2(vDimWorld.x, rz);
+          np += vec2(sin(np.y * 0.9 + sin(np.x * 0.7) * 1.3), sin(np.x * 1.3 + np.y * 0.35)) * 0.42;
+          vec2 nc = np / vec2(2.3, 3.4);
+          nc.x += step(1.0, mod(floor(nc.y), 2.0)) * 0.5;
+          vec2 nf = fract(nc);
+          vec2 nd = min(nf, 1.0 - nf) * vec2(2.3, 3.4);
+          float ne = min(nd.x, nd.y);
+          stoneH = fract(sin(dot(floor(nc), vec2(12.9898, 78.233))) * 43758.5453);
+          float crackN = smoothstep(0.05 + pxZ, 0.0, ne) * mid;
+          float haloN = exp(-ne * 5.0) * mid;
+          vec2 sg = vec2(vDimWorld.x, rz) * 3.2;
+          float stN = step(0.95, fract(sin(dot(floor(sg), vec2(41.3, 17.9))) * 9137.1)) * smoothstep(0.28, 0.05, length(fract(sg) - 0.5)) * fine;
+          vec3 glass = diffuseColor.rgb * (0.7 + 0.5 * stoneH) * (1.0 + 0.25 * sin(np.x * 0.8 + np.y * 0.5)) + vec3(0.6, 0.8, 1.0) * stN * 0.8;
+          float ash = fract(sin(dot(floor(vec2(vDimWorld.x, rz) * 4.0), vec2(7.3, 91.7))) * 4371.7);
+          vec3 basalt = diffuseColor.rgb * (0.65 + 0.4 * stoneH + 0.25 * mix(0.5, ash, fine));
+          seam = crackN;
+          nexGlow = crackN + haloN * 0.2;
+          diffuseColor.rgb = mix(glass, basalt, dimT);
         } else if (uStyle > 4.5) {
           // Dschungel: große Tempelplatten, Moos wächst aus den Fugen, Sonnenflecken (A)
           // ↔ roter Prunkboden mit Goldfugen und Gold-Intarsien, Münzen glitzern (B)
@@ -230,10 +251,10 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           // Glanz des Hauptlichts auf der ebenen Fahrbahn (Fugen matt)
           vec3 rv = normalize(cameraPosition - vDimWorld);
           vec3 rh = normalize(rv + vec3(0.384, 0.768, 0.512));
-          float gl = uStyle < 0.5 ? 0.5 : uStyle > 4.5 ? mix(0.12, 0.6, dimT) : uStyle > 3.5 ? mix(0.08, 0.3, dimT) : uStyle > 2.5 ? mix(0.5, 0.25, dimT) : uStyle > 1.5 ? mix(0.5, 0.05, dimT) : 0.25;
+          float gl = uStyle < 0.5 ? 0.5 : uStyle > 5.5 ? mix(0.7, 0.25, dimT) : uStyle > 4.5 ? mix(0.12, 0.6, dimT) : uStyle > 3.5 ? mix(0.08, 0.3, dimT) : uStyle > 2.5 ? mix(0.5, 0.25, dimT) : uStyle > 1.5 ? mix(0.5, 0.05, dimT) : 0.25;
           totalEmissiveRadiance += mix(uPoolA, uPoolB, dimT) * pow(max(rh.y, 0.0), 24.0) * gl * (1.0 - seam) * (0.6 + 0.4 * stoneH) * 0.35;
           float ax = abs(vDimWorld.x);
-          float wet = uStyle < 0.5 ? 1.0 : uStyle > 4.5 ? mix(0.25, 0.32, dimT) : uStyle > 3.5 ? mix(0.15, 0.4, dimT) : uStyle > 2.5 ? mix(0.35, 0.6, dimT) : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
+          float wet = uStyle < 0.5 ? 1.0 : uStyle > 5.5 ? mix(0.9, 0.6, dimT) : uStyle > 4.5 ? mix(0.25, 0.32, dimT) : uStyle > 3.5 ? mix(0.15, 0.4, dimT) : uStyle > 2.5 ? mix(0.35, 0.6, dimT) : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
           float puddle = 0.55 + 0.45 * sin(rz * 0.349 + sin(vDimWorld.x * 1.7) * 2.0) * sin(rz * 0.1047 - uWetTime * 0.4);
           float edge = exp(-pow((ax - 3.55) / 0.45, 2.0));
           float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(rz * 1.2566));
@@ -247,6 +268,11 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           // Schein der Düsen unter dem Board: verbindet die Figur mit der Welt
           vec2 bd = vec2(vDimWorld.x - uBoard.x, vDimWorld.z - uBoard.y);
           totalEmissiveRadiance += uBoardCol * exp(-bd.x * bd.x * 1.1 - bd.y * bd.y * 0.28) * uBoard.z * (1.0 - seam * 0.5);
+          // Nexus: Energie in den Rissen, im Beat jagt ein Puls auf den Endgegner zu
+          if (uStyle > 5.5) {
+            float run = exp(-5.0 * fract(uRunBeat * 0.5 + rz / 40.0));
+            totalEmissiveRadiance += lc * nexGlow * (0.4 + 1.1 * run);
+          }
           // Glitch-Dimension: Raster glimmt, Lauflicht zieht über die Kacheln
           if (abs(uStyle - 1.0) < 0.5) {
             float sweep = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(rz * 0.6981 + uWetTime * 3.0), 6.0);

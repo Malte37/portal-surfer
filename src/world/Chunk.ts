@@ -1,7 +1,7 @@
 // Chunk-Format, Prüfung des Formats und Fairness-Simulation (TECH.md → Fairness-Prüfung).
 import type { DimTag } from './Collision';
 
-export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride' | 'gear' | 'marble' | 'seesaw' | 'trap';
+export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw';
 /** Bonus-Elemente: keine Gefahr, zählen nicht als Hindernis-Ereignis. */
 export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'power', 'portal', 'wallride'];
 
@@ -9,7 +9,7 @@ export interface ChunkItem {
   beat: number;
   type: ChunkItemType;
   dim: DimTag;
-  /** Spuren 0–2; fehlt bei riftwall. Beim mover: Startspur(en). Beim gear: die offene Spur. Beim marble: die Landespur. Beim seesaw: die Spur des tiefen Endes (0 oder 2). Beim trap: die Spur mit den niedrigen Stacheln (dort springen). */
+  /** Spuren 0–2; fehlt bei riftwall. Beim mover: Startspur(en). Beim gear: die offene Spur. Beim marble: die Landespur. Beim seesaw: die Spur des tiefen Endes (0 oder 2). Beim trap: die Spur mit den niedrigen Stacheln (dort springen). Beim claw: [freie Spur in A, freie Spur in B]. */
   lanes?: number[];
   /** gap/rail/wagon: Länge in Beats. */
   length?: number;
@@ -36,7 +36,7 @@ export interface ChunkDef {
   items: ChunkItem[];
 }
 
-const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'gear', 'marble', 'seesaw', 'trap'];
+const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'gear', 'marble', 'seesaw', 'trap', 'claw'];
 /** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
 export const MIN_GAP_BEATS: Record<number, number> = { 1: 2, 2: 1.5, 3: 1.5, 4: 1, 5: 1 };
 /**
@@ -133,6 +133,15 @@ export function validateChunk(c: ChunkDef): string[] {
         if (it.beat > o.beat - 1 && it.beat < o.beat + (o.length ?? 0) + 0.5) e.push(`${p}: Stachelfalle kollidiert mit ${o.type}@${o.beat}`);
       }
     }
+    if (it.type === 'claw') {
+      if (it.lanes?.length !== 2) e.push(`${p}: Krallenschlag hat zwei freie Spuren [A, B]`);
+      if (it.dim !== 'both') e.push(`${p}: Krallenschlag gibt es in beiden Dimensionen`);
+      // Krallen über allen Spuren: nicht neben Waggons, Rails oder an der Seitenwand
+      for (const o of c.items) {
+        if (o.type !== 'wagon' && o.type !== 'wallride' && o.type !== 'rail') continue;
+        if (it.beat > o.beat - 1 && it.beat < o.beat + (o.length ?? 0) + 0.5) e.push(`${p}: Krallenschlag kollidiert mit ${o.type}@${o.beat}`);
+      }
+    }
     if (it.type === 'ring' && it.wall && (it.lanes?.[0] === 1 || it.high || it.onRail || it.deck)) e.push(`${p}: Wand-Ring nur links/rechts, ohne high/onRail/deck`);
     if ((it.type === 'rail' || it.type === 'ring' || it.type === 'tentacle' || it.type === 'power') && it.lanes?.length !== 1) e.push(`${p}: genau eine Spur`);
     if (it.type === 'ramp' && it.beat < 3) e.push(`${p}: Rampe frühestens ab Beat 3 (Anlauf)`);
@@ -195,6 +204,11 @@ export function blockedAt(c: ChunkDef, lane: number, d: 0 | 1, airborne: boolean
     // Stachelfalle: nur in der Sprung-Spur und nur in der Luft
     if (it.type === 'trap') {
       if (!it.lanes!.includes(lane) || !airborne) return true;
+      continue;
+    }
+    // Krallenschlag: je Dimension genau eine freie Spur, egal wie hoch man ist
+    if (it.type === 'claw') {
+      if (it.lanes![d] !== lane) return true;
       continue;
     }
     const lanes = it.type === 'riftwall' ? [0, 1, 2] : it.type === 'mover' ? it.to! : it.lanes!;

@@ -222,6 +222,18 @@ export function wallMaterial(height: number, rideY: number): THREE.MeshBasicMate
           vec2 d = abs(fract(vec2(w.x + w.y, w.x - w.y) * 0.5) - 0.5);
           float ridge = smoothstep(0.1, 0.0, min(d.x, d.y));
           b = mix(vec3(0.82, 0.52, 0.24), vec3(1.0, 0.82, 0.5), ridge);
+        } else if (uWallStyle > 5.5) {
+          // A: Kristallwand mit Lichtadern, B: Basalt, durch den Glut bricht
+          vec2 q = uv * vec2(0.8, 1.1) + vec2(sin(y * 1.9), sin(uv.x * 1.1)) * 0.22;
+          q.x += step(1.0, mod(floor(q.y), 2.0)) * 0.5;
+          vec2 f = min(fract(q), 1.0 - fract(q));
+          float h = wHash(floor(q));
+          float vein = smoothstep(0.05, 0.0, min(f.x, f.y));
+          float facet = step(fract(q.x) , fract(q.y));
+          a = mix(vec3(0.2, 0.15, 0.48), vec3(0.34, 0.26, 0.7), h * 0.6 + facet * 0.4);
+          a = mix(a, vec3(0.45, 0.95, 1.0), vein);
+          b = mix(vec3(0.12, 0.08, 0.09), vec3(0.24, 0.16, 0.15), h * 0.6 + facet * 0.4);
+          b = mix(b, vec3(1.0, 0.72, 0.25), vein);
         } else if (uWallStyle > 4.5) {
           // A: Tempelmauer aus Quadern mit Moos und hängenden Ranken, B: dunkelrote Wand mit Goldfries und Edelsteinen
           vec2 q = uv * vec2(0.7, 1.4);

@@ -102,7 +102,11 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [x] Uhrwerk-Song überarbeitet (Feedback „zu monoton“): Spieluhr-Ostinato von Anfang an, Hook mit Glas-Lead, Säge-Bass, treibender Beat, Aufzieh-Ratschen vor dem Höhepunkt
 - [x] Startmenü: Freies Spiel (zufällige Startwelt und Reihenfolge) + Level-Auswahl pro Welt mit eigenem Rekord; Song-Variation pro Besuch
 - [x] Wahrzeichen für Kürbis-Nacht (Spukvilla ↔ Lebkuchen-Schloss, Spinnennetz-Bogen ↔ Zuckerstangen-Herz) und Pixel-Reich (Pixel-Burg ↔ zerfallende Neon-Burg, Insel-Brücke mit Wasserfall ↔ Datenbrücke)
-- [ ] Nexus-Modus nach der letzten Welt
+- [x] Nexus ↔ Supernova: 7. Welt als Finale mit Endgegner
+  - [x] Look A/B (Stil 6): Sternenglas-Straße über der Leere ↔ Basalt mit geschmolzenen Rissen; schwebende Bruchstücke aller sechs Welten (A und B zeigen an derselben Stelle verschiedene Welten); Wahrzeichen: zerbrochener Portalring, Riesenhand am Straßenrand, zerborstener Planet, Riesenketten; am Horizont „Der Verschlinger“ (Auge und Kränze im Beat, Kiefer schnappt)
+  - [x] Signatur-Hindernis Krallenschlag (im Beat stoßen zwei von drei Riesenkrallen zu; in A und B ist je eine andere Spur frei: hinfahren ODER springen in die andere Dimension; Debug `claw=0`, Fairness) + 12 eigene Abschnitte + Atempause
+  - [x] Bosskampf mit Lebensleiste (Debug `boss=0`)
+  - [x] Song „Der Verschlinger“ (150 BPM, 3 Teile; Teil 3 zitiert die Hooks aller sechs Welten)
 - [ ] 10 weltneutrale Chunks
 - [ ] Boss-Jagd pro Welt
 
@@ -253,6 +257,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 25.12.2026: Dschungel-Tempel als 6. Welt. Signatur-Hindernis Stachelfalle über alle drei Spuren: zwei Spuren mannshoch, die angesagte bleibt niedrig – hinfahren UND springen. Eigener Hinweis mit Doppelpfeil nach oben (nicht der Pfeil nach unten von Zahnrad/Wippe, der „einfach durchfahren“ heißt), dazu „SPRINGEN!“ bei den ersten 4 Fallen. Nicht neben Waggons, Rails, Seitenwänden.
 - 25.12.2026: In der Schatzkammer ist das Gold der Kulisse gedämpft, die rollende Kugel dunkelviolett mit Goldreif – sonst gehen Hindernisse im Gold unter.
 - 25.12.2026: Dschungel-Song: Instrument-Stil `jungle` (`Music.stepJungle`): Marimba, Baumtrommeln, Panflöte ↔ Harfe, Pauken, Münzklimpern, Horn, Chor.
+- 25.12.2026: Nexus als 7. Welt und Finale: im Freien Spiel immer zuletzt im Durchgang und nie Startwelt, im Menü direkt wählbar.
+- 25.12.2026: Bosskampf: Krallenschläge überstehen, Perfects, Ringe und Durchbrechen im Boost schaden dem Boss, ein Crash heilt ihn etwas. Sauber gefahren fällt er nach 6–7 Abschnitten; Sieg = 2500 × Kombo, Kollaps +40, Boost voll. Überlebt er, geht der Kampf im Level-Modus in der nächsten Runde weiter; besiegt erwacht er zäher. Werte in `TUNING.boss`.
+- 25.12.2026: Krallen sind oben schmal und kurz, Marken erscheinen erst ab 62 m – sonst verdecken sie den Endgegner und die Strecke.
+- 25.12.2026: Nexus-Song: Instrument-Stil `nexus` (`Music.stepNexus`): verzerrte Gitarren im Galopp, Streicher, Blech ↔ Orgel-Toccata, Chor, Glocke; Kriegstrommeln in beiden.
 
 ## Offene Fragen
 

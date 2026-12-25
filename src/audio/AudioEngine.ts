@@ -9,6 +9,7 @@ import { CLOCKWORK_SONG } from './songs/clockwork';
 import { TOY_SONG } from './songs/toy';
 import { DESERT_SONG } from './songs/desert';
 import { JUNGLE_SONG } from './songs/jungle';
+import { NEXUS_SONG } from './songs/nexus';
 
 type T = typeof ToneNS;
 
@@ -69,7 +70,7 @@ export class AudioEngine {
       const comp = new Tone.Compressor({ threshold: -16, ratio: 3, attack: 0.005, release: 0.15 }).connect(makeup);
       this.musicVol = new Tone.Gain(this.vol.music).connect(comp);
       this.sfxVol = new Tone.Gain(this.vol.sfx).connect(comp);
-      this.music = new Music(Tone, [PUMPKIN_SONG, PIXEL_SONG, CLOCKWORK_SONG, TOY_SONG, DESERT_SONG, JUNGLE_SONG], this.musicVol);
+      this.music = new Music(Tone, [PUMPKIN_SONG, PIXEL_SONG, CLOCKWORK_SONG, TOY_SONG, DESERT_SONG, JUNGLE_SONG, NEXUS_SONG], this.musicVol);
       this.sfx = new Sfx(Tone, this.sfxVol);
       this.onReady?.();
     });

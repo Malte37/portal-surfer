@@ -580,6 +580,19 @@ export class Sfx {
     });
   }
 
+  /** Endgegner brüllt: tiefer, fallender Ton mit Knirschen. */
+  roar(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const t = this.at(this.boostSub, now + 0.12);
+      this.boostSub.triggerAttack(110, t);
+      this.boostSub.frequency.exponentialRampToValueAtTime(46, t + 0.9);
+      this.boostSub.triggerRelease(t + 1);
+      this.boom.triggerAttackRelease('D1', '4n', this.at(this.boom, now + 0.12), 0.8);
+      this.crunch.triggerAttackRelease(0.7, this.at(this.crunch, now + 0.14), 0.5);
+    });
+  }
+
   portal(): void {
     this.safe(() => {
       const now = this.Tone.immediate();

@@ -290,3 +290,16 @@ html, body {
 .world-card.locked span { color: rgba(255, 255, 255, 0.6); }
 .world-card:active, .btn-atlas:active, .btn-free:active { transform: scale(0.96); }
 
+
+/* ---------- Endgegner ---------- */
+.hud-boss { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 96px); width: 62vw; transform: translate(-50%, -14px); opacity: 0; transition: opacity 0.5s, transform 0.5s; pointer-events: none; text-align: center; }
+.hud-boss.on { opacity: 1; transform: translate(-50%, 0); }
+.boss-name { font-size: 13px; font-weight: 900; font-style: italic; letter-spacing: 0.22em; color: #fff; text-shadow: 0 0 10px #ff2e63, 0 0 20px #8a3cff, 2px 2px 0 #12061f; }
+.boss-bar { position: relative; margin-top: 4px; height: 9px; overflow: hidden; background: rgba(10, 2, 20, 0.75); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35), 0 0 14px rgba(255, 46, 99, 0.6); clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%); }
+.boss-fill, .boss-lag { position: absolute; inset: 0; transform-origin: left; }
+.boss-fill { background: linear-gradient(90deg, #8a3cff, #ff2e63 70%, #ffb03a); transition: transform 0.12s ease-out; }
+.boss-lag { background: #fff; transition: transform 0.6s 0.15s ease-out; }
+.hud-boss.hit { animation: bossHit 0.28s ease-out; }
+@keyframes bossHit { 0% { filter: brightness(2.2); margin-left: -5px; } 40% { margin-left: 4px; } 100% { filter: none; margin-left: 0; } }
+.hud-boss.dead { opacity: 0; transition: opacity 0.8s 1.2s; }
+.has-boss .hud-gain { position: absolute; top: 100%; margin-top: 62px; }

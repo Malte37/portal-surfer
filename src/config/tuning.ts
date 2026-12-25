@@ -157,6 +157,17 @@ export const TUNING = {
     /** Rollende Steinkugel (Dschungel): Radius (m), Drehung pro Meter (rad). */
     boulderRadius: 1.12,
     boulderSpin: 0.3,
+    /** Krallenschlag (Nexus): Tiefe der Hitbox (m), Höhe der erhobenen Kralle (m), Marke so viele m davor. Freie Spur wandert im Beat, je Dimension eine andere. */
+    clawDepth: 0.9,
+    clawUp: 7,
+    clawMarkAhead: 5,
+    clawMarkFrom: 62,
+    /** Beim Weiterwandern zucken die unteren Krallen so weit hoch (m) und stampfen auf den Schlag. */
+    clawStomp: 0.7,
+    /** So schnell tauschen die Krallen beim Dimensionssprung (1/s). */
+    clawSwap: 26,
+    /** So viele Krallenschläge lang steht „TIPPEN!“ da, wenn man auf der Tausch-Spur steht. */
+    clawHints: 6,
   },
   /** Waggons: zweite Ebene. Front massiv, Rampe vorne führt aufs Dach. */
   wagon: {
@@ -308,6 +319,19 @@ export const TUNING = {
     bpm: 150,
     reactionGap: 0.3, // s Mindestabstand nach Zwang
     minForcedShiftGap: 0.35, // s
+  },
+  /** Boss im Nexus: Schaden (Anteil der Lebensleiste) je Aktion, Belohnung für den Sieg. */
+  boss: {
+    claw: 0.055, // Krallenschlag überstanden
+    perfect: 0.035,
+    smash: 0.03, // Hindernis im Boost durchbrochen
+    ring: 0.004,
+    healOnCrash: 0.06,
+    winStyle: 2500, // × Kombo
+    winCollapse: 40,
+    winBoost: 1,
+    /** Nach dem Sieg erwacht er in der nächsten Nexus-Runde zäher (Schaden geteilt durch 1 + Runde × Faktor). */
+    tougher: 0.15,
   },
   /** Pixel-Reich: Kacheln steigen vor dir aus der Tiefe auf. */
   pixel: {

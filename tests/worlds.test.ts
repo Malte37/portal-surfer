@@ -10,18 +10,20 @@ import type * as THREE from 'three';
 const tris = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.attributes.position.count) / 3;
 
 describe('Welten', () => {
-  test('Reihenfolge: Kürbis-Nacht, Pixel-Reich, Uhrwerk-Stadt, Spielzeugzimmer, Kipp-Wüste, Dschungel-Tempel, dann wieder von vorn', () => {
+  test('Reihenfolge: Kürbis-Nacht, Pixel-Reich, Uhrwerk-Stadt, Spielzeugzimmer, Kipp-Wüste, Dschungel-Tempel, Nexus, dann wieder von vorn', () => {
     expect(worldForRound(0).id).toBe('pumpkin');
     expect(worldForRound(1).id).toBe('pixel');
     expect(worldForRound(2).id).toBe('clockwork');
     expect(worldForRound(3).id).toBe('toy');
     expect(worldForRound(4).id).toBe('desert');
     expect(worldForRound(5).id).toBe('jungle');
-    expect(worldForRound(6).id).toBe('pumpkin');
+    expect(worldForRound(6).id).toBe('nexus');
+    expect(worldForRound(7).id).toBe('pumpkin');
     expect(worldForRound(0, 'pixel').id).toBe('pixel');
     expect(worldForRound(1, 'pixel').id).toBe('clockwork');
     expect(worldForRound(3, 'pixel').id).toBe('desert');
-    expect(worldForRound(5, 'pixel').id).toBe('pumpkin');
+    expect(worldForRound(5, 'pixel').id).toBe('nexus');
+    expect(worldForRound(6, 'pixel').id).toBe('pumpkin');
     expect(worldForRound(0, 'gibtsnicht').id).toBe('pumpkin');
   });
 
@@ -104,6 +106,17 @@ describe('Welten', () => {
     expect(lib.chunks.some((c) => c.world === 'desert')).toBe(false);
   });
 
+  test('Nexus: 12 eigene Abschnitte mit Krallenschlag (Stufe 2–5), Waggon und Atempause', () => {
+    const lib = new ChunkLibrary('nexus', ALL_CHUNKS);
+    const own = lib.chunks.filter((c) => c.world === 'nexus' && !c.id.endsWith('_breather'));
+    expect(own.length).toBeGreaterThanOrEqual(12);
+    for (let d = 2; d <= 5; d++) expect(own.filter((c) => c.difficulty === d).length).toBeGreaterThanOrEqual(2);
+    expect(own.some((c) => c.difficulty <= 3 && c.items.some((i) => i.type === 'wagon'))).toBe(true);
+    expect(own.filter((c) => c.items.some((i) => i.type === 'claw')).length).toBeGreaterThanOrEqual(10);
+    expect(lib.special('_breather')?.id).toBe('nexus_breather');
+    expect(lib.chunks.some((c) => c.world === 'pumpkin')).toBe(false);
+  });
+
   test('Freies Spiel: zufällige Startwelt, jede Welt einmal pro Durchgang, nie zweimal hintereinander', () => {
     const starts = new Set<string>();
     for (let seed = 1; seed < 60; seed++) {
@@ -119,11 +132,13 @@ describe('Welten', () => {
       const ids = Array.from({ length: WORLDS.length * 5 }, (_, r) => plan.at(r).id);
       for (let i = 0; i < 5; i++) expect(new Set(ids.slice(i * WORLDS.length, (i + 1) * WORLDS.length)).size).toBe(WORLDS.length);
       for (let i = 1; i < ids.length; i++) expect(ids[i]).not.toBe(ids[i - 1]);
+      ids.forEach((id, i) => expect(id === 'nexus').toBe(i % WORLDS.length === WORLDS.length - 1));
       // Besuche zählen pro Welt hoch (→ andere Song-Variation)
       const last = ids.length - 1;
       expect(plan.visit(last)).toBe(ids.slice(0, last).filter((id) => id === ids[last]).length);
     }
-    expect(starts.size).toBe(WORLDS.length);
+    // Der Nexus ist das Finale: nie Startwelt, immer als Letztes im Durchgang
+    expect(starts.size).toBe(WORLDS.length - 1);
     expect(new WorldPlan('free', 'pixel').at(0).id).toBe('pixel');
   });
 

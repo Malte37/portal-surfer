@@ -44,6 +44,8 @@ export interface ObstacleSkins {
   /** Stachelfalle (nur Dschungel): ein Stachelbündel für eine Spur (steht auf y = 0) und die Bodenplatte über alle Spuren. */
   trap?: THREE.BufferGeometry;
   trapBase?: THREE.BufferGeometry;
+  /** Krallenschlag (nur Nexus): eine Riesenkralle, Spitze auf y = 0. */
+  claw?: THREE.BufferGeometry;
   /** Mover ist eine Kugel und rollt. */
   moverRolls?: boolean;
 }
@@ -68,7 +70,7 @@ export interface WorldConfig {
   name: string;
   /** Name der B-Dimension (Welten-Menü). */
   nameB: string;
-  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch), 2 = Uhrwerk (Metall, ticken), 3 = Spielzeug (Plastik, Schleim), 4 = Wüste (Sand, Wasser), 5 = Dschungel-Tempel (Stein mit Moos, Gold). */
+  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch), 2 = Uhrwerk (Metall, ticken), 3 = Spielzeug (Plastik, Schleim), 4 = Wüste (Sand, Wasser), 5 = Dschungel-Tempel (Stein mit Moos, Gold), 6 = Nexus (Sternenglas, geschmolzene Risse, Boss). */
   style: number;
   A: DimColors;
   B: DimColors;
@@ -79,6 +81,10 @@ export interface WorldConfig {
   particles?: [number, number];
   /** Strecke rollt wie eine Schraube (nur Optik, Kipp-Wüste). */
   roll?: boolean;
+  /** Endgegner: Name für die Lebensleiste. Die Welt kommt im freien Spiel als Finale nach allen anderen. */
+  boss?: string;
+  /** Mitte des Himmelskörpers am Horizont [x, y] (Standard 24, 44). */
+  sun?: [number, number];
   /** Solange die Welt zu wenige eigene Abschnitte hat, leiht sie sich diese. */
   borrow?: string;
 }

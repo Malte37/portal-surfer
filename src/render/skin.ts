@@ -20,6 +20,8 @@ export const skinUniforms = {
   uSkinStyle: { value: 0 },
   /** Beat der Musik (Uhrwerk: Zahnräder ticken und Pendel schwingen im Takt). */
   uBeat: { value: 0 },
+  /** Endgegner (Nexus): 1 = lebt, 0 = besiegt (Auge schließt sich, Kiefer fällt). */
+  uBoss: { value: 1 },
   /** Luftperspektive: Horizontfarbe (= Nebelfarbe), Stärke. */
   uHaze: { value: new THREE.Color() },
   /** Tinte in den Schatten je Dimension: das Licht der ANDEREN Dimension schimmert durch. */
@@ -264,7 +266,7 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
         '#include <common>',
         `#include <common>
         ${BEND_GLSL}
-        uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo; uniform float uMode; uniform float uSkinStyle; uniform float uBeat;
+        uniform vec3 uWaveOrigin; uniform float uWaveRadius; uniform float uFrom; uniform float uTo; uniform float uMode; uniform float uSkinStyle; uniform float uBeat; uniform float uBoss;
         attribute vec4 aPack; attribute vec4 aCenter;
         #define aGlow (aPack.x * 0.01)
         #define aDim aPack.y
@@ -276,13 +278,23 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
         '#include <project_vertex>',
         `vec3 tp = transformed;
         // Uhrwerk (Stil 2): |aSway| 2/3/4 = Teil tickt im Beat um seine Mitte (Achse z/x/y);
-        // 5.x/6.x = Pendel um z/x, Drehpunkt x × 16 m über der Teil-Mitte
+        // 5.x/6.x = Pendel um z/x, Drehpunkt x × 16 m über der Teil-Mitte;
+        // Nexus: 7.x schwebt, 8.x Kiefer schnappt im Beat, 9.x pulsiert im Beat (x × 16 m bzw. Anteil)
         float swayS = aSway;
         if (uSkinStyle > 1.5 && abs(aSway) > 1.5) {
           float ax = abs(aSway);
           vec3 piv = aCenter.xyz;
           float ang;
-          if (ax < 4.5) {
+          if (ax > 6.9) {
+            float k = fract(ax);
+            float hit = exp(-3.5 * fract(uBeat));
+            if (ax < 8.0) tp.y += sin(uBeat * 0.7854 + step(0.0, -aSway) * 2.4) * k * 16.0;
+            else if (ax < 9.0) tp.y -= sign(aSway) * k * 16.0 * mix(1.0, 0.25 + 0.75 * hit, uBoss);
+            else tp = piv + (tp - piv) * (1.0 + k * hit) * max(0.02, uBoss);
+            piv = tp;
+            ang = 0.0;
+            ax = 2.0;
+          } else if (ax < 4.5) {
             ang = sign(aSway) * (floor(uBeat) + smoothstep(0.0, 0.25, fract(uBeat))) * 0.2618;
           } else {
             piv.y += fract(ax) * 16.0;

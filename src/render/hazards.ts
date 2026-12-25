@@ -166,7 +166,19 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           float caus = pow(1.0 - abs(sin(h.x * 2.0 + sin(h.z * 1.7 + uTime) * 1.4)), 8.0);
           colB = (bottom ? vec3(0.02, 0.06, 0.18) + vec3(0.2, 0.9, 0.85) * caus * 0.25 : deep) + vec3(0.6, 1.0, 1.0) * bubble * 0.7;
         }
-        if (uStyle > 4.5) {
+        if (uStyle > 5.5) {
+          // Nexus: A = Riss ins All (Sternwirbel), B = Schlund aus geschmolzenem Licht
+          vec2 wc = bottom ? h.xz : vec2(along, -h.y);
+          float n = noise(wc * 1.6);
+          float cr = smoothstep(0.07, 0.0, abs(noise(wc * 1.1 + 3.0) - 0.5));
+          float ang = atan(h.z, h.x) * 3.0 + length(h.xz) * 1.6 - uTime * 2.0;
+          float sw = 0.5 + 0.5 * sin(ang + n * 2.0);
+          float star = step(0.95, hash(floor(wc * 5.0)));
+          colA = bottom ? mix(vec3(0.02, 0.01, 0.1), vec3(0.3, 0.2, 0.95), sw * sw) + vec3(0.8, 0.95, 1.0) * star
+                        : mix(vec3(0.08, 0.06, 0.24), vec3(0.18, 0.13, 0.42), n) + vec3(0.25, 0.85, 1.0) * cr * 0.8;
+          colB = bottom ? mix(vec3(0.95, 0.35, 0.05), vec3(1.0, 0.92, 0.6), sw)
+                        : mix(vec3(0.08, 0.05, 0.05), vec3(0.2, 0.12, 0.1), n) + vec3(1.0, 0.6, 0.15) * cr * 0.9;
+        } else if (uStyle > 4.5) {
           // Dschungel: A = bemooste Quader mit Wurzeln, unten grünes Wasser; B = goldene Quader, unten kocht flüssiges Gold
           vec2 wc = bottom ? h.xz : vec2(along, -h.y);
           vec2 q = wc * vec2(0.8, 1.5);

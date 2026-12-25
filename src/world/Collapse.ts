@@ -33,6 +33,11 @@ export class Collapse {
     if (!this.swallowed) this.value = Math.min(C.max, this.value + TUNING.run.portalCollapseGain);
   }
 
+  /** Endgegner besiegt. */
+  bossDown(): void {
+    if (!this.swallowed) this.value = Math.min(C.max, this.value + TUNING.boss.winCollapse);
+  }
+
   boost(): void {
     if (!this.swallowed) this.value = Math.min(C.max, this.value + TUNING.boost.collapseGain);
   }

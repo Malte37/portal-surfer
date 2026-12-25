@@ -15,6 +15,8 @@ export interface SaveData {
   hintShifts: number;
   /** Geschaffte Stachelfallen (für den „SPRINGEN!“-Hinweis). */
   hintJumps: number;
+  /** Überstandene Krallenschläge (für den „TIPPEN!“-Hinweis). */
+  hintClaws: number;
   settings: { music: number; sfx: number; reduceFlashes: boolean; noShake: boolean; quality: 'auto' | 'high' | 'low' };
 }
 
@@ -33,6 +35,7 @@ export function defaultSave(): SaveData {
     tutorialDone: false,
     hintShifts: 0,
     hintJumps: 0,
+    hintClaws: 0,
     settings: { music: 0.8, sfx: 0.8, reduceFlashes: false, noShake: false, quality: 'auto' },
   };
 }

@@ -42,6 +42,7 @@ import { DEBUG, DebugOverlay } from '../debug/Debug';
 import { Screens } from '../ui/Screens';
 import { Hud } from '../ui/Hud';
 import { Save } from '../save/Save';
+import { Boss } from '../world/Boss';
 import { Collapse } from '../world/Collapse';
 
 export type GameState = 'boot' | 'title' | 'run' | 'dying' | 'gameover';
@@ -49,6 +50,9 @@ export type GameState = 'boot' | 'title' | 'run' | 'dying' | 'gameover';
 const RAD = Math.PI / 180;
 const DT = TUNING.dimension;
 const hex = (n: number): string => '#' + n.toString(16).padStart(6, '0');
+
+/** Krallenschlag, der noch vor dem Board liegt (ohne Closure im Game-Loop). */
+const isSwapClaw = (o: Obstacle): boolean => o.type === 'claw' && o.z < 0 && o.smashT < 0;
 
 export class Game {
   state: GameState = 'boot';
@@ -158,6 +162,7 @@ export class Game {
   private speed = 0;
   private distance = 0;
   private crashes = 0;
+  private readonly boss = new Boss();
   /** Salto-Fortschritt 0..1 während des Sprungs. */
   private flip = 0;
   private perfectSlowmo = 0;
@@ -447,6 +452,8 @@ export class Game {
     this.obstacles.clear();
     this.pickups.clear();
     this.boost.reset(DEBUG.boost);
+    this.boss.reset();
+    this.wakeBoss();
     this.round = 0;
     this.hue = 0;
     this.gateZ = 999;
@@ -569,6 +576,7 @@ export class Game {
       this.perfects++;
       this.style += TUNING.score.perfect * this.combo;
       this.collapse.perfect();
+      this.hurtBoss(TUNING.boss.perfect);
       this.audio.sfx?.perfect(this.combo);
       this.perfectSlowmo = DT.perfectSlowmo;
       this.rig.kick();
@@ -669,7 +677,7 @@ export class Game {
       add(() => void this.obstacles.prepare(w));
       add(() => {
         const k = this.obstacles.prepare(w);
-        const all = [...k.lowVariants, ...k.wallVariants, k.mover, k.riftFrame, k.tentacle, k.gear, k.marble, k.seesaw, k.seesawBase, k.trap, k.trapBase];
+        const all = [...k.lowVariants, ...k.wallVariants, k.mover, k.riftFrame, k.tentacle, k.gear, k.marble, k.seesaw, k.seesawBase, k.trap, k.trapBase, k.claw];
         warm(all.filter((g): g is THREE.BufferGeometry => g !== undefined), this.obstacles.skinMaterialBoth);
       });
       add(() => {
@@ -822,13 +830,21 @@ export class Game {
       this.spawnItem({ ...item, type: 'low' }, beatsAhead, speed);
       return;
     }
-    const gearLane = item.type === 'gear' || item.type === 'marble' || item.type === 'seesaw' || item.type === 'trap' ? item.lanes![0] : -1;
-    const lanes = item.type === 'riftwall' || item.type === 'trap' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : item.type === 'seesaw' ? (1 << gearLane) | 2 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
+    if (item.type === 'claw' && (!DEBUG.claw || !this.obstacles.prepare(this.world).claw)) {
+      // Debug aus (oder Welt ohne Krallen): je Dimension Wände auf den anderen beiden Spuren
+      for (const d of ['A', 'B'] as const) {
+        const free = item.lanes![d === 'A' ? 0 : 1];
+        this.spawnItem({ ...item, type: 'wall', dim: d, lanes: [0, 1, 2].filter((l) => l !== free) }, beatsAhead, speed);
+      }
+      return;
+    }
+    const gearLane = item.type === 'claw' || item.type === 'gear' || item.type === 'marble' || item.type === 'seesaw' || item.type === 'trap' ? item.lanes![0] : -1;
+    const lanes = item.type === 'riftwall' || item.type === 'trap' || item.type === 'claw' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : item.type === 'seesaw' ? (1 << gearLane) | 2 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
     const len = item.type === 'gap' ? (item.length ?? 1) * m : obstacleLength(item.type);
     const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;
     const moveTo = item.type === 'mover' ? item.to![0] : -1;
     const moveDist = item.type === 'mover' ? (item.beat - item.moveBeat!) * m : 0;
-    this.obstacles.spawn(item.type, lanes, item.dim, len, z, this.dim.active, moveTo, moveDist, gearLane);
+    this.obstacles.spawn(item.type, lanes, item.dim, len, z, this.dim.active, moveTo, moveDist, gearLane, item.type === 'claw' ? item.lanes![1] : -1);
   }
 
   private get score(): number {
@@ -938,6 +954,8 @@ export class Game {
     this.rig.crash();
     this.hud.flashCrash();
     this.collapse.crash();
+    this.boss.heal();
+    if (this.boss.alive) this.hud.setBoss(this.world.boss ?? null, this.boss.hp);
     this.combo = 1;
     this.hud.setCombo(1);
     this.audio.sfx?.crash();
@@ -1027,6 +1045,10 @@ export class Game {
         o.passed = true;
         this.checkNearMiss(o);
         if (o.type === 'trap' && !o.hit && o.smashT < 0) this.save.data.hintJumps++;
+        if (o.type === 'claw' && !o.hit && o.smashT < 0) {
+          this.save.data.hintClaws++;
+          this.hurtBoss(TUNING.boss.claw);
+        }
       }
       if (o.hit || !collides(this.probe, o, this.dim.active)) continue;
       // An der Seitenwand: über allem – nur die Riss-Wand reicht bis dorthin
@@ -1040,14 +1062,17 @@ export class Game {
         continue;
       }
       if (DEBUG.god || p.invulnerable > 0 || this.dim.rescuing) continue;
-      if (o.dim !== 'both' && isFree(this.probe, list, otherDim(this.dim.active))) {
+      if ((o.dim !== 'both' || o.type === 'claw') && isFree(this.probe, list, otherDim(this.dim.active))) {
         this.dim.startRescue(); // Zeitlupe, Tippen rettet
       } else {
         this.crash();
       }
     }
 
-    this.collapse.update(dt, 0);
+    this.collapse.update(dt, 0, this.boss.alive);
+    this.boss.update(dt);
+    skinUniforms.uBoss.value = this.boss.presence;
+    this.backdrop.setHit(this.boss.flash);
     this.updateWarnings(list);
     this.updateCue();
     this.updatePlayerVisuals(dt);
@@ -1099,6 +1124,38 @@ export class Game {
     this.hud.flashShift('#ffffff', true);
     this.hud.popup(fresh ? this.world.name.toUpperCase() : `RUNDE ${r + 1}`, 'round');
     this.audio.sfx?.portal();
+    this.wakeBoss();
+  }
+
+  // ---------- Endgegner (Nexus) ----------
+
+  /** Rundenbeginn: Lebensleiste zeigen oder verstecken. */
+  private wakeBoss(): void {
+    const name = DEBUG.boss ? this.world.boss : undefined;
+    const fresh = this.boss.enter(name !== undefined);
+    this.hud.setBoss(name ?? null, this.boss.hp);
+    if (fresh) this.audio.sfx?.roar();
+  }
+
+  private hurtBoss(amount: number): void {
+    const r = this.boss.damage(amount);
+    if (r === 'none') return;
+    this.hud.setBoss(this.world.boss ?? null, this.boss.hp, true);
+    if (r === 'hit') return;
+    // Besiegt: Punkteregen, Kollaps weit weg, Boost voll
+    const W = TUNING.boss;
+    const pts = W.winStyle * this.combo;
+    this.style += pts;
+    this.hud.gain(pts);
+    this.collapse.bossDown();
+    this.boost.add(W.winBoost);
+    this.hud.popup('BOSS BESIEGT!', 'record');
+    this.hud.flashShift('#ffffff', true);
+    this.rig.kick();
+    this.rig.land();
+    this.jets.burst(this.player.x, 1.5, -1, 60, this.speed);
+    this.audio.sfx?.roar();
+    this.audio.sfx?.portal();
   }
 
   // ---------- Boost, Tricks, Bonus ----------
@@ -1123,6 +1180,7 @@ export class Game {
   private smash(o: Obstacle): void {
     this.obstacles.smash(o);
     this.style += TUNING.boost.smashStyle * this.combo;
+    this.hurtBoss(TUNING.boss.smash);
     this.jets.burst(this.player.x, 1, -0.5, 24, this.speed);
     this.rig.kick();
     this.audio.sfx?.smash();
@@ -1263,6 +1321,7 @@ export class Game {
     // Ringe
     for (let i = 0; i < r.rings; i++) {
       this.boost.add(TUNING.boost.fromRing);
+      this.hurtBoss(TUNING.boss.ring);
       this.style += TUNING.ring.style * this.combo;
       this.hud.gain(TUNING.ring.style * this.combo);
       this.audio.sfx?.ring();
@@ -1322,8 +1381,9 @@ export class Game {
     this.hud.setCue(k, target);
     // Erste Runs: „TIPPEN!“ als Hinweis
     const tap = this.save.data.hintShifts < DT.hintShifts && th !== null && th < 0.8;
-    const jump = !tap && this.save.data.hintJumps < TUNING.obstacles.trapHints && this.trapAhead();
-    this.hud.setHint(tap || jump, jump ? '#ffd36a' : target, jump ? 'SPRINGEN!' : 'TIPPEN!');
+    const claw = !tap && this.save.data.hintClaws < TUNING.obstacles.clawHints && th !== null && th < 0.8 && this.obstacles.active.some(isSwapClaw);
+    const jump = !tap && !claw && this.save.data.hintJumps < TUNING.obstacles.trapHints && this.trapAhead();
+    this.hud.setHint(tap || claw || jump, jump ? '#ffd36a' : target, jump ? 'SPRINGEN!' : 'TIPPEN!');
   }
 
   /** Steht direkt vor dem Board eine Stachelfalle und ist es schon in der Sprung-Spur? */

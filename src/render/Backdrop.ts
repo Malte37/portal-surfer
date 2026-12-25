@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
 import { bendPoint } from './bend';
-import { skinMaterial, skinView } from './skin';
+import { skinMaterial, skinUniforms, skinView } from './skin';
 import { visibleDim } from './materials';
 import type { WorldConfig } from '../world/worlds/WorldConfig';
 
@@ -25,8 +25,13 @@ export class Backdrop {
     uGlow: { value: new THREE.Color() },
     uGlowK: { value: TUNING.render.skyGlow },
     uRaster: { value: TUNING.render.skyRaster },
+    /** Nexus: Beat (Wirbel pulsiert) und Aufblitzen nach einem Boss-Treffer. */
+    uBeat: skinUniforms.uBeat,
+    uHit: { value: 0 },
   };
   private readonly sun = new THREE.Vector3();
+  private sunX = 24;
+  private sunY = 44;
   private readonly glowA = new THREE.Color();
   private readonly glowB = new THREE.Color();
   private full: THREE.BufferGeometry;
@@ -43,11 +48,39 @@ export class Backdrop {
           void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
         fragmentShader: `
           uniform vec3 uTop; uniform vec3 uHorizon; uniform float uNight; uniform float uTime; uniform float uAspect; uniform float uStyle; uniform float uSkyRoll;
-          uniform vec2 uSun; uniform vec3 uGlow; uniform float uGlowK; uniform float uRaster;
+          uniform vec2 uSun; uniform vec3 uGlow; uniform float uGlowK; uniform float uRaster; uniform float uBeat; uniform float uHit;
           varying vec2 vUv;
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           void main() {
             vec2 uv = vUv;
+            if (uStyle > 5.5) {
+              // Nexus: Akkretionswirbel um den Endgegner – Spiralarme ziehen alles in die Mitte
+              // (A violett-blaue Nebel mit Sternen, B glühende Supernova mit dunklen Rußarmen)
+              vec2 q = (uv - uSun) * vec2(uAspect, 1.0);
+              float r = length(q) + 1e-3;
+              float a = atan(q.y, q.x);
+              float lr = log(r);
+              float s1 = 0.5 + 0.5 * sin(a * 3.0 + lr * 5.0 + uTime * 0.7);
+              float s2 = 0.5 + 0.5 * sin(a * 5.0 + lr * 9.0 + uTime * 1.1 + sin(a * 2.0 - uTime * 0.3) * 1.3);
+              float s3 = 0.5 + 0.5 * sin(a * 11.0 + lr * 17.0 + uTime * 1.7 + s2 * 2.0);
+              float arm = s1 * s1 * (0.55 + 0.45 * s2) + 0.22 * s2 * s3;
+              float beat = exp(-3.0 * fract(uBeat));
+              float core = exp(-r * 5.0);
+              // Druckwelle: Ring läuft im Beat nach außen
+              float ring = smoothstep(0.03, 0.0, abs(r - 0.16 - fract(uBeat * 0.5) * 0.75)) * (1.0 - fract(uBeat * 0.5));
+              vec3 far = mix(uHorizon, uTop, smoothstep(0.05, 0.75, r));
+              vec3 colN = far * (0.4 + 0.75 * arm);
+              colN = mix(colN, uGlow, clamp(core * (0.7 + 0.25 * beat) + arm * exp(-r * 3.4) * 0.42 + ring * 0.25, 0.0, 1.0));
+              colN = mix(colN, far * mix(0.35, 0.55, uNight), smoothstep(0.55, 1.0, s2 * (1.0 - s1)) * 0.75);
+              vec2 sp = vec2(a * 9.0, lr * 9.0 + uTime * 0.5);
+              vec2 si = floor(sp);
+              float st = step(0.86, hash(si)) * smoothstep(0.16, 0.0, length((fract(sp) - 0.5) * vec2(r * 1.6 + 0.35, 1.0))) * smoothstep(0.12, 0.35, r);
+              colN += vec3(0.9, 0.95, 1.0) * st * (0.5 + 0.5 * sin(uTime * 4.0 + hash(si + 2.0) * 30.0)) * mix(0.5, 1.0, uNight);
+              colN = mix(colN, vec3(1.0), uHit * (0.06 + 0.4 * core));
+              gl_FragColor = vec4(colN, 1.0);
+              #include <colorspace_fragment>
+              return;
+            }
             if (uSkyRoll != 0.0) {
               vec2 q = (uv - 0.5) * vec2(uAspect, 1.0);
               float c = cos(-uSkyRoll); float s = sin(-uSkyRoll);
@@ -108,7 +141,6 @@ export class Backdrop {
     this.full = this.prepare(world);
     this.skyline = new THREE.Mesh(this.full, skinMaterial('wave', { fog: false, far: true }));
     this.uni.uStyle.value = world.style;
-    this.setGlow(world);
     this.skyline.position.set(0, -2, -TUNING.world.viewDistance - 8);
     this.skyline.frustumCulled = false;
     this.skyline.renderOrder = 5;
@@ -166,9 +198,19 @@ export class Backdrop {
     this.rays.frustumCulled = false;
     this.rays.renderOrder = -4;
     this.skyline.add(this.rays);
+    this.setGlow(world);
+  }
+
+  /** Endgegner getroffen: Himmel blitzt (0..1). */
+  setHit(v: number): void {
+    this.uni.uHit.value = v;
   }
 
   private setGlow(world: WorldConfig): void {
+    // Himmelskörper der Welt; der Strahlenfächer ist für den Standardplatz gebaut
+    [this.sunX, this.sunY] = world.sun ?? [24, 44];
+    this.rays.position.set(this.sunX - 24, this.sunY - 44, 0);
+    this.rays.visible = !world.boss;
     this.glowA.setHex(world.A.glow);
     this.glowB.setHex(world.B.glow);
   }
@@ -205,7 +247,7 @@ export class Backdrop {
     this.uni.uAspect.value = camera.aspect;
     this.uni.uGlow.value.copy(this.glowA).lerp(this.glowB, dimT);
     // Mond/Sonne sitzt in der Horizont-Geometrie (siehe Strahlenfächer) – Lage im Bild nachführen
-    bendPoint(this.sun.set(24, 44, this.skyline.position.z - 7)).project(camera);
+    bendPoint(this.sun.set(this.sunX, this.sunY, this.skyline.position.z - 7)).project(camera);
     this.uni.uSun.value.set(this.sun.x * 0.5 + 0.5, this.sun.y * 0.5 + 0.5);
   }
 }

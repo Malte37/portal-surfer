@@ -1,0 +1,11 @@
+{ "id": "nexus_d4_gaze", "world": "nexus", "difficulty": 4, "beats": 16, "items": [
+  {"beat": 2.5, "type": "mover", "dim": "both", "lanes": [2], "to": [1], "moveBeat": 0},
+  {"beat": 4, "type": "claw", "dim": "both", "lanes": [0, 1]},
+  {"beat": 5.5, "type": "riftwall", "dim": "A"},
+  {"beat": 7, "type": "low", "dim": "both", "lanes": [0, 1, 2]},
+  {"beat": 8.5, "type": "claw", "dim": "both", "lanes": [1, 2]},
+  {"beat": 10, "type": "mover", "dim": "both", "lanes": [1], "to": [0], "moveBeat": 7},
+  {"beat": 11.5, "type": "riftwall", "dim": "B"},
+  {"beat": 13, "type": "claw", "dim": "both", "lanes": [2, 0]},
+  {"beat": 14.5, "type": "low", "dim": "both", "lanes": [1, 2]}
+] }

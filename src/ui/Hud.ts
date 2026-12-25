@@ -17,6 +17,10 @@ export class Hud {
   private readonly gainEl: HTMLDivElement;
   /** Pause-Knopf gedrückt. */
   onPause: (() => void) | null = null;
+  private readonly bossEl: HTMLElement;
+  private readonly bossNameEl: HTMLElement;
+  private readonly bossFill: HTMLElement;
+  private readonly bossLag: HTMLElement;
   private statsAt = 0;
   private gainSum = 0;
   private gainAt = 0;
@@ -34,6 +38,7 @@ export class Hud {
         <div class="hud-dist">0 m</div>
         <div class="hud-gain"></div>
       </div>
+      <div class="hud-boss"><div class="boss-name"></div><div class="boss-bar"><div class="boss-lag"></div><div class="boss-fill"></div></div></div>
       <div class="hud-combo"></div>
       <div class="hud-power"><div class="power-name"></div><div class="power-bar"><div class="power-fill"></div></div></div>
       <button class="hud-pause" aria-label="Pause"><span></span><span></span></button>
@@ -55,6 +60,10 @@ export class Hud {
     this.powerEl = this.el.querySelector('.hud-power')!;
     this.powerName = this.el.querySelector('.power-name')!;
     this.powerFill = this.el.querySelector('.power-fill')!;
+    this.bossEl = this.el.querySelector('.hud-boss')!;
+    this.bossNameEl = this.el.querySelector('.boss-name')!;
+    this.bossFill = this.el.querySelector('.boss-fill')!;
+    this.bossLag = this.el.querySelector('.boss-lag')!;
     this.hintEl = div('tap-hint-run');
     this.hintEl.textContent = 'TIPPEN!';
     this.popupEl = div('popup');
@@ -151,6 +160,26 @@ export class Hud {
       this.boostEl.className = `hud-boost ${st}`;
       this.boostEdge.classList.toggle('on', active);
     }
+  }
+
+  private bossName: string | null = null;
+
+  /** Lebensleiste des Endgegners (name null = weg). hit: Leiste zuckt. */
+  setBoss(name: string | null, hp: number, hit = false): void {
+    const el = this.bossEl;
+    if (name !== this.bossName) {
+      this.bossName = name;
+      el.classList.toggle('on', name !== null);
+      this.el.classList.toggle('has-boss', name !== null);
+      if (name) this.bossNameEl.textContent = name;
+    }
+    if (!name) return;
+    this.bossFill.style.transform = this.bossLag.style.transform = `scaleX(${Math.max(0, hp).toFixed(3)})`;
+    el.classList.toggle('dead', hp <= 0);
+    if (!hit) return;
+    el.classList.remove('hit');
+    void el.offsetWidth;
+    el.classList.add('hit');
   }
 
   setCombo(n: number): void {

@@ -5,12 +5,13 @@ import { CLOCKWORK } from './clockwork';
 import { TOY } from './toy';
 import { DESERT } from './desert';
 import { JUNGLE } from './jungle';
+import { NEXUS } from './nexus';
 import type { WorldConfig } from './WorldConfig';
 
-export const WORLDS: readonly WorldConfig[] = [PUMPKIN, PIXEL, CLOCKWORK, TOY, DESERT, JUNGLE];
+export const WORLDS: readonly WorldConfig[] = [PUMPKIN, PIXEL, CLOCKWORK, TOY, DESERT, JUNGLE, NEXUS];
 
 /** Welten, die noch kommen (im Welten-Menü als verschlossene Portale). */
-export const UPCOMING_WORLDS: readonly string[] = ['Nexus'];
+export const UPCOMING_WORLDS: readonly string[] = [];
 
 export function worldById(id: string | null): WorldConfig | undefined {
   return WORLDS.find((w) => w.id === id);
@@ -26,7 +27,7 @@ export type PlayMode = 'free' | 'level';
 
 /**
  * Welten-Plan eines Runs.
- * free: zufällige Reihenfolge – jede Welt einmal pro Durchgang („Beutel“), nie zweimal hintereinander.
+ * free: zufällige Reihenfolge – jede Welt einmal pro Durchgang („Beutel“), nie zweimal hintereinander; die Boss-Welt immer zuletzt.
  * level: immer dieselbe Welt.
  * visit(r) zählt, wie oft die Welt von Runde r vorher schon dran war (→ andere Song-Variation).
  */
@@ -39,7 +40,8 @@ export class WorldPlan {
     first: string | null = null,
     private readonly rnd: () => number = Math.random,
   ) {
-    const w = worldById(first) ?? WORLDS[Math.floor(rnd() * WORLDS.length) % WORLDS.length];
+    const starts = WORLDS.filter((x) => !x.boss);
+    const w = worldById(first) ?? starts[Math.floor(rnd() * starts.length) % starts.length];
     this.ids.push(w.id);
   }
 
@@ -56,6 +58,9 @@ export class WorldPlan {
         const j = Math.floor(this.rnd() * (i + 1));
         [bag[i], bag[j]] = [bag[j], bag[i]];
       }
+      // Finale: der Endgegner kommt erst, wenn alle anderen Welten geschafft sind
+      const boss = bag.findIndex((id) => worldById(id)?.boss);
+      if (boss >= 0) bag.push(...bag.splice(boss, 1));
       if (bag.length > 1 && bag[0] === this.ids[this.ids.length - 1]) [bag[0], bag[1]] = [bag[1], bag[0]];
       this.ids.push(...bag);
     }

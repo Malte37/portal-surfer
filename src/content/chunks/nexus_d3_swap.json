@@ -1,0 +1,12 @@
+{ "id": "nexus_d3_swap", "world": "nexus", "difficulty": 3, "beats": 16, "items": [
+  {"beat": 2, "type": "claw", "dim": "both", "lanes": [0, 1]},
+  {"beat": 4, "type": "claw", "dim": "both", "lanes": [2, 0]},
+  {"beat": 4, "type": "ring", "dim": "both", "lanes": [2]},
+  {"beat": 5.5, "type": "tentacle", "dim": "both", "lanes": [0]},
+  {"beat": 7, "type": "riftwall", "dim": "B"},
+  {"beat": 9, "type": "claw", "dim": "both", "lanes": [1, 2]},
+  {"beat": 9, "type": "ring", "dim": "both", "lanes": [1]},
+  {"beat": 11, "type": "low", "dim": "both", "lanes": [0, 2]},
+  {"beat": 13, "type": "claw", "dim": "both", "lanes": [0, 1]},
+  {"beat": 15, "type": "wall", "dim": "both", "lanes": [1, 2]}
+] }
