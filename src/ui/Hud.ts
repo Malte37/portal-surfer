@@ -173,11 +173,13 @@ export class Hud {
 
   private hintKey = '';
 
-  setHint(on: boolean, color: string): void {
-    const key = on ? color : '';
+  setHint(on: boolean, color: string, text = 'TIPPEN!'): void {
+    const key = on ? color + text : '';
     if (key === this.hintKey) return;
     this.hintKey = key;
     this.hintEl.classList.toggle('on', on);
+    if (!on) return;
+    this.hintEl.textContent = text;
     this.hintEl.style.color = color;
   }
 

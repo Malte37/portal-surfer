@@ -144,6 +144,19 @@ export const TUNING = {
     seesawTilt: 0.49,
     /** Goldmarke in der freien Spur: so viele m vor der Wippe. */
     seesawMarkAhead: 5,
+    /** Stachelfalle (Dschungel-Tempel): Tiefe der Hitbox (m), Höhe der Stacheln (m), sichtbarer Rest in der Sprung-Spur (m). Im Beat wandert die niedrige Spur L→M→R→M. */
+    trapDepth: 0.9,
+    trapHeight: 2.7,
+    trapLow: 0.5,
+    /** Beim Einrasten schießen die Stacheln kurz so viel höher (m). */
+    trapKick: 0.35,
+    /** Sprung-Marke: so viele m vor der Falle. */
+    trapMarkAhead: 4.5,
+    /** So viele Fallen lang steht „SPRINGEN!“ da. */
+    trapHints: 4,
+    /** Rollende Steinkugel (Dschungel): Radius (m), Drehung pro Meter (rad). */
+    boulderRadius: 1.12,
+    boulderSpin: 0.3,
   },
   /** Waggons: zweite Ebene. Front massiv, Rampe vorne führt aufs Dach. */
   wagon: {

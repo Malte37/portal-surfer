@@ -124,6 +124,33 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           stoneH = fract(sin(dot(floor(tc), vec2(12.9898, 78.233))) * 43758.5453);
           stoneH = mix(0.5, stoneH, mid);
           diffuseColor.rgb *= (0.82 + 0.3 * stoneH) * (1.0 - seam * 0.6);
+        } else if (uStyle > 4.5) {
+          // Dschungel: große Tempelplatten, Moos wächst aus den Fugen, Sonnenflecken (A)
+          // ↔ roter Prunkboden mit Goldfugen und Gold-Intarsien, Münzen glitzern (B)
+          vec2 sc = vec2(vDimWorld.x / 2.2 + 0.5, rz / 2.5);
+          float odd = step(1.0, mod(floor(sc.y), 2.0));
+          vec2 sa = sc + vec2(odd * 0.5, 0.0);
+          vec2 sf = fract(sa);
+          vec2 sd = min(sf, 1.0 - sf) * vec2(2.2, 2.5);
+          float gapA = smoothstep(0.05 + pxZ, 0.0, min(sd.x, sd.y) - 0.02) * mid;
+          stoneH = fract(sin(dot(floor(sa), vec2(12.9898, 78.233))) * 43758.5453);
+          float mo = sin(vDimWorld.x * 2.3 + sin(rz * 1.1) * 1.4) * sin(rz * 1.7 + stoneH * 6.0) * 0.5 + 0.5;
+          float moss = max(gapA, smoothstep(0.42, 0.0, min(sd.x, sd.y)) * smoothstep(0.35, 0.75, mo) * mix(0.5, 1.0, fine));
+          moss = max(moss, smoothstep(2.7, 3.6, abs(vDimWorld.x) + mo * 0.5) * 0.8);
+          float leaf = smoothstep(0.25, 0.75, sin(vDimWorld.x * 1.3 + rz * 0.35 + sin(rz * 0.8 + uWetTime * 0.5)) * sin(rz * 0.6 - vDimWorld.x * 0.9) * 0.5 + 0.5);
+          vec3 stone = diffuseColor.rgb * (0.82 + 0.26 * stoneH) * mix(0.82, 1.2, leaf);
+          stone = mix(stone, vec3(0.12, 0.42, 0.06) * (0.8 + 0.5 * mo), moss * 0.85);
+          // B: Quadratplatten mit Goldrahmen, jede zweite mit Raute
+          vec2 gf = abs(fract(sc) - 0.5);
+          float frame = smoothstep(0.5 - 0.035 - pxZ * 0.2, 0.5 - 0.02, max(gf.x, gf.y)) * mid;
+          float ro = gf.x + gf.y;
+          float raute = smoothstep(0.05, 0.02, abs(ro - 0.3)) * step(0.5, mod(floor(sc.x) + floor(sc.y), 2.0)) * mix(0.35, 1.0, fine) * mid;
+          vec2 gi2 = floor(vec2(vDimWorld.x, rz) * 2.6);
+          float coin = step(0.93, fract(sin(dot(gi2, vec2(41.3, 17.9))) * 9137.1)) * smoothstep(0.3, 0.22, length(fract(vec2(vDimWorld.x, rz) * 2.6) - 0.5)) * fine * smoothstep(2.0, 3.0, abs(vDimWorld.x));
+          vec3 royal = diffuseColor.rgb * (0.8 + 0.3 * stoneH);
+          royal = mix(royal, vec3(0.6, 0.3, 0.05) * (0.9 + 0.25 * sin(rz * 0.8 + vDimWorld.x + uWetTime)), clamp(frame + raute * 0.8 + coin, 0.0, 1.0));
+          seam = mix(moss, frame * 0.3, dimT);
+          diffuseColor.rgb = mix(stone, royal, dimT);
         } else if (uStyle > 3.5) {
           // Wüste: Sandstein-Platten mit wandernden Sandrippeln (A) ↔ Meeresboden-Sand mit tanzenden Lichtnetzen (B)
           vec2 sc = vec2(vDimWorld.x / 1.95, rz / 3.0);
@@ -203,10 +230,10 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           // Glanz des Hauptlichts auf der ebenen Fahrbahn (Fugen matt)
           vec3 rv = normalize(cameraPosition - vDimWorld);
           vec3 rh = normalize(rv + vec3(0.384, 0.768, 0.512));
-          float gl = uStyle < 0.5 ? 0.5 : uStyle > 3.5 ? mix(0.08, 0.3, dimT) : uStyle > 2.5 ? mix(0.5, 0.25, dimT) : uStyle > 1.5 ? mix(0.5, 0.05, dimT) : 0.25;
+          float gl = uStyle < 0.5 ? 0.5 : uStyle > 4.5 ? mix(0.12, 0.6, dimT) : uStyle > 3.5 ? mix(0.08, 0.3, dimT) : uStyle > 2.5 ? mix(0.5, 0.25, dimT) : uStyle > 1.5 ? mix(0.5, 0.05, dimT) : 0.25;
           totalEmissiveRadiance += mix(uPoolA, uPoolB, dimT) * pow(max(rh.y, 0.0), 24.0) * gl * (1.0 - seam) * (0.6 + 0.4 * stoneH) * 0.35;
           float ax = abs(vDimWorld.x);
-          float wet = uStyle < 0.5 ? 1.0 : uStyle > 3.5 ? mix(0.15, 0.4, dimT) : uStyle > 2.5 ? mix(0.35, 0.6, dimT) : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
+          float wet = uStyle < 0.5 ? 1.0 : uStyle > 4.5 ? mix(0.25, 0.32, dimT) : uStyle > 3.5 ? mix(0.15, 0.4, dimT) : uStyle > 2.5 ? mix(0.35, 0.6, dimT) : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
           float puddle = 0.55 + 0.45 * sin(rz * 0.349 + sin(vDimWorld.x * 1.7) * 2.0) * sin(rz * 0.1047 - uWetTime * 0.4);
           float edge = exp(-pow((ax - 3.55) / 0.45, 2.0));
           float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(rz * 1.2566));

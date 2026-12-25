@@ -149,7 +149,7 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           vec3 slime = vec3(0.12, 0.55, 0.1) + vec3(0.4, 1.0, 0.3) * smoothstep(0.55, 0.8, blob) * (0.6 + 0.4 * sin(uTime * 3.0 + blob * 9.0));
           colB = bottom ? slime : dark;
         }
-        if (uStyle > 3.5) {
+        if (abs(uStyle - 4.0) < 0.5) {
           // Wüste: A = Sandsteinschichten, unten rieselt Sand in die Tiefe;
           // B = blaue Tiefsee-Schlucht, Luftblasen steigen auf
           vec2 wc = bottom ? h.xz : vec2(along, -h.y);
@@ -165,6 +165,23 @@ export function gapMaterial(mode: 'wave' | 'A' | 'B'): THREE.ShaderMaterial {
           vec3 deep = mix(vec3(0.03, 0.12, 0.3), vec3(0.08, 0.3, 0.5), noise(wc * 1.5 + uTime * 0.2));
           float caus = pow(1.0 - abs(sin(h.x * 2.0 + sin(h.z * 1.7 + uTime) * 1.4)), 8.0);
           colB = (bottom ? vec3(0.02, 0.06, 0.18) + vec3(0.2, 0.9, 0.85) * caus * 0.25 : deep) + vec3(0.6, 1.0, 1.0) * bubble * 0.7;
+        }
+        if (uStyle > 4.5) {
+          // Dschungel: A = bemooste Quader mit Wurzeln, unten grünes Wasser; B = goldene Quader, unten kocht flüssiges Gold
+          vec2 wc = bottom ? h.xz : vec2(along, -h.y);
+          vec2 q = wc * vec2(0.8, 1.5);
+          q.x += step(1.0, mod(floor(q.y), 2.0)) * 0.5;
+          vec2 qf = fract(q);
+          float gap = smoothstep(0.06, 0.0, min(min(qf.x, 1.0 - qf.x), min(qf.y, 1.0 - qf.y)) - 0.01);
+          float qh = hash(floor(q));
+          float n = noise(wc * 2.0);
+          vec3 st = mix(vec3(0.4, 0.38, 0.26), vec3(0.56, 0.5, 0.34), qh) * (1.0 - gap * 0.6);
+          st = mix(st, vec3(0.14, 0.4, 0.14), smoothstep(0.45, 0.7, n) * smoothstep(2.4, 0.0, -h.y));
+          float rip = 0.5 + 0.5 * sin(length(h.xz) * 5.0 - uTime * 2.2 + n * 3.0);
+          colA = bottom ? vec3(0.03, 0.2, 0.16) + vec3(0.15, 0.5, 0.35) * rip * 0.35 : st;
+          vec3 gd = mix(vec3(0.62, 0.4, 0.1), vec3(0.85, 0.6, 0.18), qh) * (1.0 - gap * 0.55);
+          float m1 = noise(h.xz * 1.4 + vec2(uTime * 0.5, uTime * 0.3));
+          colB = bottom ? mix(vec3(0.75, 0.25, 0.03), vec3(1.0, 0.85, 0.3), smoothstep(0.35, 0.75, m1)) : gd;
         }
         vec3 col = mix(colA, colB, dimT);
         // Tiefe: Wände werden nach unten dunkler, Boden glüht etwas

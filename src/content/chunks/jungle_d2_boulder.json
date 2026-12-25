@@ -1,0 +1,9 @@
+{ "id": "jungle_d2_boulder", "world": "jungle", "difficulty": 2, "beats": 16, "items": [
+  {"beat": 3, "type": "mover", "dim": "both", "lanes": [0], "to": [1], "moveBeat": 1},
+  {"beat": 5.5, "type": "trap", "dim": "both", "lanes": [2]},
+  {"beat": 5.5, "type": "ring", "dim": "both", "lanes": [2], "high": true},
+  {"beat": 8, "type": "riftwall", "dim": "B"},
+  {"beat": 10.5, "type": "tentacle", "dim": "both", "lanes": [1]},
+  {"beat": 13, "type": "trap", "dim": "both", "lanes": [1]},
+  {"beat": 15, "type": "ring", "dim": "both", "lanes": [1]}
+] }

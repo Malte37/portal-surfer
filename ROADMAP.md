@@ -94,7 +94,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
   - [x] Etappe 1: Look A/B – Plastik-Rennbahn ↔ Nachtbahn mit Schleim, Bauklötze, Wachsmalstifte, Kreisel (drehen im Beat), Schaukelpferde (schaukeln im Takt), Bücher, Ringe, Spielzeugkiste; Wahrzeichen: Riesen-Bett über der Straße (B: Augen und Klauen darunter), Klotz-Bogen, Kugelbahn-Turm mit Röhrenbrücke, Riesen-Teddy (B: Monster-Teddy); Horizont: Schrank, Regal, Kommode, Fenster mit Sonne ↔ Mond
   - [x] Etappe 2: Flummi-Twist (Riesen-Flummi hüpft im Beat L→M→R→M quer über die Straße und landet beim Eintreffen in seiner Spur; roter Zielring; B: Monster-Auge; Debug `marble=0`, Fairness) + 12 eigene Abschnitte + Atempause
   - [x] Etappe 3: eigener Song „Gute Nacht, Monster“ (A: Xylofon, Spielzeugklavier, Spielorgel, Hüpf-Bass, Sprungfeder ↔ B: Knochen-Xylofon, Theremin, leiernde Spieluhr, Monster-Atem, knarrende Tür)
-- [ ] Dschungel-Tempel ↔ Goldschatz-Falle (A/B, Fallen-Twist, Song, 12 Chunks)
+- [x] Dschungel-Tempel ↔ Goldschatz-Falle (A/B, Fallen-Twist, Song, 12 Chunks)
+  - [x] Look A/B (Stil 5): bemooste Tempelplatten, Urwaldriesen, Farne, Ruinen, Wächterköpfe ↔ Schatzkammer mit Säulen, Münzbergen, Truhen; Wahrzeichen: Wasserfall ↔ flüssiges Gold, Tempeltor ↔ Goldtor mit Klingenpendeln, Wurzelbogen ↔ Goldschlange, Stufenpyramide ↔ Schatzberg mit Idol
+  - [x] Signatur-Hindernis Stachelfalle (Stacheln fahren jeden Beat hoch, eine Spur bleibt niedrig: dort springen; Debug `trap=0`, Fairness) + rollende Kugel + 12 eigene Abschnitte + Atempause
+  - [x] Song „Der Fluch des Goldes“ (150 BPM, 3 Teile)
 - [x] Welten-Menü: Knopf „WELTEN“ im Titel öffnet eine Bibliothek mit Portal-Karten (A ↔ B-Name, Rekord), kommende Welten als verschlossene Portale
 - [x] Uhrwerk-Song überarbeitet (Feedback „zu monoton“): Spieluhr-Ostinato von Anfang an, Hook mit Glas-Lead, Säge-Bass, treibender Beat, Aufzieh-Ratschen vor dem Höhepunkt
 - [x] Startmenü: Freies Spiel (zufällige Startwelt und Reihenfolge) + Level-Auswahl pro Welt mit eigenem Rekord; Song-Variation pro Besuch
@@ -247,6 +250,9 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 22.12.2026: Stromsparmodus: iOS begrenzt Web-Apps auf 30 Bilder/s, das lässt sich nicht umgehen. Leichte Randunschärfe überbrückt die Sprünge.
 - 22.12.2026: Optik: Leuchtspuren der Düsen, Lichtschein des Boards auf der Straße, Licht läuft im Beat den Straßenrand entlang. Bildkosten im Software-Renderer unverändert.
 - 22.12.2026: Nach der Pause sprang die Spielzeit um den Countdown vor – Song und Strecke laufen jetzt genau an der Pausenstelle weiter.
+- 25.12.2026: Dschungel-Tempel als 6. Welt. Signatur-Hindernis Stachelfalle über alle drei Spuren: zwei Spuren mannshoch, die angesagte bleibt niedrig – hinfahren UND springen. Eigener Hinweis mit Doppelpfeil nach oben (nicht der Pfeil nach unten von Zahnrad/Wippe, der „einfach durchfahren“ heißt), dazu „SPRINGEN!“ bei den ersten 4 Fallen. Nicht neben Waggons, Rails, Seitenwänden.
+- 25.12.2026: In der Schatzkammer ist das Gold der Kulisse gedämpft, die rollende Kugel dunkelviolett mit Goldreif – sonst gehen Hindernisse im Gold unter.
+- 25.12.2026: Dschungel-Song: Instrument-Stil `jungle` (`Music.stepJungle`): Marimba, Baumtrommeln, Panflöte ↔ Harfe, Pauken, Münzklimpern, Horn, Chor.
 
 ## Offene Fragen
 

@@ -1,0 +1,12 @@
+{ "id": "jungle_d4_idol", "world": "jungle", "difficulty": 4, "beats": 16, "items": [
+  {"beat": 2, "type": "wall", "dim": "A", "lanes": [0, 2]},
+  {"beat": 2, "type": "wall", "dim": "B", "lanes": [1]},
+  {"beat": 3.5, "type": "trap", "dim": "both", "lanes": [1]},
+  {"beat": 5, "type": "gap", "dim": "both", "lanes": [1], "length": 1},
+  {"beat": 7, "type": "riftwall", "dim": "B"},
+  {"beat": 8.5, "type": "trap", "dim": "both", "lanes": [2]},
+  {"beat": 10, "type": "tentacle", "dim": "both", "lanes": [2]},
+  {"beat": 11.5, "type": "riftwall", "dim": "A"},
+  {"beat": 13, "type": "trap", "dim": "both", "lanes": [1]},
+  {"beat": 14.5, "type": "wall", "dim": "both", "lanes": [1]}
+] }

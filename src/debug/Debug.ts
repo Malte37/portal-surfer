@@ -36,6 +36,8 @@ export interface DebugFlags {
   roll: boolean;
   /** Kipp-Wüste: Wippe (seesaw=0: stattdessen Wand + Hürde). */
   seesaw: boolean;
+  /** Dschungel-Tempel: Stachelfalle (trap=0: stattdessen Wände + Hürde). */
+  trap: boolean;
 }
 
 export function parseDebugFlags(search: string): DebugFlags {
@@ -68,6 +70,7 @@ export function parseDebugFlags(search: string): DebugFlags {
     marble: p.get('marble') !== '0',
     roll: p.get('roll') !== '0',
     seesaw: p.get('seesaw') !== '0',
+    trap: p.get('trap') !== '0',
     power: (({ echo: 0, moon: 1, phase: 2 }) as Record<string, 0 | 1 | 2>)[p.get('power') ?? ''] ?? null,
   };
 }

@@ -1,0 +1,11 @@
+{ "id": "jungle_d3_treasurecart", "world": "jungle", "difficulty": 3, "beats": 16, "items": [
+  {"beat": 2, "type": "trap", "dim": "both", "lanes": [2]},
+  {"beat": 4, "type": "wagon", "dim": "both", "lanes": [2], "length": 5, "ramp": true},
+  {"beat": 4, "type": "wall", "dim": "both", "lanes": [0, 1]},
+  {"beat": 6, "type": "ring", "dim": "both", "lanes": [2], "deck": true},
+  {"beat": 7, "type": "ring", "dim": "both", "lanes": [2], "deck": true},
+  {"beat": 8, "type": "ring", "dim": "both", "lanes": [2], "deck": true},
+  {"beat": 11, "type": "riftwall", "dim": "A"},
+  {"beat": 13, "type": "trap", "dim": "both", "lanes": [1]},
+  {"beat": 15, "type": "low", "dim": "both", "lanes": [0, 1, 2]}
+] }

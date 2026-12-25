@@ -41,6 +41,11 @@ export interface ObstacleSkins {
   seesaw?: THREE.BufferGeometry;
   /** Sockel der Wippe (steht still). */
   seesawBase?: THREE.BufferGeometry;
+  /** Stachelfalle (nur Dschungel): ein Stachelbündel für eine Spur (steht auf y = 0) und die Bodenplatte über alle Spuren. */
+  trap?: THREE.BufferGeometry;
+  trapBase?: THREE.BufferGeometry;
+  /** Mover ist eine Kugel und rollt. */
+  moverRolls?: boolean;
 }
 
 export interface WagonSkins {
@@ -63,7 +68,7 @@ export interface WorldConfig {
   name: string;
   /** Name der B-Dimension (Welten-Menü). */
   nameB: string;
-  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch), 2 = Uhrwerk (Metall, ticken), 3 = Spielzeug (Plastik, Schleim), 4 = Wüste (Sand, Wasser). */
+  /** Shader-Stil: 0 = Kürbis-Nacht (rund, nass), 1 = Pixel-Reich (Voxel, Glitch), 2 = Uhrwerk (Metall, ticken), 3 = Spielzeug (Plastik, Schleim), 4 = Wüste (Sand, Wasser), 5 = Dschungel-Tempel (Stein mit Moos, Gold). */
   style: number;
   A: DimColors;
   B: DimColors;

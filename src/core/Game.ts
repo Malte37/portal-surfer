@@ -669,7 +669,7 @@ export class Game {
       add(() => void this.obstacles.prepare(w));
       add(() => {
         const k = this.obstacles.prepare(w);
-        const all = [...k.lowVariants, ...k.wallVariants, k.mover, k.riftFrame, k.tentacle, k.gear, k.marble, k.seesaw, k.seesawBase];
+        const all = [...k.lowVariants, ...k.wallVariants, k.mover, k.riftFrame, k.tentacle, k.gear, k.marble, k.seesaw, k.seesawBase, k.trap, k.trapBase];
         warm(all.filter((g): g is THREE.BufferGeometry => g !== undefined), this.obstacles.skinMaterialBoth);
       });
       add(() => {
@@ -816,8 +816,14 @@ export class Game {
       this.spawnItem({ ...item, type: 'low' }, beatsAhead, speed);
       return;
     }
-    const gearLane = item.type === 'gear' || item.type === 'marble' || item.type === 'seesaw' ? item.lanes![0] : -1;
-    const lanes = item.type === 'riftwall' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : item.type === 'seesaw' ? (1 << gearLane) | 2 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
+    if (item.type === 'trap' && (!DEBUG.trap || !this.obstacles.prepare(this.world).trap)) {
+      // Debug aus (oder Welt ohne Stachelfalle): Hürde in der Sprung-Spur, Wände daneben
+      this.spawnItem({ ...item, type: 'wall', lanes: [0, 1, 2].filter((l) => l !== item.lanes![0]) }, beatsAhead, speed);
+      this.spawnItem({ ...item, type: 'low' }, beatsAhead, speed);
+      return;
+    }
+    const gearLane = item.type === 'gear' || item.type === 'marble' || item.type === 'seesaw' || item.type === 'trap' ? item.lanes![0] : -1;
+    const lanes = item.type === 'riftwall' || item.type === 'trap' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : item.type === 'seesaw' ? (1 << gearLane) | 2 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
     const len = item.type === 'gap' ? (item.length ?? 1) * m : obstacleLength(item.type);
     const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;
     const moveTo = item.type === 'mover' ? item.to![0] : -1;
@@ -1020,6 +1026,7 @@ export class Game {
       if (!o.passed && o.z - o.length / 2 > 0) {
         o.passed = true;
         this.checkNearMiss(o);
+        if (o.type === 'trap' && !o.hit && o.smashT < 0) this.save.data.hintJumps++;
       }
       if (o.hit || !collides(this.probe, o, this.dim.active)) continue;
       // An der Seitenwand: über allem – nur die Riss-Wand reicht bis dorthin
@@ -1314,7 +1321,19 @@ export class Game {
     }
     this.hud.setCue(k, target);
     // Erste Runs: „TIPPEN!“ als Hinweis
-    this.hud.setHint(this.save.data.hintShifts < DT.hintShifts && th !== null && th < 0.8, target);
+    const tap = this.save.data.hintShifts < DT.hintShifts && th !== null && th < 0.8;
+    const jump = !tap && this.save.data.hintJumps < TUNING.obstacles.trapHints && this.trapAhead();
+    this.hud.setHint(tap || jump, jump ? '#ffd36a' : target, jump ? 'SPRINGEN!' : 'TIPPEN!');
+  }
+
+  /** Steht direkt vor dem Board eine Stachelfalle und ist es schon in der Sprung-Spur? */
+  private trapAhead(): boolean {
+    for (const o of this.obstacles.active) {
+      if (o.type !== 'trap' || o.ghost || o.smashT >= 0 || o.gearLane !== this.player.occupiedLane) continue;
+      const t = -(o.z + o.length / 2 + TUNING.player.halfLength) / Math.max(1, this.speed);
+      if (t > 0.05 && t < 0.5) return this.player.y < 0.1;
+    }
+    return false;
   }
 
   /** Risse auf der Fahrbahn vor Riss-Wände der aktiven Dimension, Düsen-Flackern. */

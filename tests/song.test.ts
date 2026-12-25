@@ -5,6 +5,7 @@ import { PIXEL_SONG } from '../src/audio/songs/pixel';
 import { CLOCKWORK_SONG } from '../src/audio/songs/clockwork';
 import { TOY_SONG } from '../src/audio/songs/toy';
 import { DESERT_SONG } from '../src/audio/songs/desert';
+import { JUNGLE_SONG } from '../src/audio/songs/jungle';
 import { WORLDS } from '../src/world/worlds';
 import { arrangementAt, partForRound, keyForRound } from '../src/audio/levels';
 import { sectionAt, roleOf, roundAtBeat, roundStartBeat } from '../src/world/RunPlan';
@@ -60,8 +61,8 @@ describe('Pixel-Song', () => {
   it('3 Teile mit Strophe und Refrain, gleiches Tempo, gültige Noten', () => {
     expect(PIXEL_SONG.bpm).toBe(PUMPKIN_SONG.bpm);
     expect(PIXEL_SONG.style).toBe('chip');
-    for (const song of [PIXEL_SONG, CLOCKWORK_SONG, TOY_SONG, DESERT_SONG]) expect(song.parts).toHaveLength(3);
-    for (const s of [...PIXEL_SONG.parts, ...CLOCKWORK_SONG.parts, ...TOY_SONG.parts, ...DESERT_SONG.parts]) {
+    for (const song of [PIXEL_SONG, CLOCKWORK_SONG, TOY_SONG, DESERT_SONG, JUNGLE_SONG]) expect(song.parts).toHaveLength(3);
+    for (const s of [...PIXEL_SONG.parts, ...CLOCKWORK_SONG.parts, ...TOY_SONG.parts, ...DESERT_SONG.parts, ...JUNGLE_SONG.parts]) {
       expect(s.chords).toHaveLength(8);
       expect(s.leads).toHaveLength(2);
       for (const lead of s.leads) for (const bar of lead) expect(bar).toHaveLength(8);
@@ -77,7 +78,7 @@ describe('Pixel-Song', () => {
   });
 
   it('jede Welt hat einen eigenen Song', () => {
-    const ids = [PUMPKIN_SONG.id, PIXEL_SONG.id, CLOCKWORK_SONG.id, TOY_SONG.id, DESERT_SONG.id];
+    const ids = [PUMPKIN_SONG.id, PIXEL_SONG.id, CLOCKWORK_SONG.id, TOY_SONG.id, DESERT_SONG.id, JUNGLE_SONG.id];
     for (const w of WORLDS) expect(ids).toContain(w.id);
   });
 });

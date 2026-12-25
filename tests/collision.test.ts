@@ -41,6 +41,13 @@ describe('collides', () => {
     expect(collides({ lane: 0, y: 1.0 }, ss, 'A')).toBe(false);
     expect(collides({ lane: 2, y: 0 }, ss, 'A')).toBe(false);
   });
+  it('Stachelfalle: Sprung-Spur überspringbar, die anderen mannshoch', () => {
+    const t: ObstacleData = { ...o('trap', 7, 0, 0.9), gearLane: 1 };
+    expect(collides({ lane: 1, y: 0 }, t, 'A')).toBe(true);
+    expect(collides({ lane: 1, y: 1 }, t, 'B')).toBe(false);
+    expect(collides({ lane: 0, y: 1.5 }, t, 'A')).toBe(true);
+    expect(collides({ lane: 2, y: 0 }, t, 'B')).toBe(true);
+  });
   it('Hindernis trifft nur in seiner Dimension', () => {
     const rift = o('riftwall', 7, 0, 0.8, 'A');
     expect(collides({ lane: 1, y: 2 }, rift, 'A')).toBe(true);

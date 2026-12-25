@@ -14,12 +14,12 @@ import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
 import type { ObstacleSkins, WorldConfig } from './worlds/WorldConfig';
 
-type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase';
+type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase' | 'trapBase' | 'trapMark';
 
 /** Hohe Hindernisse, die nach dem Vorbeifahren vor der Kamera versinken. */
-const SINKS = new Set<ObstacleType>(['wall', 'mover', 'marble', 'tentacle', 'gear']);
+const SINKS = new Set<ObstacleType>(['wall', 'mover', 'marble', 'tentacle', 'gear', 'trap']);
 /** Teile mit Comic-Skin (beide Dimensionen in einer Geometrie). */
-const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear', 'marble', 'seesaw', 'seesawBase']);
+const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear', 'marble', 'seesaw', 'seesawBase', 'trap', 'trapBase']);
 /** Zahnrad: Spurfolge der Öffnung im Beat (links, Mitte, rechts, Mitte). */
 const GEAR_SEQ = [0, 1, 2, 1] as const;
 
@@ -122,6 +122,8 @@ export class ObstacleField {
   private readonly targetMat: THREE.MeshBasicMaterial;
   /** Dimension, die gerade gilt (Rost-Zahnrad steht still). */
   private dimNow: Dim = 'A';
+  /** Mover dieser Welt ist eine Kugel und rollt. */
+  private moverRolls = false;
 
   constructor(world: WorldConfig) {
     this.ghostMats = { A: skinGhostMaterial(world.A.ghost, 'any'), B: skinGhostMaterial(world.B.ghost, 'any') };
@@ -236,6 +238,19 @@ export class ObstacleField {
       [guideBackGeo, BACK, () => 0.75],
       [guideGeo, O.gearMarkColor, () => 1],
     ]);
+    // Gold-Hinweis „hier springen“: gleiche Säule, aber doppelter Pfeil nach oben und Absprung-Balken
+    const upShape = new THREE.Shape();
+    upShape.moveTo(-0.95, -0.35).lineTo(0, 0.6).lineTo(0.95, -0.35).lineTo(0.95, -0.85).lineTo(0, 0.1).lineTo(-0.95, -0.85).lineTo(-0.95, -0.35);
+    const upSign = (s: number, z: number): THREE.BufferGeometry[] => [-0.45, 0.6].map((dy) => new THREE.ShapeGeometry(upShape).scale(s, s, 1).translate(0, G.signY + dy * G.signScale, z));
+    const jumpGeo = paintedMerge([
+      [beamGeo, O.gearMarkColor, beamAlpha],
+      [mergeSimple(upSign(G.signScale * 1.22, -0.03)), BACK, () => 0.75],
+      [mergeSimple([
+        ...upSign(G.signScale, 0),
+        ...zigzag([[-0.95, 0.03, 3.2], [0, 0.03, 2.15], [0.95, 0.03, 3.2]], 0.34, true),
+        ...[0.2, 1].map((z) => new THREE.PlaneGeometry(2, 0.34).rotateX(-Math.PI / 2).translate(0, 0.03, z)),
+      ]), O.gearMarkColor, () => 1],
+    ]);
     const hitGeo = paintedMerge([
       [beamGeo, PALETTE.danger, beamAlpha],
       [targetBackGeo, BACK, () => 0.75],
@@ -302,6 +317,14 @@ export class ObstacleField {
       marble: new Pool(mk(skins.marble ?? skins.wall, this.skinMats.both, undefined, undefined, [O.marbleRadius * 1.8, O.marbleRadius * 1.8]), 3),
       seesaw: new Pool(mk(skins.seesaw ?? skins.wall, this.skinMats.both), 3),
       seesawBase: new Pool(mk(skins.seesawBase ?? skins.wall, this.skinMats.both, undefined, undefined, [LANE_W * 1.1, O.seesawDepth + 1.2]), 3),
+      trap: new Pool(mk(skins.trap ?? skins.wall, this.skinMats.both), 9),
+      trapBase: new Pool(mk(skins.trapBase ?? skins.wall, this.skinMats.both), 3),
+      trapMark: new Pool(() => {
+        const m = mk(jumpGeo, this.markMat)();
+        m.renderOrder = 3;
+        m.userData.hideWhenGhost = true;
+        return m;
+      }, 3),
       marbleMark: new Pool(() => {
         const m = mk(hitGeo, this.targetMat)();
         m.renderOrder = 3;
@@ -362,9 +385,11 @@ export class ObstacleField {
 
   private useSkins(sk: ObstacleSkins): void {
     this.variants = { low: sk.lowVariants, wall: sk.wallVariants };
+    this.moverRolls = sk.moverRolls === true;
     this.bases = {
       mover: sk.mover, riftwall: sk.riftFrame, tentacle: sk.tentacle,
       gear: sk.gear ?? sk.wall, marble: sk.marble ?? sk.wall, seesaw: sk.seesaw ?? sk.wall, seesawBase: sk.seesawBase ?? sk.wall,
+      trap: sk.trap ?? sk.wall, trapBase: sk.trapBase ?? sk.wall,
     };
   }
 
@@ -399,7 +424,7 @@ export class ObstacleField {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
       moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false, gearLane: -1, gearStep: 0,
     };
-    o.gearLane = type === 'gear' || type === 'marble' || type === 'seesaw' ? gearLane : -1;
+    o.gearLane = type === 'gear' || type === 'marble' || type === 'seesaw' || type === 'trap' ? gearLane : -1;
     // Mitte erreicht man von links oder rechts kommend – zufällig
     o.gearStep = gearLane === 0 ? 0 : gearLane === 2 ? 2 : Math.random() < 0.5 ? 1 : 3;
     o.landed = false;
@@ -467,6 +492,12 @@ export class ObstacleField {
       add('seesaw', 0, O.seesawPivot, 0);
       add('gearMark', LANES[2 - gearLane], 0, O.seesawMarkAhead);
       this.updateSeesaw(o, 0);
+    } else if (type === 'trap') {
+      // Drei Stachelbündel in einer Steinplatte; Sprung-Marke in der Spur, die beim Eintreffen niedrig ist
+      for (let l = 0; l < 3; l++) add('trap', LANES[l], 0, 0);
+      add('trapBase', 0, 0, 0);
+      add('trapMark', LANES[gearLane], 0, O.trapMarkAhead);
+      this.updateTrap(o, 0);
     } else {
       for (let l = 0; l < 3; l++) {
         if ((o.lanes & (1 << l)) === 0) continue;
@@ -498,6 +529,7 @@ export class ObstacleField {
         } else {
           const m = add(type, x, 0, 0);
           if (type === 'mover') {
+            this.rollMover(o, m);
             const arrow = m.userData.arrow as THREE.Mesh;
             arrow.visible = true;
             arrow.scale.x = moveTo > l ? 1 : -1;
@@ -590,6 +622,7 @@ export class ObstacleField {
       if (o.type === 'gear' && o.smashT < 0 && dt > 0) this.updateGear(o, dz / dt);
       if (o.type === 'marble' && o.smashT < 0 && dt > 0) this.updateMarble(o, dz / dt);
       if (o.type === 'seesaw' && o.smashT < 0 && dt > 0) this.updateSeesaw(o, dz / dt);
+      if (o.type === 'trap' && o.smashT < 0 && dt > 0) this.updateTrap(o, dz / dt);
       if (o.smashT >= 0) this.updateSmash(o, dt);
       if (o.z - o.length / 2 > 12) {
         this.recycle(o);
@@ -622,6 +655,10 @@ export class ObstacleField {
       if (!m.userData.sink) continue;
       // Flummi und Tentakel setzen ihre Höhe jeden Frame selbst, der Rest steht fest auf der Straße
       if (o.type === 'marble' || o.type === 'tentacle') m.position.y += y;
+      else if (o.type === 'trap') {
+        // Bündel federn weiter, Platte und Marke bleiben liegen
+        if (m.userData.base === this.bases.trap) m.position.y += y;
+      }
       else m.position.y = y;
     }
   }
@@ -741,6 +778,56 @@ export class ObstacleField {
     m.rotation.z = (a + (b - a) * e) * O.seesawTilt * (1 - bounce);
   }
 
+  /**
+   * Stachelfalle: In jedem Beat rasten zwei Spuren mannshoch ein, eine bleibt niedrig (L→M→R→M).
+   * Beim Eintreffen ist gearLane niedrig – dort springt man drüber. Gerechnet über den Abstand wie beim Zahnrad.
+   */
+  private updateTrap(o: Obstacle, speed: number): void {
+    const down = O.trapLow - O.trapHeight;
+    let low = o.gearLane;
+    let next = low;
+    let fall = 0;
+    let rise = 0;
+    let kick = 0;
+    if (speed > 0) {
+      const dist = -(o.z + TUNING.player.halfLength + o.length / 2);
+      const f = Math.min(0.2, -dist / (speed * SECONDS_PER_BEAT)) + o.gearStep;
+      const i = Math.floor(f);
+      const fr = f - i;
+      low = GEAR_SEQ[((i % 4) + 4) % 4];
+      next = GEAR_SEQ[(((i + 1) % 4) + 4) % 4];
+      // Erst zieht sich die neue Spur zurück, dann schießt die alte genau auf den Schlag hoch
+      fall = Math.min(1, Math.max(0, (fr - 0.3) / 0.35));
+      rise = Math.min(1, Math.max(0, (fr - 0.72) / 0.28));
+      kick = fr < 0.3 ? Math.sin((fr / 0.3) * Math.PI) * (1 - fr / 0.3) * O.trapKick : 0;
+    }
+    for (let l = 0; l < 3; l++) {
+      const m = o.pieces[l];
+      let y = kick;
+      if (l === low) y = down * (1 - rise * rise);
+      else if (l === next) y = down * fall * fall * (3 - 2 * fall);
+      m.position.y = y;
+    }
+  }
+
+  /** Rollende Steinkugel: dreht sich um ihre Mitte; Pfeil und Risse bleiben aufrecht. */
+  private rollMover(o: Obstacle, m: THREE.Mesh): void {
+    const a = this.moverRolls ? o.z * O.boulderSpin : 0;
+    const c = O.boulderRadius;
+    const s = Math.sin(a);
+    const k = Math.cos(a);
+    m.rotation.x = a;
+    m.position.y = c - c * k;
+    m.userData.offset = -c * s;
+    for (const key of ['arrow', 'rift'] as const) {
+      const ch = m.userData[key] as THREE.Mesh | undefined;
+      if (!ch) continue;
+      // Gegenbewegung: −R(−a)·Verschiebung
+      ch.rotation.x = -a;
+      ch.position.set(0, -(c - c * k) * k + c * s * s, (c - c * k) * s + c * s * k);
+    }
+  }
+
   /** Boost: Hindernis zerbricht und fliegt weg. */
   smash(o: Obstacle): void {
     if (o.smashT >= 0) return;
@@ -766,6 +853,7 @@ export class ObstacleField {
   /** Mover wechselt angekündigt die Spur, sobald er nah genug ist. */
   private updateMover(o: Obstacle, dt: number): void {
     const m = o.pieces[0];
+    if (this.moverRolls && o.z < 0 && o.smashT < 0) this.rollMover(o, m);
     if (o.slideT < 0) {
       if (-(o.z + o.length / 2) > o.moveDist) return;
       o.slideT = 0;

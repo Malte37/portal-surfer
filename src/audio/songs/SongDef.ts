@@ -31,8 +31,8 @@ export interface SongPart {
 export interface SongDef {
   id: string;
   bpm: number;
-  /** Instrumente: Orgel/Glockenspiel (Kürbis), Chiptune (Pixel), Spieluhr (Uhrwerk), Spielzeug (Kinderzimmer) oder Wüste (Laute, Handtrommeln ↔ Unterwasser). */
-  style?: 'organ' | 'chip' | 'box' | 'toy' | 'desert';
+  /** Instrumente: Orgel/Glockenspiel (Kürbis), Chiptune (Pixel), Spieluhr (Uhrwerk), Spielzeug (Kinderzimmer) , Wüste (Laute, Handtrommeln ↔ Unterwasser) oder Dschungel (Marimba, Panflöte ↔ Harfe, Horn, Chor). */
+  style?: 'organ' | 'chip' | 'box' | 'toy' | 'desert' | 'jungle';
   /** Variation 0 = Runde 1, danach wechseln 1 und 2 ab. */
   parts: SongPart[];
 }

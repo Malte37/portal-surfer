@@ -3,7 +3,7 @@ import { TUNING } from '../config/tuning';
 
 export type Dim = 'A' | 'B';
 export type DimTag = Dim | 'both';
-export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'gear' | 'marble' | 'seesaw';
+export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'gear' | 'marble' | 'seesaw' | 'trap';
 
 export interface ObstacleData {
   type: ObstacleType;
@@ -14,6 +14,8 @@ export interface ObstacleData {
   z: number;
   /** Länge in z (m). */
   length: number;
+  /** Besondere Spur: Öffnung (Zahnrad), Landung (Flummi), tiefes Ende (Wippe), Sprung-Spur (Stachelfalle). */
+  gearLane?: number;
 }
 
 export interface PlayerProbe {
@@ -32,6 +34,7 @@ export function obstacleLength(type: ObstacleType, gapLength = 0): number {
   if (type === 'gear') return TUNING.obstacles.gearDepth;
   if (type === 'marble') return TUNING.obstacles.marbleDepth;
   if (type === 'seesaw') return TUNING.obstacles.seesawDepth;
+  if (type === 'trap') return TUNING.obstacles.trapDepth;
   return gapLength;
 }
 
@@ -54,6 +57,8 @@ export function collides(p: PlayerProbe, o: ObstacleData, d: Dim): boolean {
   if (o.type === 'marble') return true;
   // Wippe: Mitte (Sockel + Platte) immer zu, tiefes Ende überspringbar (lanes = Mitte + tiefe Spur)
   if (o.type === 'seesaw') return p.lane === 1 || p.y < TUNING.obstacles.lowHeight;
+  // Stachelfalle: in der Sprung-Spur nur niedrige Stacheln, sonst mannshoch
+  if (o.type === 'trap') return p.y < (p.lane === o.gearLane ? TUNING.obstacles.lowHeight : TUNING.obstacles.wallHeight);
   // Rampensprung trägt über Wände hinweg
   if (o.type === 'riftwall') return p.y < TUNING.obstacles.riftHeight;
   return p.y < TUNING.obstacles.wallHeight;

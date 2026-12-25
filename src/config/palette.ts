@@ -14,6 +14,7 @@ export const WORLD_COLORS = {
   pumpkin: { A: [0x2a0f4a, 0xff7b00], B: [0xffd6f0, 0x7ee8fa] },
   pixel: { A: [0x3bce5b, 0x2d6bff], B: [0x000000, 0xff00ff] },
   desert: { A: [0xff8a3d, 0xe83f9b], B: [0x0b3d91, 0x2ee6d6] },
+  jungle: { A: [0x1f9e5a, 0xd8b26e], B: [0xffc628, 0x7a1020] },
 } as const;
 
 export type WorldId = keyof typeof WORLD_COLORS;

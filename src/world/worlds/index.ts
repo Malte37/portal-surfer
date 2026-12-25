@@ -4,12 +4,13 @@ import { PIXEL } from './pixel';
 import { CLOCKWORK } from './clockwork';
 import { TOY } from './toy';
 import { DESERT } from './desert';
+import { JUNGLE } from './jungle';
 import type { WorldConfig } from './WorldConfig';
 
-export const WORLDS: readonly WorldConfig[] = [PUMPKIN, PIXEL, CLOCKWORK, TOY, DESERT];
+export const WORLDS: readonly WorldConfig[] = [PUMPKIN, PIXEL, CLOCKWORK, TOY, DESERT, JUNGLE];
 
 /** Welten, die noch kommen (im Welten-Menü als verschlossene Portale). */
-export const UPCOMING_WORLDS: readonly string[] = ['Dschungel-Tempel'];
+export const UPCOMING_WORLDS: readonly string[] = ['Nexus'];
 
 export function worldById(id: string | null): WorldConfig | undefined {
   return WORLDS.find((w) => w.id === id);

@@ -93,6 +93,19 @@ const DB = {
   wBassB: -10,
   wPadB: -24,
   wCall: -19,
+  // Dschungel-Tempel: Marimba, Baumtrommel, Rassel, Panflöte ↔ Harfe, Pauke, Münzen, Horn, Chor
+  jMarA: -11,
+  jLog: -10,
+  jShake: -23,
+  jFluteA: -13,
+  jBassA: -11,
+  jPadA: -27,
+  jHarpB: -15,
+  jTimp: -8,
+  jCoin: -25,
+  jHornB: -15,
+  jBassB: -13,
+  jChoirB: -23,
 };
 
 export class Music {
@@ -213,6 +226,20 @@ export class Music {
   private readonly wBassB: ToneNS.Synth;
   private readonly wPadB: ToneNS.PolySynth;
   private readonly wCall: ToneNS.Synth;
+
+  // Dschungel-Tempel: A Marimba, Baumtrommel, Rassel, Panflöte; B Harfe, Pauke, Münzklimpern, Horn, Chor
+  private readonly jMarA: ToneNS.PolySynth<ToneNS.FMSynth>;
+  private readonly jLog: ToneNS.MembraneSynth;
+  private readonly jShake: ToneNS.NoiseSynth;
+  private readonly jFluteA: ToneNS.Synth;
+  private readonly jBassA: ToneNS.MonoSynth;
+  private readonly jPadA: ToneNS.PolySynth;
+  private readonly jHarpB: ToneNS.PolySynth<ToneNS.FMSynth>;
+  private readonly jTimp: ToneNS.MembraneSynth;
+  private readonly jCoin: ToneNS.FMSynth;
+  private readonly jHornB: ToneNS.Synth;
+  private readonly jBassB: ToneNS.MonoSynth;
+  private readonly jChoirB: ToneNS.PolySynth;
 
   private readonly songs = new Map<string, SongDef>();
   private readonly song: SongDef;
@@ -698,6 +725,74 @@ export class Music {
     this.wPadB.maxPolyphony = 10;
     desertB.add(this.wBellB, this.wBubble, this.wWhaleB, this.wCall, this.wBassB, this.wPadB);
 
+    // --- Dschungel-Tempel A: Holz und Atem ---
+    const jungleA = rack('jungle', 'A');
+    // Marimba: runder Holzton, der vierte Oberton klingt nur beim Anschlag mit
+    this.jMarA = new t.PolySynth(t.FMSynth, {
+      harmonicity: 4,
+      modulationIndex: 1.6,
+      envelope: { attack: 0.001, decay: 0.32, sustain: 0, release: 0.2 },
+      modulationEnvelope: { attack: 0.001, decay: 0.06, sustain: 0, release: 0.05 },
+      volume: DB.jMarA,
+    }).connect(jungleA.bus);
+    this.jMarA.maxPolyphony = 8;
+    this.jMarA.connect(jungleA.delay);
+    this.jLog = new t.MembraneSynth({ pitchDecay: 0.012, octaves: 1.4, envelope: { attack: 0.001, decay: 0.16, sustain: 0, release: 0.08 }, volume: DB.jLog }).connect(jungleA.bus);
+    this.jLog.connect(jungleA.reverb);
+    const shakeFilter = new t.Filter({ type: 'highpass', frequency: 5200 }).connect(jungleA.bus);
+    this.jShake = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.012, decay: 0.045, sustain: 0 }, volume: DB.jShake }).connect(shakeFilter);
+    // Panflöte: weicher Ton mit Vibrato, viel Raum
+    const panVib = new t.Vibrato({ frequency: 5.6, depth: 0.07 }).connect(jungleA.bus);
+    panVib.connect(jungleA.reverb);
+    panVib.connect(jungleA.delay);
+    this.jFluteA = new t.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.035, decay: 0.15, sustain: 0.8, release: 0.2 }, portamento: 0.02, volume: DB.jFluteA }).connect(panVib);
+    this.jBassA = new t.MonoSynth({
+      oscillator: { type: 'triangle' },
+      filter: { Q: 1.5, type: 'lowpass', rolloff: -24 },
+      envelope: { attack: 0.003, decay: 0.2, sustain: 0.4, release: 0.08 },
+      filterEnvelope: { attack: 0.002, decay: 0.12, sustain: 0.3, release: 0.08, baseFrequency: 170, octaves: 2.6 },
+      volume: DB.jBassA,
+    }).connect(jungleA.bus);
+    const jPadFilter = new t.Filter({ type: 'lowpass', frequency: 1300 }).connect(jungleA.bus);
+    jPadFilter.connect(jungleA.reverb);
+    this.jPadA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 2, spread: 18 }, envelope: { attack: 0.3, decay: 0.3, sustain: 0.8, release: 1 }, volume: DB.jPadA }).connect(jPadFilter);
+    this.jPadA.maxPolyphony = 10;
+    jungleA.add(this.jMarA, this.jLog, this.jShake, this.jFluteA, this.jBassA, this.jPadA);
+
+    // --- Dschungel-Tempel B: Gold, Hall, Bedrohung ---
+    const jungleB = rack('jungle', 'B');
+    this.jHarpB = new t.PolySynth(t.FMSynth, {
+      harmonicity: 2,
+      modulationIndex: 3,
+      envelope: { attack: 0.001, decay: 0.7, sustain: 0, release: 0.5 },
+      modulationEnvelope: { attack: 0.001, decay: 0.25, sustain: 0, release: 0.1 },
+      volume: DB.jHarpB,
+    }).connect(jungleB.bus);
+    this.jHarpB.maxPolyphony = 10;
+    this.jHarpB.connect(jungleB.delay);
+    this.jHarpB.connect(jungleB.reverb);
+    this.jTimp = new t.MembraneSynth({ pitchDecay: 0.025, octaves: 1.8, envelope: { attack: 0.001, decay: 0.5, sustain: 0, release: 0.25 }, volume: DB.jTimp }).connect(jungleB.bus);
+    this.jTimp.connect(jungleB.reverb);
+    this.jCoin = new t.FMSynth({ harmonicity: 5.4, modulationIndex: 6, envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.08 }, modulationEnvelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.05 }, volume: DB.jCoin }).connect(jungleB.bus);
+    this.jCoin.connect(jungleB.delay);
+    // Tiefes Horn: Sägezahn durch dunklen Filter
+    const hornFilter = new t.Filter({ type: 'lowpass', frequency: 1500, Q: 0.9 }).connect(jungleB.bus);
+    hornFilter.connect(jungleB.reverb);
+    this.jHornB = new t.Synth({ oscillator: { type: 'fatsawtooth', count: 3, spread: 16 }, envelope: { attack: 0.05, decay: 0.2, sustain: 0.8, release: 0.25 }, volume: DB.jHornB }).connect(hornFilter);
+    this.jBassB = new t.MonoSynth({
+      oscillator: { type: 'sawtooth' },
+      filter: { Q: 2, type: 'lowpass', rolloff: -24 },
+      envelope: { attack: 0.004, decay: 0.3, sustain: 0.45, release: 0.12 },
+      filterEnvelope: { attack: 0.004, decay: 0.2, sustain: 0.25, release: 0.1, baseFrequency: 110, octaves: 2.6 },
+      volume: DB.jBassB,
+    }).connect(jungleB.bus);
+    // Chor „Ooh“: schmales Formant-Band
+    const choirFilter = new t.Filter({ type: 'bandpass', frequency: 620, Q: 0.8 }).connect(jungleB.bus);
+    choirFilter.connect(jungleB.reverb);
+    this.jChoirB = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 30 }, envelope: { attack: 0.35, decay: 0.3, sustain: 0.85, release: 1.4 }, volume: DB.jChoirB }).connect(choirFilter);
+    this.jChoirB.maxPolyphony = 10;
+    jungleB.add(this.jHarpB, this.jTimp, this.jCoin, this.jHornB, this.jBassB, this.jChoirB);
+
   }
 
   /** Musik-Zeit in Sekunden seit Run-Start, null wenn sie nicht läuft. */
@@ -1048,6 +1143,11 @@ export class Music {
       this.stepDesert(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse, bar, arr.riser);
       return;
     }
+    if (song.style === 'jungle') {
+      const verse = src.verse !== undefined && arr.phase !== 'drop';
+      this.stepJungle(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse, bar, arr.riser);
+      return;
+    }
     if (song.style === 'chip') {
       const verse = src.verse !== undefined && arr.phase !== 'drop';
       this.stepChip(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse);
@@ -1331,6 +1431,83 @@ export class Music {
       this.wOudA.triggerAttackRelease(hi, '8n', time, vel * 0.45);
       this.wWhaleB.triggerAttackRelease(lo, dur * 0.95, time, vel);
       this.wBellB.triggerAttackRelease(hi, dur, time, vel * 0.5);
+    }
+  }
+
+  /**
+   * Dschungel-Tempel: Marimba-Ostinato von Anfang an, Baumtrommeln im 3+3+2, Rassel, Panflöte singt.
+   * B: Harfe spielt das Ostinato, Pauken statt Trommeln, Münzen klimpern, Horn und Chor.
+   */
+  private stepJungle(time: number, step: number, P: PreparedPart, lead: number, L: number, brk: boolean, cb: number, verse: boolean, bar: number, riser: boolean): void {
+    const up = P.chordsUp[cb];
+    const src = P.src;
+    const tones = [up[0], up[1], up[2], up[3] ?? up[0], P.chordsUp2[cb][0]];
+    const s = this.stepDur;
+
+    // --- Trommeln ---
+    if (riser) {
+      // Wirbel, der ansteigt – die Falle schnappt gleich zu
+      this.jLog.triggerAttackRelease(transpose('G2', Math.floor(step / 2)), '32n', time, 0.4 + step * 0.038);
+      if (step % 2 === 0) this.jTimp.triggerAttackRelease(P.bassUp[cb].R, '16n', time, 0.4 + step * 0.038);
+    } else if (!brk && L >= 1) {
+      const low = step === 0 || step === 3 || step === 6 || step === 8 || step === 11 || step === 14;
+      const fill = L >= 3 && (step === 5 || step === 13 || (bar % 2 === 1 && step === 15));
+      if (low) this.jLog.triggerAttackRelease(step % 8 === 0 ? 'D2' : step % 8 === 3 ? 'A2' : 'F2', '16n', time, step % 8 === 0 ? 1 : 0.75);
+      else if (fill) this.jLog.triggerAttackRelease('D3', '32n', time, 0.6);
+      if (step === 0 || step === 6 || (L >= 3 && step === 14)) this.jTimp.triggerAttackRelease(step === 0 ? P.bassUp[cb].R : P.bassUp[cb].F, '8n', time, step === 0 ? 1 : 0.7);
+    }
+    if (!brk && L >= 2) this.jShake.triggerAttackRelease('32n', time, step % 4 === 2 ? 0.9 : step % 2 === 0 ? 0.5 : 0.3);
+    // Münzen: zwei schnelle Töne, alle zwei Takte woanders
+    if (step === (bar % 2 === 0 ? 7 : 13)) {
+      const n = transpose(up[(bar >> 1) % up.length], 24);
+      this.jCoin.triggerAttackRelease(n, '32n', time, 0.8);
+      this.jCoin.triggerAttackRelease(transpose(n, 7), '16n', time + s * 0.6, 1);
+    }
+
+    // --- Ostinato: läuft immer (Pause: nur Achtel). A Marimba, B Harfe ---
+    const riff = src.riff;
+    if (riff && (!brk || step % 2 === 0)) {
+      const n = tones[riff[step] % tones.length];
+      const accent = step % 8 === 0 || step % 8 === 3 || step % 8 === 6 ? 1 : 0.62;
+      const v = (brk ? 0.55 : L >= 4 ? 0.95 : 0.8) * accent;
+      this.jMarA.triggerAttackRelease(n, '16n', time, v);
+      this.jHarpB.triggerAttackRelease(transpose(n, 12), '16n', time, v * 0.85);
+    }
+
+    // --- Bass ---
+    if (L >= 1 && !brk) {
+      const a = src.bassA[step];
+      if (a) this.jBassA.triggerAttackRelease(P.bassUp[cb][a], '16n', time, 0.95);
+      const b = src.bassB[step];
+      if (b) this.jBassB.triggerAttackRelease(P.bassNotes[cb][b], '8n', time, 0.9);
+    } else if (brk && step === 0) {
+      this.jBassA.triggerAttackRelease(P.bassUp[cb].R, '2n', time, 0.6);
+      this.jBassB.triggerAttackRelease(P.bassNotes[cb].R, '2n', time, 0.6);
+    }
+
+    // --- Flächen ---
+    if (step === 0) {
+      this.jPadA.triggerAttackRelease(up, '1m', time, brk ? 0.8 : 0.5);
+      this.jChoirB.triggerAttackRelease(up, '1m', time, brk ? 0.9 : 0.65);
+    }
+
+    // --- Melodie: Strophe ab Stufe 2, Hook im Höhepunkt. A Panflöte (+ Marimba), B Horn (+ Harfe) ---
+    const playLead = verse ? L >= 2 || brk : L >= 4 && !brk;
+    if (!playLead) return;
+    const events = P.leads[verse ? 0 : lead % P.leads.length];
+    const cycStep = cb * 16 + step;
+    const vel = verse ? (brk ? 0.55 : 0.75) : 0.95;
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
+      if (e.step !== cycStep) continue;
+      const dur = e.len * s;
+      // Strophe ist tiefer notiert: eine Oktave hoch
+      const hi = verse ? transpose(e.note, 12) : e.note;
+      const lo = verse ? e.note : transpose(e.note, -12);
+      this.jFluteA.triggerAttackRelease(hi, dur * 0.92, time, vel);
+      if (!verse) this.jMarA.triggerAttackRelease(hi, '16n', time, vel * 0.5);
+      this.jHornB.triggerAttackRelease(lo, dur * 0.92, time, vel);
+      this.jHarpB.triggerAttackRelease(hi, dur, time, vel * 0.45);
     }
   }
 

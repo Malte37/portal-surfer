@@ -1,0 +1,12 @@
+{ "id": "jungle_breather", "world": "jungle", "difficulty": 1, "beats": 16, "items": [
+  {"beat": 2, "type": "ring", "dim": "both", "lanes": [1]},
+  {"beat": 3, "type": "ring", "dim": "both", "lanes": [1]},
+  {"beat": 4, "type": "trap", "dim": "both", "lanes": [1]},
+  {"beat": 4, "type": "ring", "dim": "both", "lanes": [1], "high": true},
+  {"beat": 7, "type": "ring", "dim": "both", "lanes": [1]},
+  {"beat": 8, "type": "ring", "dim": "both", "lanes": [0]},
+  {"beat": 11, "type": "trap", "dim": "both", "lanes": [0]},
+  {"beat": 11, "type": "ring", "dim": "both", "lanes": [0], "high": true},
+  {"beat": 13, "type": "ring", "dim": "both", "lanes": [1]},
+  {"beat": 14, "type": "ring", "dim": "both", "lanes": [2]}
+] }

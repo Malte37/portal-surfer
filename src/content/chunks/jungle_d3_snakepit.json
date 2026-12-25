@@ -1,0 +1,10 @@
+{ "id": "jungle_d3_snakepit", "world": "jungle", "difficulty": 3, "beats": 16, "items": [
+  {"beat": 2, "type": "tentacle", "dim": "both", "lanes": [1]},
+  {"beat": 4, "type": "trap", "dim": "both", "lanes": [2]},
+  {"beat": 6, "type": "tentacle", "dim": "both", "lanes": [2]},
+  {"beat": 8.5, "type": "riftwall", "dim": "B"},
+  {"beat": 11, "type": "trap", "dim": "both", "lanes": [0]},
+  {"beat": 11, "type": "ring", "dim": "both", "lanes": [0], "high": true},
+  {"beat": 13, "type": "tentacle", "dim": "both", "lanes": [0]},
+  {"beat": 15, "type": "wall", "dim": "both", "lanes": [1, 2]}
+] }

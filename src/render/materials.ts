@@ -222,6 +222,24 @@ export function wallMaterial(height: number, rideY: number): THREE.MeshBasicMate
           vec2 d = abs(fract(vec2(w.x + w.y, w.x - w.y) * 0.5) - 0.5);
           float ridge = smoothstep(0.1, 0.0, min(d.x, d.y));
           b = mix(vec3(0.82, 0.52, 0.24), vec3(1.0, 0.82, 0.5), ridge);
+        } else if (uWallStyle > 4.5) {
+          // A: Tempelmauer aus Quadern mit Moos und hängenden Ranken, B: dunkelrote Wand mit Goldfries und Edelsteinen
+          vec2 q = uv * vec2(0.7, 1.4);
+          q.x += step(1.0, mod(floor(q.y), 2.0)) * 0.5;
+          vec2 f = fract(q);
+          float h = wHash(floor(q));
+          float gap = clamp(step(f.x, 0.04) + step(f.y, 0.07), 0.0, 1.0);
+          a = mix(vec3(0.6, 0.56, 0.4), vec3(0.78, 0.7, 0.5), h) * (1.0 - gap * 0.5);
+          a = mix(a, vec3(0.25, 0.5, 0.2), smoothstep(1.1, 0.1, y + h * 0.6) * 0.85);
+          float vine = wHash(vec2(floor(uv.x * 2.0), 4.0));
+          a = mix(a, vec3(0.16, 0.45, 0.2), step(abs(fract(uv.x * 2.0) - 0.5 + sin(y * 5.0) * 0.12), 0.14) * step(0.45, vine) * step(${height.toFixed(2)} - y, vine * 2.2));
+          b = mix(vec3(0.42, 0.07, 0.12), vec3(0.52, 0.1, 0.15), h) * (1.0 - gap * 0.4);
+          vec2 g = abs(fract(uv * vec2(1.0, 1.0)) - 0.5);
+          float fries = step(abs(y - ${(height * 0.82).toFixed(2)}), 0.2);
+          float ro = g.x + abs(y - ${(height * 0.82).toFixed(2)}) * 1.6;
+          b = mix(b, vec3(0.95, 0.72, 0.2), fries);
+          b = mix(b, wHash(vec2(floor(uv.x), 2.0)) < 0.5 ? vec3(0.1, 0.8, 0.5) : vec3(0.9, 0.12, 0.25), step(ro, 0.22) * fries);
+          b = mix(b, vec3(0.9, 0.66, 0.18), step(g.x, 0.05) * step(y, ${(height * 0.72).toFixed(2)}));
         } else if (uWallStyle > 3.5) {
           // A: geschichteter Sandstein mit Rillen, B: derselbe Stein unter Wasser, mit Korallen und Seepocken
           float sy = y + sin(uv.x * 0.7) * 0.15;
