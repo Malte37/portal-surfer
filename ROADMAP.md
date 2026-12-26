@@ -109,6 +109,12 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
   - [x] Song „Der Verschlinger“ (150 BPM, 3 Teile)
   - [x] Boss mit riesigen Armen, drei Attacken (Krallenschlag, Armschwung, Augenstrahl) und Besiegt-Szene
   - [x] Musik mit eigenem Spannungsbogen bis zum Finale
+  - [x] Ein Kampf in drei Phasen (≈ 3 Minuten) mit sichtbarer Wut, Panzerbruch, Raserei; Musik steigert sich über alle Phasen
+  - [x] Neue Attacken: Augenstrahl auf Spuren, Feuerlinie, Schockwelle, Meteore (Debug `laser=0`, `cut=0`, `wave=0`, `meteor=0`)
+  - [x] Konter-Tore mit Lichtspeer (Debug `strike=0`), 24 neue Kampf-Abschnitte
+  - [x] Sieg-Bildschirm mit Zeit, Note und Bestzeit; keine Punkte-Rekorde mehr im Nexus-Level
+- [x] Kamera: Figur im unteren Drittel, Spring-Hindernisse in allen Welten etwas größer gezeichnet
+- [x] Figur überarbeitet: „Sternenwanderer“ mit Gesicht, Schal, Umhang und kreisenden Splittern
 - [x] Figur „Split“, neue Boost-Ringe, neue Fahrbahnen, viel weniger Splitter
 - [x] Lange Hindernisse und tanzende Figuren in allen sieben Welten (Debug `long=0`, `dancer=0`)
 - [ ] 10 weltneutrale Chunks
@@ -277,6 +283,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 26.12.2026: Boss-Attacken sind die Hindernisse selbst, kein zweites System: Die Figur richtet sich nach der Strecke, nicht umgekehrt – so bleibt alles fair prüfbar. Ist er besiegt, werden seine Attacken zu normalen Hindernissen.
 - 26.12.2026: Boss-Panzer: Schaden ×0,45 bis zum Finale, dann ×2,4. Vorher fiel er bei guter Fahrt schon vor dem Höhepunkt der Musik.
 - 26.12.2026: Nexus-Kulisse: Riesenhand am Straßenrand durch Riesenschwerter ersetzt (sah aus wie die echten Boss-Hände), Ketten hängen nicht mehr vor dem Boss.
+- 26.12.2026: Bosskampf neu (Wunsch des Nutzers): ein Kampf am Stück in drei Phasen statt Runden mit Portal; ersetzt die alte Panzer-Regel (×0,45/×2,4). Gegenangriff über Konter-Tore, Schwierigkeit „fordernd, aber schaffbar“.
+- 26.12.2026: Schaden folgt einer Tempo-Linie (`TUNING.boss.pace…`): Auch perfekte Fahrer brechen den Panzer erst im hinteren Teil der Phase, damit der Sieg mit dem Höhepunkt der Musik zusammenfällt.
+- 26.12.2026: Nexus-Punkte: fester Siegbonus, in der Raserei steht der Punktestand still, alter Punkte-Rekord des Nexus-Levels wird gelöscht (war durch Farmen entstanden). Der Rekord im Freien Spiel bleibt.
+- 26.12.2026: Alte Nexus-Abschnitte (außer der Atempause) und Waggons im Nexus entfernt: Im Kampf soll jede Gefahr vom Boss kommen.
 
 ## Offene Fragen
 

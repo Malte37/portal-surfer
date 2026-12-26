@@ -39,7 +39,8 @@ src/
     Gates.ts              Takt-Tore am Abschnittsanfang (Bau je Welt: worlds/gates.ts)
     ChunkLibrary.ts       lädt und indiziert alle Chunks
     BossRig.ts            Endgegner-Figur: Arme, Attacken, Augenstrahl, Besiegt-Szene (nur Optik)
-    Boss.ts               Lebensleiste und Schaden (reine Logik)
+    Boss.ts               Phasen, Leben, Schaden, Wut, Note (reine Logik)
+    StrikeGates.ts        Konter-Tore und Lichtspeere
     boostRing.ts          Form der Boost-Ringe
     Collapse.ts           Kollaps-Abstand und Kollaps-Wand
     Collision.ts          Spur/Dimension/Höhe-Prüfung
@@ -216,20 +217,24 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `shards=0` | Keine Splitter-Spur |
 | `gates=0` | Keine Takt-Tore |
 | `boss=0` | Nexus ohne Endgegner-Leiste und Bosskampf |
+| `laser=0`, `meteor=0` | Augenstrahl bzw. Meteore werden als Wände gesetzt |
+| `cut=0`, `wave=0` | Feuerlinie bzw. Schockwelle werden als Hürden über alle Spuren gesetzt |
+| `strike=0` | Keine Konter-Tore |
 | `sweep=0` | Armschwung wird als niedrige Hürde über alle Spuren gesetzt |
 | `long=0` | Lange Hindernisse werden als normale Wand gesetzt |
 | `dancer=0` | Tänzer werden als normale Wand gesetzt |
 
 ## Run-Ablauf (`src/world/RunPlan.ts`)
 
-Eine Runde = 9 Chunks (8 + Portal-Chunk `any_portal`). Spawner (Schwierigkeit), Spiel (Tempo, Himmelsfarbe) und Musik (`arrangementAt` in `src/audio/levels.ts`: Song-Teil, Tonart, Stufe, Riser, Becken, Pause) rechnen alle aus derselben Einteilung (Nexus: `nexusAt` in `levels.ts` ersetzt Stufen, Schlagzeug und Tonart; `isFinale` steuert den Boss-Panzer): 2 Takte Vorlauf, dann 4 Takte pro Chunk. Schwierigkeitstabelle pro Runde in `TUNING.spawner.rounds`.
+Eine Runde = 9 Chunks (8 + Portal-Chunk `any_portal`). Spawner (Schwierigkeit), Spiel (Tempo, Himmelsfarbe) und Musik (`arrangementAt` in `src/audio/levels.ts`: Song-Teil, Tonart, Stufe, Riser, Becken, Pause) rechnen alle aus derselben Einteilung (Nexus: `nexusAt` in `levels.ts` ersetzt Stufen, Schlagzeug und Tonart; `isFinale` gibt den letzten Schlag frei): 2 Takte Vorlauf, dann 4 Takte pro Chunk. Schwierigkeitstabelle pro Runde in `TUNING.spawner.rounds`.
 
 ## Look (M5)
 
 - `src/render/skin.ts`: `SkinBuilder` fügt Primitive mit Farbe, Leuchten und Dimension (`aPack` = Leuchten × 100, Dimension 0 = A, 1 = B, 2 = beide) und Wackeln (`aCenter.w`, hier „`aSway`“ genannt) zu einer Geometrie zusammen; Outline als umgedrehte, aufgeblasene Kopie. `skinMaterial('wave'|'A'|'B')` = Toon-Material; Teile der falschen Dimension fallen im Vertex-Shader zu einem Punkt zusammen (entschieden an der Teil-Mitte `aCenter`, bei `wave` je nach Wellenfront) – kein `discard`, damit die iPhone-GPU Verdecktes früh verwerfen kann. Outline optional farbig/leuchtend (Neon-Kanten im Glitch-Reich).
 - `src/world/worlds/pumpkinArt.ts`, `pixelArt.ts`: alle Formen einer Welt (Deko-Blöcke, Hindernis-Skins, Waggons, Horizont).
 - Welten (`src/world/worlds/index.ts`): `WorldConfig` = Farben je Dimension + `art` (Bauplan) + `style` (Shader-Stil: Fahrbahn, Himmel, Gruben, Teilchen, Glitch-Zucken; 0 = Kürbis, 1 = Pixel, 2 = Uhrwerk, 3 = Spielzeug, 4 = Wüste, 5 = Dschungel, 6 = Nexus; Tick/Pendel im Skin-Shader gilt ab Stil 2). Uhrwerk: Skin-Teile mit `aSway` ±2/±3/±4 ticken ruckweise um ihre Mitte (Achse z/x/y, Vorzeichen = Richtung) – ein Zahnrad muss deshalb aus Teilen mit derselben Mitte bestehen. Ticken läuft im Beat (`skinUniforms.uBeat`, setzt Game jeden Frame). `aSway` 5.x/6.x = Pendel um z/x, Drehpunkt x·16 m über der Teil-Mitte. Nur Nexus: 7.x schwebt, 8.x schnappt im Beat, 9.x pulsiert im Beat; 8.x/9.x hängen an `uBoss` (1 lebt, 0 besiegt). Krallenschlag (`claw`): `lanes` = [frei in A, frei in B], Kollision über `gearLane`/`gearLaneB`, Bewegung in `ObstacleField.updateClaw`. Bosslogik in `src/world/Boss.ts`, Leiste in `Hud.setBoss`. `WorldConfig.boss` = Name und Finale-Regel, `sun` = Mitte des Himmelskörpers. Songs: `style` `organ` (Kürbis), `chip` (Pixel), `box` (Uhrwerk, `Music.stepBox`), `toy` (Spielzeugzimmer, `Music.stepToy`), `desert` (Kipp-Wüste, `Music.stepDesert`). Wippe (`seesaw`, nur Kipp-Wüste): Sockel + Platte, `ObstacleField.updateSeesaw` kippt die Platte jeden Beat über `rotation.z` (Abstands-Phase), beim Eintreffen liegt das tiefe Ende auf `lanes[0]`; Kollisions-Maske = Mitte + tiefe Spur. Zahnrad (`gear`, nur Uhrwerk): ein Mesh, `ObstacleField.updateGear` dreht es über `rotation.z` – Schritt in der Folge L→M→R→M = offene Spur beim Eintreffen minus verbleibende Beats (aus Abstand und Tempo); in B fest. Flummi (`marble`, nur Spielzeugzimmer): gleiche Abstands-Phase, `ObstacleField.updateMarble` setzt x (Spur-Folge) und y (Parabel pro Beat), landet beim Eintreffen in `lanes[0]`. Teile, die gemeinsam drehen/schaukeln, zwingt `pin()` in toyArt per unbenutzter Ecken auf dieselbe Mitte. `Game.setWorld` tauscht beim Tunnel-Eintritt Geometrien und Farben aller Teile; jede Runde spielt in `worldForRound(r)`, der Spawner nimmt die Abschnitte dieser Welt (`borrow` = geliehene Abschnitte, solange eigene fehlen).
-- `src/world/BossRig.ts`: Gelenkfigur aus wenigen Teilen (`buildBossParts` in `nexusArt.ts`), Fuß bei z −148. Liest nur die aktiven Hindernisse (`claw`, `sweep`, `long`) und legt seine Bewegung so, dass der Einschlag genau dann kommt, wenn das Hindernis auftaucht (`struck`). Trefferlogik bleibt in `Collision.ts`. Meldet `events` (slams, beams, exploded) an `Game.updateBossRig`. Werte in `TUNING.boss.rig`.
+- `src/world/BossRig.ts`: Gelenkfigur aus wenigen Teilen (`buildBossParts` in `nexusArt.ts`), Fuß bei z −148. Liest nur die aktiven Hindernisse (`claw`, `sweep`, `long`, `laser`, `cut`, `wave`, `meteor`) und legt seine Bewegung so, dass der Einschlag genau dann kommt, wenn das Hindernis auftaucht (`struck`). Trefferlogik bleibt in `Collision.ts`. Wut kommt als `fury` 0..1 aus `Boss`. Meldet `events` (slams, waves, throws, aims, beams, exploded) an `Game.updateBossRig`. Werte in `TUNING.boss.rig`.
+- Bosskampf: `WorldPlan.bossRound(r)` = wievielte Boss-Runde (0–2 = Phase, danach Raserei), im Freien Spiel verlängert `prolong` um eine Runde, solange er lebt. Der Spawner nimmt über `Spawner.bossRound` nur Abschnitte mit `phase` = 1–3 (Stufen in `TUNING.boss.phases`), nach dem Sieg `nexus_victory`. Lebt er, wenn das `portal`-Item gesetzt würde, fällt das Portal weg und `Game.nextPhase` läuft. `checkStrikes` prüft, dass alle Konter-Tore eines Abschnitts auf einem Weg erreichbar sind. Licht der Attacken: `src/render/bossfx.ts`.
 - `src/world/Track.ts`: Stil 1 = jede Kachel ein eigener Block mit `aTile` (Mitte, Zufall); der Vertex-Shader lässt sie ab `TUNING.pixel.buildFar` aufsteigen.
 - `src/world/Scenery.ts`: 4 Deko-Varianten à 40 m, recycelt und gespiegelt.
 - `src/render/bend.ts`: Curved-World (Versatz = Faktor × Abstand²), `bendMaterial` patcht eingebaute Materialien.

@@ -44,6 +44,7 @@ Warum Spuren statt freiem Lenken: Auf dem Handy mit einem Daumen präziser, fair
 - **Near Miss:** kurz vorher (≤ 0,45 s) aus der Spur einer Wand ausgewichen und knapp daneben vorbei = +10 % Boost.
 - **Einblendungen nur für Wichtiges:** Runde, Boost, Perfect ab Kombo ×4, neuer Rekord. Alles andere (Tricks, Grind, Near Miss, Ringe) zeigt nur eine kleine „+Punkte“-Zahl unter dem Score.
 - **Boost:** Leiste füllt sich durch Perfect Shifts (+20 %), Tricks (+15 %), Near Misses (+10 %). Ringe +10 %. Voll → Wischen runter (am Boden): 3 s, Tempo ×1,35, Hindernisse werden durchbrochen, über Lücken schwebt man, Kollaps-Abstand +15. Die Musik „droppt“ während des Boosts.
+- **Bildaufteilung:** Die Figur sitzt im unteren Drittel, die Straße voraus bleibt frei sichtbar. Hindernisse zum Überspringen sind etwas größer gezeichnet als ihre Trefferfläche.
 - **Speed-Gefühl:** Sichtfeld 62° → 78° mit Tempo, leichtes Kamerazittern ab 35 m/s, Speedlines am Rand, Düsenton steigt mit Tempo.
 
 ## 5. Mechanik 2: Dimensionssprung
@@ -102,7 +103,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 1. **Start:** Kürbis-Nacht, langsames Tempo, ein ruhiger Einstiegs-Chunk.
 2. **Runden:** Eine Runde = 8 Abschnitte + Portal-Atempause (~60 s). Ablauf: Einstieg (leicht) → Aufbau (Riser) → Höhepunkt (schwer, volle Musik) → Portal (Musik-Pause, Ringe, Durchfahrt, ~1,5 s Licht-Tunnel) → Atempause-Abschnitt. Nach jedem Portal: schneller (+3,5 m/s), schwerere Abschnitte (ab Runde 2 auch Stufe 5), andere Himmelsfarbe, neue Song-Variation (Runde 1 Strophe, Runde 2 gebrochener Beat mit anderen Akkorden, Runde 3 Finale; danach abwechselnd, ab Runde 4 in höherer Tonart). Die Strecke wird jedes Mal neu gemischt.
 3. **Weltwechsel:** Ein riesiges Portal (z. B. als Monsterschlund) taucht auf; Durchfahrt = 1,5 s Tunnel-Sequenz, Musikwechsel, dann ein leichter „Atempause“-Chunk in der neuen Welt.
-4. **Spielmodi und Reihenfolge:** Startmenü mit **Freies Spiel** und **Level**. Freies Spiel: Start in einer zufälligen Welt, danach zufällige Reihenfolge (jede Welt einmal pro Durchgang, nie zweimal hintereinander), endlos weiter. Level: nur die gewählte Welt, Runde für Runde schneller, eigener Rekord pro Welt. Kommt eine Welt erneut dran, spielt ihr Song eine andere Variation (anderer Song-Teil, später andere Tonart). **Nexus** ist das Finale: im Freien Spiel immer die letzte Welt eines Durchgangs, nie Startwelt.
+4. **Spielmodi und Reihenfolge:** Startmenü mit **Freies Spiel** und **Level**. Freies Spiel: Start in einer zufälligen Welt, danach zufällige Reihenfolge (jede Welt einmal pro Durchgang, nie zweimal hintereinander), endlos weiter. Level: nur die gewählte Welt, Runde für Runde schneller, eigener Rekord pro Welt (Nexus: Boss-Level mit Bestzeit und Note statt Punkten). Kommt eine Welt erneut dran, spielt ihr Song eine andere Variation (anderer Song-Teil, später andere Tonart). **Nexus** ist das Finale: im Freien Spiel immer die letzte Welt eines Durchgangs, nie Startwelt, drei Runden am Stück.
 5. **Boss-Jagd** (ab Meilenstein 6): einmal pro Welt verfolgt dich zusätzlich die Kreatur der Welt für 1 Chunk.
 
 ## 8. Strecke aus Chunks
@@ -133,6 +134,11 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 | `long` | **Langes Hindernis:** 1–2 Spuren, 7 m lang, schräg gebaut, kein Waggon (nichts zum Rauffahren) | Spur oder Dimension wechseln, daneben bleiben |
 | `dancer` | **Tänzer:** lustige Weltfigur, hüpft im Beat zwischen zwei Spuren; 3 Beats vorher bleibt sie auf ihrer Spur | andere Spur oder Dimension |
 | `sweep` | Nur Nexus: Der Boss legt seinen Arm quer über alle Spuren | springen |
+| `laser` | Nur Nexus: Augenstrahl brennt 1–2 Spuren entlang | andere Spur (Springen hilft nicht) |
+| `cut` | Nur Nexus: brennende Linie quer über alle Spuren | springen |
+| `wave` | Nur Nexus: Schockwelle über alle Spuren, schneller als die Straße | springen |
+| `meteor` | Nur Nexus: geworfene Trümmer auf 1–2 Spuren | andere Spur |
+| `strike` | Nur Nexus: Konter-Tor auf einer Spur, kein Hindernis | durchfahren (in jeder Höhe) |
 
 **Aussehen-Varianten:** Gleiche Hitbox, verschiedene Optik – niedrig: Kürbisreihe ↔ Zuckerstangen-Hürde, Sarg ↔ Schokoriegel, Knochenzaun ↔ Lakritz-Zaun, Hexenkessel mit Glühschleim ↔ Wackelpudding; Wand: Grabmal ↔ Lebkuchen, Spukschrank mit Augen im Spalt ↔ Riesen-Geschenk, Kürbis-Turm ↔ Macaron-Turm. Gefahrenkante/-zacken in Pink-Rot bleiben immer gleich.
 
@@ -165,14 +171,30 @@ Kombinationen, die Spaß machen: Riss-Wand A → Riss-Wand B direkt dahinter (Do
 
 ### Bosskampf „Der Verschlinger“
 
-- Steht am Horizont: gehörnte Maske, ein Auge, zwei riesige Arme, die sich links und rechts neben die Strecke strecken. Er atmet, trommelt im Beat mit den Fingern und schaut dir nach.
-- **Seine Attacken sind die Hindernisse** – jede wird groß angekündigt und ist fair geprüft:
-  - **Krallenschlag:** Die Hand holt aus und schlägt auf die Straße, dort brechen Krallen aus zwei Spuren; die freie Spur hat den Goldpfeil.
-  - **Armschwung:** Der Arm legt sich quer über alle Spuren → springen.
-  - **Augenstrahl:** Erst dünner Zielstrahl, dann brennt er eine Spur entlang → andere Spur.
-- Attacken überstehen, Perfects, Ringe und Boost-Durchbrüche schaden ihm, Crashs heilen ihn etwas.
-- **Panzer:** Bis zum Finale zählen Treffer weniger als halb. In der letzten Phase („SEIN PANZER BRICHT!“, zusammen mit dem Höhepunkt der Musik) zählen sie ein Mehrfaches – so fällt er fast immer im Finale.
-- **Besiegt:** Er bäumt sich auf, Licht bricht aus den Rissen, dann zerreißt die Maske in zwei Hälften, die Arme fallen, Trümmer regnen, der Himmel wird ruhig. Alle Hindernisse zerbrechen dabei. Belohnung: Punkte × Kombo, Kollaps-Abstand, voller Boost.
+**Ein Kampf am Stück, etwa 3 Minuten, drei Phasen** (je eine Runde, ohne Portal dazwischen). Am Ende jeder Phase kurze Ruhe mit Ringen, dann Gebrüll, Druckwelle und Banner:
+
+| Phase | Tempo | Attacken |
+|---|---|---|
+| 1 „Erwachen“ | 23–25 m/s | Krallenschlag, Meteore, einfacher Augenstrahl, Armschwung – gut zu lernen |
+| 2 „Der Zorn“ | 28–31 m/s | dazu Schockwelle und Feuerlinie |
+| 3 „Letzter Kampf“ | 33–36 m/s | alles dicht hintereinander, schwenkender Augenstrahl – fordernd, mit Übung schaffbar |
+
+Steht er danach noch, folgt **„Raserei“** (schneller, seine Treffer zählen mehr, keine Punkte mehr), bis einer fällt.
+
+- **Attacken sind die Hindernisse** – jede wird groß angekündigt und ist fair geprüft:
+  - **Krallenschlag:** Krallen aus zwei Spuren, die freie Spur hat den Goldpfeil.
+  - **Armschwung:** Arm quer über alle Spuren → springen.
+  - **Augenstrahl:** rote Zielspur, dann frisst sich der Strahl die Spur(en) entlang bis zu dir → andere Spur, Springen hilft nicht.
+  - **Feuerlinie:** Der Strahl zieht eine brennende Linie quer über die Straße → springen.
+  - **Schockwelle:** beide Fäuste gleichzeitig, eine Welle rollt schneller als die Straße an → springen.
+  - **Meteore:** Er wirft glühende Weltentrümmer, ein Zielring zeigt die Spur → ausweichen.
+- **Konter-Tore:** Nach den Attacken steht auf einer Spur ein leuchtender Bogen (links Orange, rechts Türkis, Speer-Zeichen, Lichtsäule), oft auf der riskanteren Spur. Durchfahren = Split schleudert sofort einen **Lichtspeer** ins Auge. Verpassen kostet nichts, der Kampf dauert nur länger. Konter in Serie treffen härter. Alle Tore eines Abschnitts sind auf einem Weg erreichbar (geprüft).
+- Nur Konter schaden ihm richtig; Perfects, Ringe und Boost-Durchbrüche ein wenig. Crashs heilen ihn etwas.
+- **Panzer:** Lebensleiste mit drei Teilen, einer pro Phase. Ist ein Teil leer, bricht Panzer ab (Zeitlupe, Platten fliegen, glühende Wunden bleiben), der Kollaps weicht.
+- **Letzter Schlag:** Er fällt nur im Finale der dritten Phase (oder in der Raserei) durch einen Konter; vorher wankt er. Dann „JETZT!“ und die Tore leuchten golden.
+- **Wut sichtbar:** Mit Phase und Schaden färben sich Figur und Himmel rot, Flammen lodern um den Kopf, Blitze zucken, er zittert, schlägt schneller zu und kommt näher.
+- **Besiegt:** Maske zerreißt, Arme fallen, alle Hindernisse zerbrechen. **Level:** Sieg-Bildschirm mit Kampfzeit, Kontern, Crashs, Note (S/A/B/C) und Bestzeit. **Freies Spiel:** Siegesrunde mit Ringen, dann durchs Portal weiter.
+- **Punkte:** Das Nexus-Level hat keinen Punkte-Rekord, sondern Bestzeit und Note. Der Sieg gibt feste 2.500 Punkte (ohne Kombo) – farmen lohnt sich nicht.
 
 Später: Riesenküche (Lava-Zwilling), Neon-Beat-City (stumme Schwarz-Weiß-Version).
 
@@ -186,7 +208,7 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 - **Fern-Kulissen als gemalte 2D-Ebenen** (Riesenmonster, Burgen, Himmel) mit Parallax – hier kommen KI-Bilder des Nutzers zum Einsatz.
 - Partikel: Düsenstrahl, Funken beim Grinden, Glitch-Splitter beim Kollaps.
 - Speedlines, Radial-Blur beim Boost, Farbsaum beim Dimensionssprung.
-- **Figur „Split“:** halb Tag, halb Nacht – eine Körperhälfte hell, die andere indigo, mit leuchtendem Riss dazwischen. Zwei lange Hörner-Zipfel wie eine Narrenkappe, Spitzen in den Farben beider Dimensionen, Portal-Reaktor auf dem Rücken. Beim Dimensionssprung tauschen die Hälften die Farben. Bewegt sich weich (Zipfel flattern, legt sich in Kurven).
+- **Figur „Split“, der Sternenwanderer:** schlanker Reisender zwischen den Dimensionen mit menschlichen Proportionen – eine Körperhälfte hell, die andere indigo. Mütze mit zwei langen Zipfeln, Spitzen in den Farben beider Dimensionen; darunter ein halb verschattetes Gesicht mit silbernem Haar, einem orangen und einem türkisen Leuchtauge und Leuchtzeichen auf der Haut. Langer Schal und geteilter Umhang (mit leuchtendem Sternbild) wehen im Fahrtwind, kleine Splitter kreisen um ihn. Beim Dimensionssprung tauschen die Hälften die Farben.
 
 **Stilregeln („Zwei Lichter, ein Comic“)** – gelten für jede Welt:
 
@@ -204,7 +226,7 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 - Schnelle elektronische Musik, **150 BPM**, prozedural mit Tone.js erzeugt (keine Lizenzprobleme, perfekt synchron).
 - Jede Welt hat einen Song in **zwei Versionen** (A/B): gleiche Akkorde und Rhythmus, andere Instrumente. Beispiel Kürbis-Nacht: A = verzerrte Orgel + harter Kick, B = Glockenspiel + Chiptune-Bass.
 - Beim Sprung blendet die Musik in 80 ms um, ohne aus dem Takt zu kommen.
-- Nexus: spannend, aber mystisch und episch, kein Lärm. Beide Versionen spielen dasselbe Thema: A = Chor, Harfe, Streicher, Horn · B = Kirchenorgel, Chor, Horn, Glocke. **Eigener Spannungsbogen** pro Runde: Erwachen (nur Herzschlag, Chor, Harfe) → Puls → Marsch → Anlauf mit Wirbel und einem Moment Stille → Kampf (Thema) → **Finale** (einen Ton höher, Galopp-Bass, Trommelfeuer, Thema in Oktaven) → Nachhall. Der Sieg über den Boss knallt mit in die Musik.
+- Nexus: spannend, aber mystisch und episch, kein Lärm. Beide Versionen spielen dasselbe Thema: A = Chor, Harfe, Streicher, Horn · B = Kirchenorgel, Chor, Horn, Glocke. **Eigener Spannungsbogen über den ganzen Kampf:** Phase 1 baut auf, Phase 2 steigt mitten im Marsch ein, Phase 3 beginnt im vollen Kampf. Bausteine: Erwachen (nur Herzschlag, Chor, Harfe) → Puls → Marsch → Anlauf mit Wirbel und einem Moment Stille → Kampf (Thema) → **Finale** (einen Ton höher, Galopp-Bass, Trommelfeuer, Thema in Oktaven) → Nachhall. Der Sieg über den Boss knallt mit in die Musik.
 - Riser vor Riss-Wänden, Drop bei Chaos-Abschnitten.
 - Der Song ist ab der ersten Sekunde erkennbar da (kein leiser Vorlauf; Ausnahme Nexus: beginnt bewusst still).
 - Song folgt dem Run: pro Runde eigener Song-Teil (andere Akkorde, Melodie, Groove), in jeder Runde Einstieg → Aufbau mit Snare-Wirbel und Riser → Höhepunkt mit Melodie → Pause am Portal.

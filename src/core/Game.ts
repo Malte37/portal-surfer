@@ -413,6 +413,11 @@ export class Game {
       this.strikes.clear();
       this.loop.timeScale = 1;
       this.dim.reset('A');
+      // Kein Endgegner auf dem Titelbild
+      this.boss.reset();
+      this.bossRig.hide();
+      this.backdrop.setFury(0);
+      this.backdrop.setHit(0);
       // Titel zeigt schon die (zufällige) Startwelt des nächsten freien Spiels
       this.plan = new WorldPlan('free', DEBUG.world);
       this.setWorld(this.plan.at(0));

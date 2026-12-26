@@ -345,6 +345,8 @@ export class BossRig {
 
   /** Weltlage des Auges (Ziel der Lichtspeere). */
   eye(out: THREE.Vector3): THREE.Vector3 {
+    // Noch nicht gebaut (andere Welten)
+    if (!this.core) return out.set(0, BOSS_EYE_Y, BASE_Z);
     this.core.getWorldPosition(out);
     out.z += 8;
     return out;

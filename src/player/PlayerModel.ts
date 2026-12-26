@@ -1,7 +1,7 @@
-// Spielfigur „Split“: ein Wesen aus zwei Dimensionen. Linke und rechte Körperhälfte haben Gegenfarben und
-// tauschen bei jedem Dimensionssprung (die Welle läuft sichtbar über die Figur). Dunkles Maskengesicht mit einem
-// orangen und einem türkisen Auge, zwei lange flatternde Kapuzenzipfel, auf dem Rücken dreht sich der Riss-Kern:
-// er leuchtet in der Farbe der Dimension, in die man springen kann.
+// Spielfigur „Split“, der Sternenwanderer: schlanker Reisender zwischen zwei Dimensionen. Linke und rechte Körperhälfte haben
+// Gegenfarben und tauschen bei jedem Dimensionssprung (die Welle läuft sichtbar über die Figur). Unter der Mütze mit den zwei
+// langen Zipfeln liegt ein halb verschattetes Gesicht mit einem orangen und einem türkisen Auge; auf der Haut leuchten Zeichen,
+// Schal und geteilter Umhang wehen im Fahrtwind (auf dem Umhang ein Sternbild), kleine Splitter kreisen um ihn.
 import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { SkinBuilder, skinMaterial, tf } from '../render/skin';
@@ -9,8 +9,8 @@ import { SkinBuilder, skinMaterial, tf } from '../render/skin';
 const PIVOT = 0.7;
 const OL = 0.024;
 /** Hüfte und Nacken (Drehpunkte, Höhe über dem Brett). */
-const HIP = 0.84;
-const NECK = 1.34;
+const HIP = 0.95;
+const NECK = 1.5;
 /** Surf-Haltung: Hüfte und Füße stehen schräg auf dem Brett, Kopf und Brust drehen sich nach vorn (rad). */
 const STANCE = -0.62;
 
@@ -23,12 +23,17 @@ const C = {
   orange: 0xff8a1e,
   cyan: 0x32d8ff,
   void: 0x0c0620,
+  /** Haut: dämmriges Violett, Haar: Sternensilber. */
+  skin: 0xf2c2dc,
+  skinDark: 0xc48fc0,
+  hair: 0xeaf2ff,
   metal: 0x4a4468,
 };
 
 const cap = (r: number, l: number): THREE.BufferGeometry => new THREE.CapsuleGeometry(r, l, 3, 8);
 const sph = (r: number, w = 10, h = 8): THREE.BufferGeometry => new THREE.SphereGeometry(r, w, h);
 const box = (w: number, h: number, d: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d);
+const cone4 = (r: number, h: number): THREE.BufferGeometry => new THREE.ConeGeometry(r, h, 4);
 const cyl = (a: number, b: number, h: number, s = 12): THREE.BufferGeometry => new THREE.CylinderGeometry(a, b, h, s);
 
 /** Halber Drehkörper (Profil [Radius, Höhe] von unten nach oben): sx −1 = linke, 1 = rechte Hälfte. */
@@ -54,6 +59,41 @@ function taper(pts: [number, number, number, number][], seg = 7): THREE.BufferGe
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
+}
+
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+type P3 = readonly [number, number, number];
+
+/** Glied zwischen zwei Punkten: verjüngter Zylinder mit runden Gelenken. */
+function limb(a: P3, b: P3, ra: number, rb: number, seg = 8): THREE.BufferGeometry {
+  const A = new THREE.Vector3(...a);
+  const d = new THREE.Vector3(...b).sub(A);
+  const l = d.length();
+  const g = new THREE.LatheGeometry([[0.001, -ra * 0.9], [ra * 0.72, -ra * 0.6], [ra, 0], [(ra + rb) / 2 + 0.006, l * 0.45], [rb, l], [rb * 0.7, l + rb * 0.6], [0.001, l + rb * 0.9]].map(([r, y]) => new THREE.Vector2(r, y)), seg);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y_AXIS, d.normalize()));
+  return g.translate(A.x, A.y, A.z);
+}
+
+/** Stoffbahn entlang +z (weht im Shader): [z, x innen, x außen, y innen, y außen] je Reihe, Dicke d. */
+function cloth(rows: [number, number, number, number, number][], d = 0.022): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const [z, x0, x1, y0, y1] of rows) pos.push(x0, y0 + d, z, x1, y1 + d, z, x1, y1 - d, z, x0, y0 - d, z);
+  const flip = rows[0][2] < rows[0][1];
+  const quad = (a: number, b: number, c: number, e: number): void => void (flip ? idx.push(a, c, b, a, e, c) : idx.push(a, b, c, a, c, e));
+  for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < 4; i++) {
+    const n = (i + 1) % 4;
+    quad(j * 4 + n, j * 4 + i, (j + 1) * 4 + i, (j + 1) * 4 + n);
+  }
+  const e = (rows.length - 1) * 4;
+  quad(0, 1, 2, 3);
+  quad(e + 3, e + 2, e + 1, e);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const flat = g.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
 }
 
 /** Brett von oben: spitze Nase, Schwalbenschwanz. k = Vergrößerung, sx = nur eine Hälfte (0 = ganz). */
@@ -96,9 +136,12 @@ export class PlayerModel {
   private readonly legs: THREE.Mesh;
   private readonly upper = new THREE.Group();
   private readonly head = new THREE.Group();
-  /** Kapuzenzipfel (flattern im Shader, Lage je nach Tempo) und drehender Ring des Riss-Kerns. */
+  /** Mützenzipfel, Umhang und Schalenden (flattern im Shader, Lage je nach Tempo), kreisende Splitter. */
   private readonly tails: THREE.Group[] = [];
-  private readonly core = new THREE.Group();
+  private readonly cape = new THREE.Group();
+  private readonly scarf = new THREE.Group();
+  private readonly orbit = [new THREE.Group(), new THREE.Group()];
+  private capeLift = 0.9;
   private readonly eyes: THREE.Mesh;
   private blink = 2;
   private tailLift = 0.3;
@@ -141,8 +184,8 @@ export class PlayerModel {
       for (const dim of [0, 1] as const) b.add(geo(), { color: sx < 0 === (dim === 0) ? C.orange : C.cyan, dim, glow, outline, sway }, m);
     };
     /** Leuchtet in der Farbe der ANDEREN Dimension. */
-    const other = (b: SkinBuilder, geo: () => THREE.BufferGeometry, m: THREE.Matrix4, glow = 1.2): void => {
-      for (const dim of [0, 1] as const) b.add(geo(), { color: dim ? C.orange : C.cyan, dim, glow }, m);
+    const other = (b: SkinBuilder, geo: () => THREE.BufferGeometry, m: THREE.Matrix4, glow = 1.2, sway = 0): void => {
+      for (const dim of [0, 1] as const) b.add(geo(), { color: dim ? C.orange : C.cyan, dim, glow, sway }, m);
     };
     const solid = (b: SkinBuilder, geo: THREE.BufferGeometry, color: number, m: THREE.Matrix4, o: Opt = {}): void => {
       b.add(geo, { color, outline: o.outline ?? 0, glow: o.glow ?? 0, sway: o.sway ?? 0 }, m);
@@ -176,112 +219,193 @@ export class PlayerModel {
       this.flames.push(f);
     }
 
-    // --- Beine: weite Hose, übergroße Stiefel mit Leuchtsohle ---
+    // --- Beine: lang und schlank, Knie leicht gebeugt, gewickelte Stiefel ---
     const legs = new SkinBuilder();
     for (const sx of [-1, 1]) {
       // Breiter Stand; mit der schrägen Hüfte stehen die Füße hintereinander auf dem Brett
-      const x = sx * 0.27;
       const z = sx < 0 ? -0.02 : 0.04;
-      const yaw = -sx * 0.12;
-      const boot = (): THREE.BufferGeometry => cap(0.13, 0.16).rotateX(Math.PI / 2).scale(1, 0.85, 1);
-      two(legs, boot, sx, tf(x, 0.17, z - 0.02, 0, yaw, 0));
-      accent(legs, () => box(0.25, 0.055, 0.44), sx, tf(x, 0.075, z - 0.02, 0, yaw, 0), 0.8);
-      two(legs, () => cyl(0.13, 0.115, 0.14, 9), sx, tf(x, 0.3, z + 0.02, 0.1, 0, 0), true);
-      two(legs, () => half([[0.01, -0.2], [0.13, -0.19], [0.16, -0.02], [0.13, 0.2], [0.01, 0.22]], 1, 8), sx, tf(x - sx * 0.02, 0.5, z + 0.0, 0.25, 0, sx * 0.12));
-      two(legs, () => half([[0.01, -0.2], [0.13, -0.19], [0.16, -0.02], [0.13, 0.2], [0.01, 0.22]], -1, 8), sx, tf(x - sx * 0.02, 0.5, z + 0.0, 0.25, 0, sx * 0.12));
-      two(legs, () => cap(0.13, 0.16), sx, tf(x - sx * 0.1, 0.72, z * 0.5, -0.4, 0, sx * 0.3));
+      const hip: P3 = [sx * 0.095, 0.93, 0.02];
+      const knee: P3 = [sx * 0.25, 0.55, z - 0.13];
+      const ankle: P3 = [sx * 0.3, 0.2, z + 0.03];
+      two(legs, () => limb(hip, knee, 0.112, 0.08), sx, tf(0, 0, 0));
+      two(legs, () => limb(knee, ankle, 0.078, 0.058), sx, tf(0, 0, 0), true);
+      // Stiefel: Schaft, schmaler Fuß, Leuchtsohle
+      two(legs, () => limb([sx * 0.285, 0.33, z - 0.02], [sx * 0.3, 0.17, z + 0.035], 0.092, 0.078), sx, tf(0, 0, 0));
+      two(legs, () => cap(0.078, 0.2).rotateX(Math.PI / 2).scale(1, 0.85, 1), sx, tf(sx * 0.3, 0.125, z - 0.05, 0, -sx * 0.12, 0));
+      accent(legs, () => box(0.15, 0.04, 0.36), sx, tf(sx * 0.3, 0.06, z - 0.05, 0, -sx * 0.12, 0), 0.8);
+      accent(legs, () => new THREE.TorusGeometry(0.093, 0.016, 5, 12).rotateX(Math.PI / 2), sx, tf(sx * 0.285, 0.34, z - 0.02, 0.15, 0, -sx * 0.05), 0.7);
+      // Leuchtzeichen außen am Oberschenkel
+      for (let i = 0; i < 3; i++) other(legs, () => new THREE.OctahedronGeometry(0.024).scale(0.5, 1.4, 1), tf(sx * (0.225 + i * 0.03), 0.83 - i * 0.085, 0.0 - i * 0.03, 0, 0, sx * 0.4), 1.2);
     }
     this.legs = new THREE.Mesh(legs.build(), mat);
     this.rider.add(this.legs);
 
-    // --- Oberkörper: bauschige Jacke in zwei Hälften, Riss-Naht, Kragen, Riss-Kern auf dem Rücken ---
+    // --- Oberkörper: tailliertes Reisegewand, Gürtel, geteilte Schöße, Schal ---
     const up = new SkinBuilder();
     const T = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => tf(x, y - HIP, z, rx, ry, rz, sx, sy, sz);
-    const jacket: [number, number][] = [[0.2, -0.3], [0.31, -0.27], [0.36, -0.12], [0.36, 0.04], [0.31, 0.18], [0.2, 0.28], [0.12, 0.31]];
+    const torso: [number, number][] = [[0.12, -0.1], [0.172, -0.04], [0.15, 0.08], [0.137, 0.16], [0.17, 0.29], [0.2, 0.39], [0.185, 0.47], [0.12, 0.53], [0.066, 0.56]];
     for (const sx of [-1, 1]) {
-      two(up, () => half(jacket, sx), sx, T(0, 1.06, 0.02, -0.18, 0, 0, 1, 1, 0.86));
-      accent(up, () => half([[0.29, -0.05], [0.325, -0.04], [0.325, 0.04], [0.29, 0.05]], sx), sx, T(0, 0.8, 0.065, -0.18, 0, 0, 1, 1, 0.86), 0.45, 0.012);
-      // Schulterpolster
-      two(up, () => sph(0.145, 9, 7), sx, T(sx * 0.32, 1.2, 0.02, 0, 0, 0, 1, 0.9, 1), true);
-      // Kragen
-      two(up, () => half([[0.16, -0.06], [0.245, -0.05], [0.255, 0.05], [0.2, 0.08]], sx), sx, T(0, 1.35, 0, -0.12, 0, 0), true);
+      two(up, () => half(torso, sx, 9), sx, T(0, 0.95, 0.02, -0.06, 0, 0, 1, 1, 0.76));
+      // Schöße: außen länger, schwingen leicht aus
+      two(up, () => half([[0.2, -0.25], [0.228, -0.24], [0.188, -0.08], [0.15, 0.03]], sx, 8), sx, T(0, 0.98, 0.03, -0.04, 0, sx * 0.05, 1, 1, 0.86), true);
+      accent(up, () => half([[0.205, -0.264], [0.236, -0.255], [0.238, -0.236], [0.22, -0.215]], sx, 8), sx, T(0, 0.98, 0.03, -0.04, 0, sx * 0.05, 1, 1, 0.86), 0.6);
+      // Gürtel
+      accent(up, () => half([[0.14, -0.026], [0.158, -0.022], [0.158, 0.022], [0.14, 0.026]], sx, 9), sx, T(0, 1.06, 0.022, -0.06, 0, 0, 1, 1, 0.8), 0.35, 0.012);
+      // Schultern unter dem Umhang
+      two(up, () => sph(0.088, 9, 7), sx, T(sx * 0.2, 1.41, 0.02, 0, 0, sx * 0.3, 1.1, 0.85, 1));
+      // Leuchtlinie von der Schulter zum Gürtel
+      for (let i = 0; i < 4; i++) other(up, () => box(0.018, 0.075, 0.018), T(sx * (0.115 - i * 0.017), 1.37 - i * 0.075, -0.115 - (i === 0 ? 0 : 0.012) + i * 0.012, 0, 0, sx * 0.25), 1);
     }
-    // Riss-Naht vorn (Zickzack)
-    for (let i = 0; i < 5; i++) other(up, () => box(0.028, 0.11, 0.03), T((i % 2 ? 1 : -1) * 0.012, 0.88 + i * 0.085, -0.3 + Math.abs(i - 1.5) * 0.018, 0.1, 0, i % 2 ? 0.5 : -0.5), 1.1);
-    // Riss-Kern: Gehäuse, leuchtender Wirbel, Träger
-    solid(up, cyl(0.215, 0.24, 0.12, 16), C.metal, T(0, 1.08, 0.36, Math.PI / 2 - 0.18, 0, 0), { outline: 0.02 });
-    solid(up, new THREE.TorusGeometry(0.2, 0.035, 6, 20), C.void, T(0, 1.09, 0.425, -0.18, 0, 0));
-    other(up, () => cyl(0.165, 0.165, 0.03, 18), T(0, 1.09, 0.42, Math.PI / 2 - 0.18, 0, 0), 1.1);
-    solid(up, sph(0.06, 8, 6), 0xffffff, T(0, 1.09, 0.435, 0, 0, 0, 1, 1, 0.5), { glow: 1.3 });
+    other(up, () => new THREE.OctahedronGeometry(0.045).scale(1, 1.3, 0.6), T(0, 1.06, -0.115), 1.3);
+    // Schal: zwei Windungen um den Hals
+    accent(up, () => new THREE.TorusGeometry(0.115, 0.052, 7, 9, Math.PI).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2), 1, T(0, 1.5, 0.0, -0.12, 0, 0, 1, 1, 0.95), 0.12, 0.018);
+    accent(up, () => new THREE.TorusGeometry(0.115, 0.052, 7, 9, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), -1, T(0, 1.5, 0.0, -0.12, 0, 0, 1, 1, 0.95), 0.12, 0.018);
+    accent(up, () => new THREE.TorusGeometry(0.135, 0.045, 7, 9, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), -1, T(0, 1.445, 0.0, 0.1, 0, 0.08, 1, 1, 0.95), 0.05, 0.018);
+    accent(up, () => new THREE.TorusGeometry(0.135, 0.045, 7, 9, Math.PI).rotateZ(-Math.PI / 2).rotateX(Math.PI / 2), 1, T(0, 1.445, 0.0, 0.1, 0, 0.08, 1, 1, 0.95), 0.05, 0.018);
     this.upper.position.y = HIP;
     this.upper.add(new THREE.Mesh(up.build(), mat));
     this.rider.add(this.upper);
-    // Drehender Blendenring: drei Klingen vor dem Wirbel
-    const co = new SkinBuilder();
-    for (let i = 0; i < 3; i++) solid(co, new THREE.TorusGeometry(0.115, 0.022, 4, 7, 1.35), C.void, tf(0, 0, 0, 0, 0, (i / 3) * Math.PI * 2));
-    this.core.position.set(0, 1.09 - HIP, 0.45);
-    this.core.rotation.x = -0.18;
-    this.core.add(new THREE.Mesh(co.build(), mat));
-    this.upper.add(this.core);
 
-    // --- Kopf: große Kapuze in zwei Hälften, dunkles Maskengesicht, zwei verschiedene Augen ---
+    // --- Umhang: zwei Bahnen in den Gegenfarben, dazwischen offen; oben leuchtet ein Sternbild ---
+    const cp = new SkinBuilder();
+    for (const sx of [-1, 1]) {
+      const rows: [number, number, number, number, number][] = [[0, 0.0, 0.17, 0.045, 0.0], [0.14, 0.004, 0.225, 0.05, -0.02], [0.32, 0.012, 0.255, 0.03, -0.035], [0.52, 0.028, 0.275, 0.005, -0.03], [0.7, 0.06, 0.275, 0, -0.015], [0.86, 0.13, 0.255, 0, 0]];
+      two(cp, () => cloth(rows.map(([z, a, b, y0, y1]) => [z, a * sx, b * sx, y0, y1])), sx, tf(0, 0, 0), false, { sway: 1, outline: 0.02 });
+      // Saum leuchtet
+      accent(cp, () => cloth([[0.5, 0.262 * sx, 0.288 * sx, -0.026, -0.026], [0.7, 0.262 * sx, 0.29 * sx, -0.013, -0.013], [0.9, 0.235 * sx, 0.268 * sx, 0.002, 0.002]], 0.028), sx, tf(0, 0, 0), 0.9, 0, 1);
+      accent(cp, () => cloth([[0.7, 0.048 * sx, 0.074 * sx, 0.002, 0.002], [0.87, 0.115 * sx, 0.25 * sx, 0.002, 0.002], [0.9, 0.15 * sx, 0.262 * sx, 0.002, 0.002]], 0.027), sx, tf(0, 0, 0), 0.9, 0, 1);
+    }
+    // Sternbild: ein Tor aus Sternen, verbunden durch feine Linien
+    const stars: [number, number, number][] = [[0, 0.11, 1.5], [-0.12, 0.24, 1], [0.12, 0.24, 1], [-0.15, 0.43, 1.15], [0.15, 0.43, 1.15], [-0.075, 0.57, 0.8], [0.085, 0.6, 0.8]];
+    const capeY = (x: number, z: number): number => (z < 0.2 ? 0.07 : 0.045) - Math.abs(x) * 0.28;
+    for (const [x, z, k] of stars) other(cp, () => new THREE.OctahedronGeometry(0.03 * k).scale(1, 0.55, 1.25), tf(x, capeY(x, z) + 0.01, z), 1.4, 1);
+    for (const [a, b] of [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 6]] as const) {
+      const [x0, z0] = stars[a];
+      const [x1, z1] = stars[b];
+      const l = Math.hypot(x1 - x0, z1 - z0);
+      other(cp, () => box(0.013, 0.012, l), tf((x0 + x1) / 2, (capeY(x0, z0) + capeY(x1, z1)) / 2 + 0.008, (z0 + z1) / 2, 0, Math.atan2(x1 - x0, z1 - z0), 0), 0.8, 1);
+    }
+    this.cape.position.set(0, 1.455 - HIP, 0.12);
+    this.cape.add(new THREE.Mesh(cp.build(), mat));
+    this.upper.add(this.cape);
+    // Schalenden: zwei schmale lange Bänder
+    const sc = new SkinBuilder();
+    for (const sx of [-1, 1]) {
+      const L = sx < 0 ? 1.12 : 0.92;
+      const rows: [number, number, number, number, number][] = Array.from({ length: 7 }, (_, i) => {
+        const u = i / 6;
+        const w = 0.03 + 0.014 * u;
+        const x = sx * (0.03 + 0.2 * u + 0.03 * Math.sin(u * 5));
+        return [u * L, x - w * sx, x + w * sx, 0.03 * Math.sin(u * 4), 0.03 * Math.sin(u * 4 + 0.5)];
+      });
+      accent(sc, () => cloth(rows, 0.014), sx, tf(0, 0, 0), 0.22, 0.014, 0.9);
+      two(sc, () => new THREE.OctahedronGeometry(0.05).scale(0.8, 0.6, 1.5), sx, tf(sx * 0.2, 0, L + 0.05), false, { sway: 0.9, glow: 0.3 });
+    }
+    this.scarf.position.set(-0.03, 1.52 - HIP, 0.13);
+    this.scarf.add(new THREE.Mesh(sc.build(), mat));
+    this.upper.add(this.scarf);
+
+    // --- Kopf: Gesicht im Schatten der Mütze, silberne Strähnen, leuchtende Zeichen ---
     const hd = new SkinBuilder();
     const H = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => tf(x, y - NECK, z, rx, ry, rz, sx, sy, sz);
-    const hood: [number, number][] = [[0.14, -0.27], [0.27, -0.2], [0.325, -0.05], [0.32, 0.1], [0.25, 0.23], [0.12, 0.3], [0.001, 0.32]];
+    solid(hd, cyl(0.055, 0.065, 0.14, 8), C.skinDark, H(0, 1.53, 0.0));
+    // Schädel und schmales Kinn, Nase, Mund, Ohren
+    solid(hd, sph(0.165, 14, 10), C.skin, H(0, 1.71, -0.01, 0, 0, 0, 0.94, 1.08, 1), { outline: 0.016 });
+    solid(hd, sph(0.105, 10, 8), C.skin, H(0, 1.615, -0.065, 0.25, 0, 0, 0.92, 0.85, 0.95), { outline: 0.014 });
+    solid(hd, cone4(0.02, 0.055), C.skin, H(0, 1.665, -0.172, -0.35, 0, 0));
+    solid(hd, box(0.046, 0.008, 0.012), 0x5a2f7a, H(0.004, 1.603, -0.161, 0, 0, 0.09));
+    // Schatten der Mütze über der Augenpartie
+    solid(hd, sph(0.17, 14, 6), 0x4a2a78, H(0, 1.75, -0.014, 0, 0, 0, 0.95, 0.44, 0.99));
+    // Zeichen auf Wangen, Stirn und Kinn
     for (const sx of [-1, 1]) {
-      two(hd, () => half(hood, sx, 9), sx, H(0, 1.63, 0.0, 0, 0, 0, 1, 1, 0.98));
-      accent(hd, () => new THREE.TorusGeometry(0.245, 0.04, 6, 12, Math.PI).rotateZ(sx > 0 ? -Math.PI / 2 : Math.PI / 2), sx, H(0, 1.61, -0.225, 0.06, 0, 0, 1, 0.94, 1), 0.35, 0.014);
+      accent(hd, () => box(0.013, 0.05, 0.01), sx, H(sx * 0.092, 1.648, -0.133, 0, sx * -0.6, sx * 0.35), 1.3);
+      accent(hd, () => box(0.011, 0.034, 0.01), sx, H(sx * 0.116, 1.655, -0.112, 0, sx * -0.8, sx * 0.35), 1.3);
     }
-    solid(hd, sph(0.245, 14, 9), C.void, H(0, 1.61, -0.215, 0, 0, 0, 1, 0.94, 0.56));
+    other(hd, () => new THREE.OctahedronGeometry(0.014), H(0, 1.565, -0.158), 1.3);
+    // Haarsträhnen fallen seitlich aus der Mütze
+    for (const [x, y, z, l, r] of [[-0.145, 1.69, -0.095, 0.2, 0.16], [0.15, 1.7, -0.09, 0.15, -0.2], [-0.075, 1.775, -0.165, 0.11, 0.5], [0.04, 1.78, -0.172, 0.085, -0.35]] as const)
+      solid(hd, new THREE.ConeGeometry(0.026, l, 5), C.hair, H(x, y - l * 0.3, z, Math.PI, 0, r), { glow: 0.25, outline: 0.01 });
+    // Hinterkopf: kurzes Haar schaut unter der Mütze hervor
+    solid(hd, sph(0.172, 12, 8), C.hair, H(0, 1.7, 0.035, 0, 0, 0, 1, 1, 0.95), { outline: 0.014, glow: 0.12 });
+    for (const [x, l, r] of [[-0.1, 0.13, 0.25], [-0.03, 0.17, 0.08], [0.045, 0.15, -0.1], [0.11, 0.12, -0.3]] as const) solid(hd, new THREE.ConeGeometry(0.05, l, 5), C.hair, H(x, 1.57, 0.12 - Math.abs(x) * 0.4, Math.PI - 0.35, 0, r), { glow: 0.12, outline: 0.012 });
+    // Mütze: sitzt auf dem Hinterkopf, vorn umgeschlagener Rand
+    const hood: [number, number][] = [[0.19, -0.04], [0.213, 0.0], [0.207, 0.08], [0.168, 0.16], [0.09, 0.21], [0.001, 0.222]];
+    for (const sx of [-1, 1]) {
+      two(hd, () => half(hood, sx, 9), sx, H(0, 1.77, 0.03, 0.5, 0, 0, 1, 1, 1.02));
+      accent(hd, () => half([[0.196, -0.035], [0.226, -0.028], [0.23, 0.02], [0.205, 0.035]], sx, 10), sx, H(0, 1.768, 0.026, 0.5, 0, 0, 1, 1, 1.02), 0.22, 0.014);
+    }
     // Riss-Naht über Scheitel und Hinterkopf
-    for (let i = 0; i < 7; i++) {
-      const a = -0.55 + i * 0.36;
-      other(hd, () => box(0.03, 0.13, 0.03), H((i % 2 ? 1 : -1) * 0.014, 1.63 + Math.cos(a) * 0.325, Math.sin(a) * 0.325, a + Math.PI / 2, 0, 0).multiply(tf(0, 0, 0, 0, 0, i % 2 ? 0.45 : -0.45)), 1.1);
+    for (let i = 0; i < 6; i++) {
+      const a = 0.1 + i * 0.36;
+      other(hd, () => box(0.02, 0.085, 0.02), H((i % 2 ? 1 : -1) * 0.01, 1.755 + Math.cos(a) * 0.222, 0.03 + Math.sin(a) * 0.222, a + Math.PI / 2, 0, 0).multiply(tf(0, 0, 0, 0, 0, i % 2 ? 0.45 : -0.45)), 1.1);
     }
     this.head.position.set(0, NECK - HIP, 0.0);
     this.head.add(new THREE.Mesh(hd.build(), mat));
+    // Augen: schmal, leicht schräg
     const ey = new SkinBuilder();
     for (const sx of [-1, 1]) {
-      solid(ey, sph(0.062, 10, 8), sx < 0 ? C.orange : C.cyan, tf(sx * 0.095, 0, 0, 0, 0, -sx * 0.12, 1, 1.5, 0.45), { glow: 1.5 });
-      solid(ey, sph(0.02, 6, 5), 0xffffff, tf(sx * 0.095 + 0.018, 0.045, -0.024), { glow: 1.5 });
+      solid(ey, sph(0.036, 10, 8), sx < 0 ? C.orange : C.cyan, tf(sx * 0.068, 0, 0, 0, 0, sx * 0.24, 1.2, 0.6, 0.45), { glow: 1.5 });
+      solid(ey, sph(0.01, 6, 5), 0xffffff, tf(sx * 0.068 + 0.008, 0.005, -0.014), { glow: 1.6 });
     }
     this.eyes = new THREE.Mesh(ey.build(), mat);
-    this.eyes.position.set(0, 1.62 - NECK, -0.335);
+    this.eyes.position.set(0, 1.712 - NECK, -0.168);
     this.head.add(this.eyes);
-    // Kapuzenzipfel: wachsen seitlich aus der Kapuze, biegen sich nach hinten, Spitze leuchtet
+    // Mützenzipfel: wachsen seitlich heraus, lang und schlank, Spitze leuchtet
     for (const sx of [-1, 1]) {
       const tl = new SkinBuilder();
-      two(tl, () => taper([[0, -0.02, -0.06, 0.125], [sx * 0.02, 0.03, 0.1, 0.12], [sx * 0.05, 0.06, 0.25, 0.105]]), sx, tf(0, 0, 0), false, { sway: 1 });
-      two(tl, () => taper([[sx * 0.05, 0.06, 0.25, 0.105], [sx * 0.1, 0.05, 0.4, 0.088], [sx * 0.15, 0.0, 0.52, 0.07]]), sx, tf(0, 0, 0), true, { sway: 1 });
-      two(tl, () => taper([[sx * 0.15, 0.0, 0.52, 0.07], [sx * 0.2, -0.08, 0.63, 0.052], [sx * 0.23, -0.19, 0.71, 0.034]]), sx, tf(0, 0, 0), false, { sway: 1 });
-      accent(tl, () => new THREE.OctahedronGeometry(0.095), sx, tf(sx * 0.24, -0.28, 0.75, 0, 0, 0, 0.9, 1.2, 0.9), 1.2, 0.016, 1);
+      two(tl, () => taper([[0, -0.02, -0.07, 0.108], [sx * 0.02, 0.03, 0.08, 0.1], [sx * 0.05, 0.07, 0.24, 0.086]]), sx, tf(0, 0, 0), false, { sway: 0.9 });
+      two(tl, () => taper([[sx * 0.05, 0.07, 0.24, 0.086], [sx * 0.1, 0.07, 0.42, 0.07], [sx * 0.15, 0.02, 0.58, 0.056]]), sx, tf(0, 0, 0), true, { sway: 0.9 });
+      two(tl, () => taper([[sx * 0.15, 0.02, 0.58, 0.056], [sx * 0.2, -0.07, 0.72, 0.042], [sx * 0.23, -0.19, 0.83, 0.026]]), sx, tf(0, 0, 0), false, { sway: 0.9 });
+      for (const [q, r] of [[0.24, 0.092], [0.58, 0.062]] as const) accent(tl, () => new THREE.TorusGeometry(r, 0.013, 5, 10), sx, tf(sx * (q < 0.4 ? 0.05 : 0.15), q < 0.4 ? 0.07 : 0.02, q, 0.1, 0, 0), 0.8, 0, 0.9);
+      accent(tl, () => new THREE.OctahedronGeometry(0.075), sx, tf(sx * 0.24, -0.27, 0.87, 0, 0, 0, 0.8, 1.35, 0.8), 1.2, 0.014, 0.9);
       const g = new THREE.Group();
-      g.position.set(sx * 0.17, 1.86 - NECK, 0.04);
+      g.position.set(sx * 0.12, 1.9 - NECK, 0.03);
       g.add(new THREE.Mesh(tl.build(), mat));
       this.head.add(g);
       this.tails.push(g);
     }
     this.upper.add(this.head);
 
-    // --- Arme: Puffärmel, Leuchtbündchen, übergroße Handschuhe ---
+    // --- Arme: schmale Ärmel, gewickelte Unterarme mit Leuchtzeichen, bloße Hände ---
     for (const sx of [-1, 1]) {
       const ua = new SkinBuilder();
-      two(ua, () => cap(0.115, 0.17), sx, tf(0, -0.14, 0));
+      two(ua, () => limb([0, 0, 0], [0, -0.26, 0], 0.074, 0.058), sx, tf(0, 0, 0));
+      accent(ua, () => new THREE.TorusGeometry(0.068, 0.014, 5, 12).rotateX(Math.PI / 2), sx, tf(0, -0.13, 0), 0.7);
       const fa = new SkinBuilder();
-      two(fa, () => cyl(0.105, 0.135, 0.24, 10), sx, tf(0, -0.1, 0));
-      accent(fa, () => cyl(0.14, 0.14, 0.05, 10), sx, tf(0, -0.225, 0), 0.7, 0.012);
-      solid(fa, sph(0.115, 9, 7), C.metal, tf(0, -0.33, 0, 0, 0, 0, 0.9, 1.05, 1), { outline: 0.02 });
-      solid(fa, sph(0.05, 6, 5), C.metal, tf(-sx * 0.09, -0.3, -0.05), { outline: 0.016 });
+      two(fa, () => limb([0, 0, 0], [0, -0.21, 0], 0.056, 0.05), sx, tf(0, 0, 0), true);
+      for (let i = 0; i < 3; i++) other(fa, () => new THREE.TorusGeometry(0.058 - i * 0.001, 0.008, 4, 10, Math.PI * 1.4).rotateX(Math.PI / 2), tf(0, -0.07 - i * 0.05, 0, 0.18, i * 1.3, 0), 1.1);
+      solid(fa, sph(0.055, 9, 7), C.skin, tf(0, -0.275, 0, 0, 0, 0, 0.62, 1, 0.95), { outline: 0.013 });
+      for (let i = 0; i < 3; i++) solid(fa, cap(0.016, 0.06), C.skin, tf(0, -0.345 + Math.abs(i - 1) * 0.008, -0.03 + i * 0.03, (i - 1) * -0.14, 0, sx * -0.12), { outline: 0.01 });
+      solid(fa, cap(0.016, 0.045), C.skin, tf(-sx * 0.012, -0.285, -0.062, 0.7, 0, 0), { outline: 0.01 });
+      // Zeichen auf dem Handrücken
+      accent(fa, () => new THREE.OctahedronGeometry(0.02).scale(0.6, 1.3, 1), sx, tf(sx * 0.034, -0.275, 0), 1.4);
       const g = new THREE.Group();
-      g.position.set(sx * 0.33, 1.22 - HIP, 0.0);
+      g.position.set(sx * 0.225, 1.405 - HIP, 0.02);
       g.add(new THREE.Mesh(ua.build(), mat));
       const f = new THREE.Group();
-      f.position.set(0, -0.28, 0.0);
+      f.position.set(0, -0.26, 0.0);
       f.add(new THREE.Mesh(fa.build(), mat));
       g.add(f);
       this.upper.add(g);
       this.arms.push(g);
       this.fore.push(f);
+    }
+
+    // --- Splitter kreisen um ihn: Bruchstücke der Welten, die er durchquert hat ---
+    for (let o = 0; o < 2; o++) {
+      const sp = new SkinBuilder();
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + o;
+        const r = o ? 0.5 : 0.62;
+        const k = 0.8 + ((i * 7 + o * 3) % 5) * 0.12;
+        const m = tf(Math.cos(a) * r, (i - 1) * 0.12, Math.sin(a) * r, i, a, 0.4);
+        if (i === 1) other(sp, () => new THREE.OctahedronGeometry(0.042 * k).scale(0.75, 1.7, 0.75), m, 1.3);
+        else accent(sp, () => new THREE.OctahedronGeometry(0.042 * k).scale(0.75, 1.7, 0.75), i ? 1 : -1, m, 1.1, 0.01);
+      }
+      const g = this.orbit[o];
+      g.position.y = o ? 1.72 : 1.12;
+      g.add(new THREE.Mesh(sp.build(), mat));
+      this.rider.add(g);
     }
     this.rider.position.y = 0.05;
     this.rider.rotation.y = STANCE;
@@ -434,8 +558,18 @@ export class PlayerModel {
       const sx = i === 0 ? -1 : 1;
       this.tails[i].rotation.set(-this.tailLift + Math.sin(t * 5 + i * 1.9) * 0.05, sx * (0.5 - boost * 0.25) + lean * 0.5 - cv * 0.12 * ca, 0, 'YXZ');
     }
-    // Riss-Kern dreht sich mit Tempo, im Boost doppelt; Augen blinzeln ab und zu
-    this.core.rotation.z -= dt * (2 + this.speed01 * 5 + this.boost * 14);
+    // Umhang und Schal: hängen im Stand, wehen mit Tempo waagerecht, bauschen sich im Sprung
+    const cape = 1.12 - this.speed01 * 0.42 - boost * 0.42 - air * 0.5 + bounce * 0.07 + Math.sin(t * 3.1) * 0.04;
+    this.capeLift += (cape - this.capeLift) * (1 - Math.exp(-6 * dt));
+    this.cape.rotation.set(this.capeLift - this.upper.rotation.x, lean * 0.3 - cv * 0.08 * ca - this.upper.rotation.y * 0.5, lean * -0.2);
+    this.scarf.rotation.set(this.capeLift * 0.55 - 0.22 - this.upper.rotation.x + Math.sin(t * 4.2) * 0.05, 0.12 + lean * 0.55 - cv * 0.16 * ca - this.upper.rotation.y * 0.6, 0);
+    // Splitter kreisen gegenläufig, im Boost schneller; Augen blinzeln ab und zu
+    for (let o = 0; o < 2; o++) {
+      const g = this.orbit[o];
+      g.rotation.y += dt * (o ? -1 : 1) * (0.9 + o * 0.4 + this.boost * 5);
+      g.rotation.x = Math.sin(t * 0.9 + o * 2) * 0.22;
+      g.position.y = (o ? 1.72 : 1.12) - c * 0.16 + Math.sin(t * 1.7 + o * 1.4) * 0.05;
+    }
     this.blink -= dt;
     if (this.blink < -0.14) this.blink = 1.6 + ((t * 7.3) % 2.4);
     this.eyes.scale.y = this.blink < 0 ? 0.12 : 1;
