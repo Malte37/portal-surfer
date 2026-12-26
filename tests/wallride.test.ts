@@ -32,7 +32,7 @@ describe('Seitenwand – Format und Fairness', () => {
 
 describe('Seitenwand – Logik', () => {
   const mk = (type: Pickup['type'], lane: number, z: number, length: number, wallRing = false): Pickup =>
-    ({ type, lane, dim: 'both', z, length, high: false, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, ramp: false, deck: false, wallRing, power: 0, mesh: null as never }) as Pickup;
+    ({ type, lane, dim: 'both', z, length, high: false, onRail: false, spacing: 1, lastPost: -1, used: false, riding: false, ramp: false, deck: false, wallRing, power: 0, pop: 0, mesh: null as never }) as Pickup;
   const out = (): PickupResult => ({ groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0, wallL: false, wallR: false });
   const probe = { lane: 0, y: 0, airborne: false, prevY: 0, vy: 0, lift: false, wall: 0 };
 

@@ -7,6 +7,7 @@ import { PALETTE } from '../../config/palette';
 import { TUNING } from '../../config/tuning';
 import { mergeSimple } from '../../render/geometry';
 import { SkinBuilder, rng, tf, type SkinDim } from '../../render/skin';
+import { buildExtras, buildSweepArm } from './extras';
 import type { ObstacleSkins, WagonSkins } from './WorldConfig';
 import { wedgeGeo } from './pumpkinArt';
 
@@ -233,29 +234,22 @@ function brokenRing(b: SkinBuilder, z: number): void {
   }
 }
 
-/** Riesenhand des Verschlingers: Finger krallen sich von unten in den Straßenrand. */
-function giantHand(b: SkinBuilder, z: number, side: number): void {
+/** Schwerter gefallener Riesen: Hier hat sich schon mal jemand mit ihm angelegt. */
+function giantSwords(b: SkinBuilder, z: number, side: number): void {
   for (const dim of [0, 1] as const) {
-    const p = at(b, 0, 0, z, 0, 1, dim, OL);
-    p.add(sph(4.2, 9, 6), ROCK_D[dim], tf(side * 15.5, -2.5, 0, 0, 0, 0, 1.1, 0.75, 2));
-    for (let f = 0; f < 4; f++) {
-      const fz = -6.3 + f * 4.2;
-      const lift = [6.4, 8.6, 8.2, 6.2][f];
-      // Fingerbogen: Handrücken → Knöchel hoch oben → Spitze in der Straßenkante
-      const pts: [number, number][] = [[14.5, -1], [12.6, lift * 0.62], [9.8, lift], [7.0, lift * 0.66], [5.4, 0.2]];
-      for (let i = 0; i < 4; i++) {
-        const [x0, y0] = pts[i];
-        const [x1, y1] = pts[i + 1];
-        const len = Math.hypot(x1 - x0, y1 - y0);
-        const rz = Math.atan2(y1 - y0, side * (x1 - x0)) - Math.PI / 2;
-        const w = 1.25 - i * 0.2;
-        const m = tf((side * (x0 + x1)) / 2, (y0 + y1) / 2, fz, 0, 0, rz);
-        if (i < 3) p.add(cyl(w * 0.82, w, len, 7), i % 2 ? ROCK[dim] : ROCK_L[dim], m);
-        else p.add(cone(w * 1.05, len * 1.06, 6), dim ? 0x5a2a1a : 0x8a74f0, m, 0.1);
-        p.add(box(0.2, len * 0.75, 0.2), GLOW[dim], tf((side * (x0 + x1)) / 2, (y0 + y1) / 2, fz + w * 0.92, 0, 0, rz), 1, 0, 0);
-        if (i) p.add(rockGeo(w * 1.18), ROCK_D[dim], tf(side * x0, y0, fz, i, 0, 0), 0);
-        if (i === 1 || i === 2) p.add(cone(0.35, 1.5, 4), ROCK_L[dim], tf(side * (x0 + 0.5), y0 + 1.2, fz, 0, 0, -side * 0.4), 0, 0, 0);
-      }
+    for (const [dx, dz, k, lean, turn] of [[12.4, 0, 1, 0.2, 0.25], [10.2, 7.5, 0.5, -0.24, -0.5], [15.5, -7, 0.72, 0.38, 0.7]] as const) {
+      const p = at(b, side * dx, -1.5, z + dz, side * turn, k, dim, OL);
+      // Klinge steckt im Boden, die Spitze unsichtbar darunter; Scharten an beiden Schneiden
+      const m = (x: number, y: number, zz = 0): THREE.Matrix4 => tf(0, 0, 0, 0, 0, -side * lean).multiply(tf(x, y, zz));
+      p.add(plate([[-1.7, 0], [-1.7, 5.2], [-1.2, 5.7], [-1.7, 6.3], [-1.7, 13], [1.7, 13], [1.7, 9.2], [1.1, 8.6], [1.7, 7.9], [1.7, 0]], 0.7), dim ? 0xb87848 : 0x9a90f0, m(0, 0), 0.08);
+      p.add(box(0.55, 12, 0.95), ROCK_D[dim], m(0, 6.4), 0);
+      p.add(box(0.2, 9, 1.05), GLOW[dim], m(0, 6.6), 1, 0, 0);
+      p.add(box(7.4, 1.2, 1.5), ROCK_L[dim], m(0, 13.5), 0);
+      for (const sx of [-1, 1]) p.add(cone(0.8, 2.2, 5), GLOW2[dim], m(sx * 3.9, 14.3), 0.5);
+      p.add(gem(1.0), HOT[dim], m(0, 13.5, 0.7), 1, 9.12, 0);
+      p.add(cyl(0.5, 0.6, 4, 7), dim ? 0x6a2438 : 0x4a2a8a, m(0, 16), 0);
+      p.add(sph(1.0, 7, 5), ROCK_L[dim], m(0, 18.4), 0);
+      p.add(rockGeo(2.6), ROCK[dim], tf(0, 0.2, 0, 0.4, 0.8, 0, 1.4, 0.6, 1.1), 0);
     }
   }
 }
@@ -291,7 +285,7 @@ function shatteredPlanet(b: SkinBuilder, z: number, side: number, r: () => numbe
   }
 }
 
-/** Riesenketten hoch über der Straße; daneben hängt ein Splitter mit offenem Weltenfenster. */
+/** Gerissene Riesenketten links und rechts der Straße; daneben hängt ein Splitter mit offenem Weltenfenster. */
 function chains(b: SkinBuilder, z: number): void {
   for (const dim of [0, 1] as const) {
     const p = at(b, 0, 0, z, 0, 1, dim, OL);
@@ -300,17 +294,18 @@ function chains(b: SkinBuilder, z: number): void {
       for (let i = 0; i < n; i++) {
         const t = i / (n - 1);
         const x = -17 + t * 34;
-        // Durchhang seitlich, über der Fahrbahn immer über 9 m
-        const y = Math.max(Math.abs(x) < 5.5 ? 10.4 : 0, y0 + (y1 - y0) * t + Math.cos(t * Math.PI * 2) * -0.6);
+        // Über der Straße gerissen: der Blick auf den Endgegner bleibt frei
+        if (Math.abs(x) < 7.5) continue;
+        const y = y0 + (y1 - y0) * t + Math.cos(t * Math.PI * 2) * -0.6;
         const rz = Math.atan2(y1 - y0, 34) + Math.PI / 2;
         p.add(ring(1.15, 0.34, 5, 10), i % 3 === 1 ? ROCK_L[dim] : ROCK[dim], tf(x, y, (k ? -2.2 : 2.2) + (i % 2) * 0.1, 0, i % 2 ? Math.PI / 2 : 0, 0).multiply(tf(0, 0, 0, 0, 0, i % 2 ? 0 : rz, 0.8, 1.35, 1)), 0);
         if (i % 3 === 1) p.add(gem(0.4), GLOW[dim], tf(x, y, (k ? -2.2 : 2.2) + 0.5), 1, 0, 0);
       }
     }
     // Weltenfenster: Splitter mit Blick in eine andere Welt
-    p.add(plate([[-3.4, 0], [-1.6, 3.6], [1.2, 4.4], [3.6, 1.4], [2.2, -2.6], [-1.4, -3.0]], 0.7), ROCK_D[dim], tf(9.5, 14.2, 0), 0, 7.03);
-    p.add(plate([[-2.8, 0], [-1.4, 2.9], [1.0, 3.6], [2.9, 1.2], [1.8, -2.0], [-1.2, -2.4]], 0.2), GLOW2[dim], tf(9.5, 14.2, 0.45), 0.8, 7.03, 0);
-    p.add(shard(0.7, 4.6), HOT[dim], tf(9.5, 14.5, 0.7, 0, 0, 0.3), 1.1, 7.03, 0);
+    p.add(plate([[-3.4, 0], [-1.6, 3.6], [1.2, 4.4], [3.6, 1.4], [2.2, -2.6], [-1.4, -3.0]], 0.7), ROCK_D[dim], tf(15.5, 13.2, 0), 0, 7.03);
+    p.add(plate([[-2.8, 0], [-1.4, 2.9], [1.0, 3.6], [2.9, 1.2], [1.8, -2.0], [-1.2, -2.4]], 0.2), GLOW2[dim], tf(15.5, 13.2, 0.45), 0.8, 7.03, 0);
+    p.add(shard(0.7, 4.6), HOT[dim], tf(15.5, 13.5, 0.7, 0, 0, 0.3), 1.1, 7.03, 0);
   }
 }
 
@@ -324,7 +319,7 @@ export function buildNexusScenery(seed: number, L: number): THREE.BufferGeometry
   const hz = -L * 0.2;
   const hero = seed % 4;
   if (hero === 1) brokenRing(b, hz);
-  else if (hero === 2) giantHand(b, hz, heroSide);
+  else if (hero === 2) giantSwords(b, hz, heroSide);
   else if (hero === 3) shatteredPlanet(b, hz, heroSide, r);
   else chains(b, hz);
   let kind = seed * 2;
@@ -488,7 +483,7 @@ export function buildNexusObstacles(o: { width: number; lowHeight: number; wallH
     wallVariants: wallV,
     mover: mover.build(),
     riftFrame: rift.build(),
-    tentacle: tent.build(),
+    ...buildExtras('nexus'), sweep: buildSweepArm(), beamLong: true, tentacle: tent.build(),
     claw: clawGeo(),
     moverRolls: true,
   };
@@ -572,7 +567,7 @@ export function buildNexusWagons(o: { height: number; carLength: number; rampLen
   return { car: car.build(), ramp: ramp.build() };
 }
 
-// ================= Horizont: der Verschlinger =================
+// ================= Horizont: ferne Trümmer und der Verschlinger =================
 
 /** Größe des Endgegners (Auge auf y = 31 × BOSS, siehe `sun` in nexus.ts). */
 const BOSS = 1.3;
@@ -611,71 +606,128 @@ export function buildNexusBackdrop(): THREE.BufferGeometry {
     }
   });
 
+  return b.build();
+}
+
+/** Höhe des Auges über dem Fuß des Endgegners (m). */
+export const BOSS_EYE_Y = 31 * BOSS;
+/** Länge eines Armglieds, wie es gebaut ist (m); im Spiel wird es auf den Abstand der Gelenke gestreckt. */
+export const BOSS_BONE = 44;
+
+/** Der Endgegner in beweglichen Teilen: Maskenhälften, Auge, Strahlenkränze, Armglieder (entlang +z), Hand und Finger. */
+export interface BossParts {
+  crown: THREE.BufferGeometry;
+  /** [links, rechts], Ursprung am Fuß in der Mitte. */
+  mask: [THREE.BufferGeometry, THREE.BufferGeometry];
+  /** Auge und Schlund, Ursprung in der Augenmitte. */
+  core: THREE.BufferGeometry;
+  upper: THREE.BufferGeometry;
+  fore: THREE.BufferGeometry;
+  /** Handteller: Ursprung am Handgelenk, Finger zeigen nach +z. */
+  palm: THREE.BufferGeometry;
+  /** Vier Finger, Ursprung an den Knöcheln – krümmen sich um x. */
+  fingers: THREE.BufferGeometry;
+}
+
+export function buildBossParts(): BossParts {
+  DETAIL = 1;
   const EY = 31;
-  for (const dim of [0, 1] as const) {
-    const p = at(b, 0, 0, 0, 0, BOSS, dim);
-    const face = dim ? 0x4a2c28 : 0x4a3aa4;
-    const faceD = dim ? 0x2a1614 : 0x2a2070;
+  const part = (fn: (p: P, dim: 0 | 1) => void, scale = 1, outline = 0, y = 0): THREE.BufferGeometry => {
+    const b = new SkinBuilder();
+    for (const dim of [0, 1] as const) fn(new P(b, tf(0, y, 0, 0, 0, 0, scale, scale, scale), dim, outline), dim);
+    return b.build();
+  };
+  const face = (dim: 0 | 1): number => (dim ? 0x4a2c28 : 0x4a3aa4);
+  const faceD = (dim: 0 | 1): number => (dim ? 0x2a1614 : 0x2a2070);
+
+  const crown = part((p, dim) => {
     // Strahlenkränze hinter dem Kopf: ticken gegenläufig im Beat
-    p.add(crownGeo(24, 24, 1.9, (i) => (i % 3 ? 5 : 11)), GLOW2[dim], tf(0, EY, -7), 0.55, 2);
-    p.add(crownGeo(19, 18, 2.2, (i) => (i % 2 ? 4 : 7)), ROCK_L[dim], tf(0, EY, -6), 0, -2);
-    p.add(ring(23.4, 0.7, 4, 48), GLOW[dim], tf(0, EY, -6.5), 1);
-    p.add(ring(18.4, 0.5, 4, 40), HOT[dim], tf(0, EY, -5.5), 0.9);
+    p.add(crownGeo(24, 24, 1.9, (i) => (i % 3 ? 5 : 11)), GLOW2[dim], tf(0, 0, -7), 0.55, 2);
+    p.add(crownGeo(19, 18, 2.2, (i) => (i % 2 ? 4 : 7)), ROCK_L[dim], tf(0, 0, -6), 0, -2);
+    p.add(ring(23.4, 0.7, 4, 48), GLOW[dim], tf(0, 0, -6.5), 1);
+    p.add(ring(18.4, 0.5, 4, 40), HOT[dim], tf(0, 0, -5.5), 0.9);
+  }, BOSS);
 
-    // Schultern und Arme: er zieht sich am Ende der Straße hoch
-    for (const sx of [-1, 1]) {
-      p.add(sph(11, 9, 6), faceD, tf(sx * 25, 3, -4, 0, 0, sx * -0.3, 1.25, 0.9, 0.5));
-      for (let i = 0; i < 3; i++) p.add(cone(2.4, 9 - i * 1.6, 5), ROCK_L[dim], tf(sx * (20 + i * 6), 12.5 - i * 1.8, -3, 0, 0, -sx * (0.25 + i * 0.3)));
-      // Hand auf dem Horizont, vier Finger greifen nach vorn
-      p.add(sph(5.5, 8, 5), ROCK[dim], tf(sx * 24, 0, 4, 0, 0, 0, 1.4, 0.7, 0.8));
-      for (let f = 0; f < 4; f++) {
-        const fx = sx * (16.5 + f * 4.6);
-        p.add(cyl(1.3, 1.5, 7.5, 6), ROCK_L[dim], tf(fx, 3.4, 6, 0.25, 0, sx * (0.22 - f * 0.12)));
-        p.add(cone(1.35, 7, 5), GLOW[dim], tf(fx - sx * 0.6, -1.6, 7.4, Math.PI - 0.15, 0, 0), 0.75);
+  const maskHalf = (sx: 1 | -1): THREE.BufferGeometry =>
+    part((p, dim) => {
+      const side = (pts: [number, number][]): [number, number][] => (sx > 0 ? pts : mirror(pts));
+      const g = dim ? 1.5 : 0.6;
+      p.add(plate(side([[g, 17.5], [6, 13.5], [11.5, 16], [16.5, 25], [17.5, 36], [12.5, 45], [6.5, 42.5], [g, 49.5]]), 3), face(dim), tf(0, 0, 0));
+      // Brauenplatte (böser Blick), Wange, zwei Nebenaugen
+      p.add(plate(side([[1.4, 36], [16.5, 43.5], [18.5, 38.5], [6.5, 34.5]]), 2.4), ROCK_L[dim], tf(0, 0, 2.4));
+      p.add(plate(side([[7.5, 26], [15.5, 30.5], [14.5, 21], [9, 17]]), 1.6), faceD(dim), tf(0, 0, 2.2));
+      for (const [x, y, s] of [[11.4, 25.2, 1], [13, 21.2, 0.7]] as const) p.add(plate([[-2.4, -0.5], [0, 0.3], [2.6, 1.7], [1.2, -0.7]].map(([a, c]): [number, number] => [a * sx * s, c * s]), 0.6), D, tf(sx * x, y, 3.4), 1.6);
+      // Zähne oben fest, Kiefer schnappt im Beat
+      for (let i = 0; i < 3; i++) p.add(cone(0.95, i === 2 ? 5.4 : 3.6, 4), HOT[dim], tf(sx * (1.24 + i * 2.48), 14.6 - (i === 2 ? 0.8 : 0), 1.4, Math.PI, 0, 0), 0.25);
+      const jaw = 8 + 3.6 / 16;
+      p.add(plate(side([[0, 0.4], [5, 2.2], [9.6, 8.6], [12, 15], [8.6, 13], [6, 6.6], [0, 4.6]]), 3.4), face(dim), tf(0, 2, 1.2), 0, jaw);
+      for (let i = 0; i < 2; i++) p.add(cone(0.85, 3.2, 4), HOT[dim], tf(sx * (1.5 + i * 2.4), 8.4 + i * 0.7, 2.6), 0.25, jaw);
+      // Horn, in B gewaltiger und gespalten
+      horn(p, sx, 13, 41, dim ? 6 : 5, 3.4, dim ? 0.26 : 0.34);
+      if (dim) horn(p, sx, 15, 33, 4, 2.2, 0.1);
+      for (let i = 0; i < 3; i++) p.add(shard(1.1, 9 - i * 2), i % 2 ? GLOW2[dim] : ROCK_L[dim], tf(sx * (0.9 + i * 2.7), 49 - i * 2, 0.5, 0, 0, sx * i * -0.14), i % 2 ? 0.6 : 0);
+      // Glutadern
+      for (const [x0, y0, x1, y1] of [[2.4, 47, 9, 39.5], [9, 39.5, 15.4, 35], [16.4, 27, 11, 19], [11, 19, 7, 15.4]]) {
+        const l = Math.hypot(x1 - x0, y1 - y0);
+        p.add(box(0.5, l, 0.3), GLOW[dim], tf((sx * (x0 + x1)) / 2, (y0 + y1) / 2, 1.7, 0, 0, Math.atan2(y1 - y0, sx * (x1 - x0)) - Math.PI / 2), 1);
       }
-    }
+    }, BOSS);
 
-    // Maske: zwei Hälften mit einem Riss in der Mitte, dahinter glüht es
-    const g = dim ? 1.5 : 0.6;
+  const core = part((p, dim) => {
+    // Glut hinter der Maske, Schlund über dem Ende der Straße
     p.add(plate([[-12, 14], [-15, 30], [-9, 46], [9, 46], [15, 30], [12, 14]], 2), HOT[dim], tf(0, 0, -2.5), 0.9);
-    const half: [number, number][] = [[g, 17.5], [6, 13.5], [11.5, 16], [16.5, 25], [17.5, 36], [12.5, 45], [6.5, 42.5], [g, 49.5]];
-    for (const pts of [half, mirror(half)]) p.add(plate(pts, 3), face, tf(0, 0, 0));
-    // Brauenplatten: böser Blick
-    const brow: [number, number][] = [[1.4, 36], [16.5, 43.5], [18.5, 38.5], [6.5, 34.5]];
-    for (const pts of [brow, mirror(brow)]) p.add(plate(pts, 2.4), ROCK_L[dim], tf(0, 0, 2.4));
-    const cheek: [number, number][] = [[7.5, 26], [15.5, 30.5], [14.5, 21], [9, 17]];
-    for (const pts of [cheek, mirror(cheek)]) p.add(plate(pts, 1.6), faceD, tf(0, 0, 2.2));
-    // Vier Nebenaugen (Schlitze)
-    for (const [x, y, s] of [[11.4, 25.2, 1], [13, 21.2, 0.7]] as const) for (const sx of [-1, 1]) p.add(plate([[-2.4, -0.5], [0, 0.3], [2.6, 1.7], [1.2, -0.7]].map(([a, c]): [number, number] => [a * sx * s, c * s]), 0.6), D, tf(sx * x, y, 3.4), 1.6);
-
-    // Zyklopenauge: pulsiert im Beat, verlischt mit dem Sieg
-    p.add(cyl(8.2, 8.2, 1, 24), faceD, tf(0, EY, 1.6, Math.PI / 2, 0, 0));
+    p.add(plate([[-8, 16], [8, 16], [6.5, 1], [-6.5, 1]], 0.6), GLOW2[dim], tf(0, 0, -0.6), 1);
+    p.add(plate([[-4.8, 13.5], [4.8, 13.5], [3.6, 2], [-3.6, 2]], 0.4), HOT[dim], tf(0, 0, -0.1), 1.4);
+    // Zyklopenauge: pulsiert im Beat
+    p.add(cyl(8.2, 8.2, 1, 24), faceD(dim), tf(0, EY, 1.6, Math.PI / 2, 0, 0));
     p.add(ring(7.8, 0.9, 5, 28), ROCK_L[dim], tf(0, EY, 2.4));
     p.add(cyl(6.6, 6.6, 0.5, 26), GLOW2[dim], tf(0, EY, 2.4, Math.PI / 2, 0, 0), 1, 9.08);
     p.add(crownGeo(2.6, 18, 0.7, (i) => (i % 2 ? 2.4 : 3.6), 0.2), GLOW[dim], tf(0, EY, 2.9), 1.3, 9.12);
     p.add(cyl(3.4, 3.4, 0.4, 20), HOT[dim], tf(0, EY, 3, Math.PI / 2, 0, 0), 1.7, 9.2);
     p.add(shard(1.15, 9.6).scale(1, 1, 0.3), 0x06010c, tf(0, EY, 3.5), 0, 9.1);
+  }, BOSS, 0, -EY * BOSS);
 
-    // Maul: Schlund genau über dem Ende der Straße; Zähne oben fest, Kiefer schnappt im Beat
-    p.add(plate([[-8, 16], [8, 16], [6.5, 1], [-6.5, 1]], 0.6), GLOW2[dim], tf(0, 0, -0.6), 1);
-    p.add(plate([[-4.8, 13.5], [4.8, 13.5], [3.6, 2], [-3.6, 2]], 0.4), HOT[dim], tf(0, 0, -0.1), 1.4);
-    for (let i = 0; i < 6; i++) p.add(cone(0.95, i === 0 || i === 5 ? 5.4 : 3.6, 4), HOT[dim], tf(-6.2 + i * 2.48, 14.6 - (i === 0 || i === 5 ? 0.8 : 0), 1.4, Math.PI, 0, 0), 0.25);
-    const jaw = 8 + 3.6 / 16;
-    const jh: [number, number][] = [[0, 0.4], [5, 2.2], [9.6, 8.6], [12, 15], [8.6, 13], [6, 6.6], [0, 4.6]];
-    for (const pts of [jh, mirror(jh)]) p.add(plate(pts, 3.4), face, tf(0, 2, 1.2), 0, jaw);
-    for (let i = 0; i < 5; i++) p.add(cone(0.85, 3.2, 4), HOT[dim], tf(-4.4 + i * 2.2, 8.2 + Math.abs(i - 2) * 0.7, 2.6), 0.25, jaw);
+  // Armglied: gepanzerte Segmente, dazwischen glüht es; Dornen außen (−x ist Richtung Straße)
+  const bone = (r0: number, r1: number, joint: number): THREE.BufferGeometry =>
+    part((p, dim) => {
+      const n = 4;
+      const l = BOSS_BONE / n;
+      p.add(cyl(r1 * 0.62, r0 * 0.62, BOSS_BONE, 7).rotateX(Math.PI / 2), GLOW[dim], tf(0, 0, BOSS_BONE / 2), 0.9, 0, 0);
+      p.add(sph(joint, 10, 7), ROCK_D[dim], tf(0, 0, 0));
+      for (let i = 0; i < n; i++) {
+        const a = r0 + ((r1 - r0) * i) / n;
+        const c = r0 + ((r1 - r0) * (i + 1)) / n;
+        p.add(cyl(c * 0.92, a * 1.08, l * 0.84, 8).rotateX(Math.PI / 2), i % 2 ? ROCK[dim] : ROCK_L[dim], tf(0, 0, (i + 0.5) * l));
+        p.add(cone(a * 0.42, a * 1.7, 5), i % 2 ? ROCK_L[dim] : ROCK_D[dim], tf(0, a * 1.35, (i + 0.5) * l, -0.5, 0, 0));
+        p.add(box(a * 0.3, a * 0.3, l * 0.5), GLOW[dim], tf(-a * 0.95, 0, (i + 0.5) * l), 1, 0, 0);
+      }
+    }, 1, 0.35);
 
-    // Hörner, in B gewaltiger und gespalten
-    for (const sx of [-1, 1]) {
-      horn(p, sx, 13, 41, dim ? 6 : 5, 3.4, dim ? 0.26 : 0.34);
-      if (dim) horn(p, sx, 15, 33, 4, 2.2, 0.1);
+  const palm = part((p, dim) => {
+    p.add(sph(5.6, 10, 7), ROCK_D[dim], tf(0, 0, 0));
+    p.add(ring(5.4, 0.9, 5, 16), GLOW[dim], tf(0, 0, 2.6), 1, 0, 0);
+    p.add(rockGeo(8), ROCK_L[dim], tf(0, 0, 8, 0.3, 0.5, 0, 1.05, 0.62, 0.95));
+    p.add(plate([[-6.5, -5], [6.5, -5], [7.5, 5], [-7.5, 5]], 2.4), ROCK[dim], tf(0, 3.4, 9, Math.PI / 2, 0, 0));
+    // Auge im Handrücken
+    p.add(cyl(2.7, 3, 1, 12), D, tf(0, 5.0, 9), 1);
+    p.add(shard(0.8, 4.4).rotateX(Math.PI / 2), 0x10040c, tf(0, 5.5, 9, 0, 0, 0, 1, 0.5, 1), 0, 0, 0);
+    // Daumen
+    p.add(cyl(1.5, 2, 7, 6).rotateX(Math.PI / 2), ROCK[dim], tf(-7.6, -1.4, 10.5, 0.2, -0.75, 0));
+    p.add(cone(1.6, 6.5, 6).rotateX(Math.PI / 2), D, tf(-11.4, -2.8, 15, 0.35, -0.5, 0), 0.9);
+  }, 1, 0.3);
+
+  const fingers = part((p, dim) => {
+    for (let f = 0; f < 4; f++) {
+      const x = -6 + f * 4;
+      const k = f === 0 || f === 3 ? 0.85 : 1;
+      const fan = (x / 6) * 0.26;
+      p.add(sph(2.1 * k, 8, 6), ROCK_D[dim], tf(x, 0, 0));
+      p.add(cyl(1.5 * k, 1.85 * k, 8.5 * k, 6).rotateX(Math.PI / 2), ROCK_L[dim], tf(x + Math.sin(fan) * 4.4, 0.6, 4.4 * k, -0.12, fan, 0));
+      p.add(sph(1.7 * k, 7, 5), ROCK_D[dim], tf(x + Math.sin(fan) * 9, 1.0, 8.9 * k));
+      p.add(cyl(1.15 * k, 1.5 * k, 6 * k, 6).rotateX(Math.PI / 2), ROCK[dim], tf(x + Math.sin(fan) * 11.6, -0.6, 11.6 * k, 0.5, fan, 0));
+      p.add(cone(1.5 * k, 8.5 * k, 6).rotateX(Math.PI / 2), D, tf(x + Math.sin(fan) * 15, -4.4 * k, 16.4 * k, 0.75, fan, 0), 0.95);
     }
-    for (let i = 0; i < 5; i++) p.add(shard(1.1, 9 - Math.abs(i - 2) * 2), i % 2 ? GLOW2[dim] : ROCK_L[dim], tf(-6 + i * 3, 49 - Math.abs(i - 2) * 2, 0.5, 0, 0, -(i - 2) * -0.14), i % 2 ? 0.6 : 0);
-    // Glutadern über die Maske
-    for (const sx of [-1, 1]) for (const [x0, y0, x1, y1] of [[2.4, 47, 9, 39.5], [9, 39.5, 15.4, 35], [16.4, 27, 11, 19], [11, 19, 7, 15.4]]) {
-      const l = Math.hypot(x1 - x0, y1 - y0);
-      p.add(box(0.5, l, 0.3), GLOW[dim], tf((sx * (x0 + x1)) / 2, (y0 + y1) / 2, 1.7, 0, 0, Math.atan2(y1 - y0, sx * (x1 - x0)) - Math.PI / 2), 1);
-    }
-  }
-  return b.build();
+  }, 1, 0.3);
+
+  return { crown, mask: [maskHalf(-1), maskHalf(1)], core, upper: bone(6.2, 4.8, 8), fore: bone(4.8, 3.9, 6), palm, fingers };
 }

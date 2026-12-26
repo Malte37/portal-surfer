@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../../config/palette';
 import { SkinBuilder, rng, tf, type SkinDim } from '../../render/skin';
+import { buildExtras } from './extras';
 import type { ObstacleSkins, WagonSkins } from './WorldConfig';
 import { wedgeGeo } from './pumpkinArt';
 
@@ -546,7 +547,7 @@ export function buildPixelObstacles(o: { width: number; lowHeight: number; wallH
 
   const lowV = [low0.build(), low1.build(), low2.build(), low3.build()];
   const wallV = [wall0.build(), wall1.build(), wall2.build()];
-  return { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), tentacle: tent.build() };
+  return { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), ...buildExtras('pixel'), tentacle: tent.build() };
 }
 
 // ================= Waggons: Pixel-Lore ↔ Glitch-Zug =================

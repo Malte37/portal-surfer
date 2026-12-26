@@ -2,7 +2,7 @@
 import { TUNING } from '../config/tuning';
 import type { DimTag } from './Collision';
 
-export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw' | 'shard';
+export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw' | 'long' | 'dancer' | 'sweep' | 'shard';
 /** Bonus-Elemente: keine Gefahr, zählen nicht als Hindernis-Ereignis. */
 export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'shard'];
 
@@ -10,7 +10,7 @@ export interface ChunkItem {
   beat: number;
   type: ChunkItemType;
   dim: DimTag;
-  /** Spuren 0–2; fehlt bei riftwall. Beim mover: Startspur(en). Beim gear: die offene Spur. Beim marble: die Landespur. Beim seesaw: die Spur des tiefen Endes (0 oder 2). Beim trap: die Spur mit den niedrigen Stacheln (dort springen). Beim claw: die freie Spur. */
+  /** Spuren 0–2; fehlt bei riftwall. Beim mover: Startspur(en). Beim gear: die offene Spur. Beim marble: die Landespur. Beim seesaw: die Spur des tiefen Endes (0 oder 2). Beim trap: die Spur mit den niedrigen Stacheln (dort springen). Beim claw: die freie Spur. Beim dancer: die Spur, in der er stehen bleibt. Beim sweep: die Seite, von der der Arm kommt (0 oder 2). */
   lanes?: number[];
   /** gap/rail/wagon: Länge in Beats. */
   length?: number;
@@ -39,7 +39,7 @@ export interface ChunkDef {
   items: ChunkItem[];
 }
 
-const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'gear', 'marble', 'seesaw', 'trap', 'claw', 'shard'];
+const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'gear', 'marble', 'seesaw', 'trap', 'claw', 'long', 'dancer', 'sweep', 'shard'];
 /** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
 export const MIN_GAP_BEATS: Record<number, number> = { 1: 2, 2: 1.5, 3: 1.5, 4: 1, 5: 1 };
 /**
@@ -51,6 +51,9 @@ export const RIFT_CLEAR_BEATS: Record<number, number> = { 1: 2.5, 2: 2, 3: 2, 4:
 export const MOVER_LEAD_BEATS = 1.5;
 /** Lücken bis zu dieser Länge (Beats) sind springbar. */
 export const JUMPABLE_GAP_BEATS = 1;
+
+/** Beat, an dem ein Hindernis vorbei ist (Lücken und lange Hindernisse dauern). */
+const endBeat = (it: ChunkItem): number => it.beat + (it.type === 'gap' ? (it.length ?? 0) : it.type === 'long' ? TUNING.obstacles.longBeats : 0);
 
 const isHalf = (n: number): boolean => Number.isFinite(n) && Math.abs(n * 2 - Math.round(n * 2)) < 1e-9;
 const validLanes = (l: unknown): l is number[] =>
@@ -94,7 +97,7 @@ export function validateChunk(c: ChunkDef): string[] {
       for (const o of c.items) {
         if (o === it || BONUS_TYPES.includes(o.type) || o.type === 'riftwall' || o.type === 'wagon') continue;
         if (!o.lanes?.some((l) => it.lanes?.includes(l))) continue;
-        const end = o.beat + (o.type === 'gap' ? (o.length ?? 0) : 0);
+        const end = endBeat(o);
         if (end > it.beat - 0.5 && o.beat < it.beat + L) e.push(`${p}: Hindernis ${o.type}@${o.beat} kollidiert mit dem Waggon`);
       }
     }
@@ -145,6 +148,26 @@ export function validateChunk(c: ChunkDef): string[] {
         if (it.beat > o.beat - 1 && it.beat < o.beat + (o.length ?? 0) + 0.5) e.push(`${p}: Krallenschlag kollidiert mit ${o.type}@${o.beat}`);
       }
     }
+    if (it.type === 'long') {
+      if (it.beat + TUNING.obstacles.longBeats > c.beats) e.push(`${p}: langes Hindernis ragt über das Chunk-Ende`);
+      if ((it.lanes?.length ?? 0) > 2) e.push(`${p}: langes Hindernis lässt mindestens eine Spur frei`);
+    }
+    if (it.type === 'dancer') {
+      if (it.lanes?.length !== 1) e.push(`${p}: Tänzer bleibt in genau einer Spur stehen`);
+      // Hüpft vorher über alle Spuren: nicht durch Waggons, Rails oder andere Hindernisse kurz davor
+      for (const o of c.items) {
+        if (o.type !== 'wagon' && o.type !== 'wallride' && o.type !== 'rail') continue;
+        if (it.beat > o.beat - 1 && it.beat < o.beat + (o.length ?? 0) + 0.5) e.push(`${p}: Tänzer kollidiert mit ${o.type}@${o.beat}`);
+      }
+    }
+    if (it.type === 'sweep') {
+      if (it.lanes?.length !== 1 || it.lanes[0] === 1) e.push(`${p}: Armschwung kommt von links (0) oder rechts (2)`);
+      if (it.dim !== 'both') e.push(`${p}: Armschwung gibt es in beiden Dimensionen`);
+      for (const o of c.items) {
+        if (o.type !== 'wagon' && o.type !== 'wallride' && o.type !== 'rail') continue;
+        if (it.beat > o.beat - 1 && it.beat < o.beat + (o.length ?? 0) + 0.5) e.push(`${p}: Armschwung kollidiert mit ${o.type}@${o.beat}`);
+      }
+    }
     if (it.type === 'ring' && it.wall && (it.lanes?.[0] === 1 || it.high || it.onRail || it.deck)) e.push(`${p}: Wand-Ring nur links/rechts, ohne high/onRail/deck`);
     if ((it.type === 'rail' || it.type === 'ring' || it.type === 'tentacle' || it.type === 'power' || it.type === 'shard') && it.lanes?.length !== 1) e.push(`${p}: genau eine Spur`);
     if (it.type === 'ramp' && it.beat < 3) e.push(`${p}: Rampe frühestens ab Beat 3 (Anlauf)`);
@@ -184,7 +207,7 @@ export function blockedAt(c: ChunkDef, lane: number, d: 0 | 1, airborne: boolean
   for (const it of c.items) {
     if (!inDimTag(it.dim, d)) continue;
     if (BONUS_TYPES.includes(it.type) || it.type === 'wagon') continue;
-    if (onRail && (it.type === 'gap' || it.type === 'low' || it.type === 'tentacle')) continue;
+    if (onRail && (it.type === 'gap' || it.type === 'low' || it.type === 'tentacle' || it.type === 'sweep')) continue;
     if (it.type === 'gap') {
       const L = it.length ?? 0;
       if (beat < it.beat - 1e-9 || beat >= it.beat + L - 1e-9) continue;
@@ -192,7 +215,17 @@ export function blockedAt(c: ChunkDef, lane: number, d: 0 | 1, airborne: boolean
       if (!airborne || (L > JUMPABLE_GAP_BEATS && !bigAir)) return true;
       continue;
     }
+    // Langes Hindernis: Spur bleibt über seine ganze Länge zu
+    if (it.type === 'long') {
+      if (beat > it.beat - 0.25 && beat < it.beat + TUNING.obstacles.longBeats + 0.25 && it.lanes!.includes(lane)) return true;
+      continue;
+    }
     if (Math.abs(beat - it.beat) > 0.25 - 1e-9) continue;
+    // Armschwung: liegt über allen Spuren – springen
+    if (it.type === 'sweep') {
+      if (!airborne) return true;
+      continue;
+    }
     // Zahnrad, Krallenschlag: alle Spuren außer der Öffnung zu – egal wie hoch man ist
     if (it.type === 'gear' || it.type === 'claw') {
       if (!it.lanes!.includes(lane)) return true;
@@ -441,6 +474,36 @@ export function* routeJob(c: ChunkDef, lane: number, dim: 0 | 1): Generator<void
 }
 
 /**
+ * Aus dem ganzen Weg nur EINE kleine Gruppe: am liebsten der Bogen über ein Hindernis, sonst auf dem Waggondach,
+ * sonst eine kurze Reihe in der Spur, in die man gerade wechseln muss.
+ */
+export function shardGroup(all: readonly RouteShard[]): RouteShard[] {
+  const N = TUNING.shards.group;
+  const run = (i: number, ok: (s: RouteShard) => boolean): number => {
+    let n = 0;
+    while (n < N && i + n < all.length && ok(all[i + n]) && all[i + n].lane === all[i].lane && (n === 0 || all[i + n].beat - all[i + n - 1].beat < 0.51)) n++;
+    return n;
+  };
+  let best = -1;
+  let len = 0;
+  let score = 0;
+  for (let i = 0; i < all.length; i++) {
+    const s = all[i];
+    const air = s.height > 0.3 && !(i > 0 && all[i - 1].height > 0.3);
+    const fresh = i > 0 && all[i - 1].lane !== s.lane;
+    const kind = air ? 3 : s.deck ? 2 : fresh ? 1.5 : 1;
+    const n = run(i, air ? (o) => o.height > 0.3 : s.deck ? (o) => o.deck : (o) => o.height <= 0.3 && !o.deck);
+    const v = n < 2 ? 0 : kind * 10 + n;
+    if (v > score) {
+      score = v;
+      best = i;
+      len = n;
+    }
+  }
+  return best < 0 ? [] : all.slice(best, best + len);
+}
+
+/**
  * Kommt man im Fenster [from, to) durch, ohne die Spur zu verlassen oder zu springen (nur Dimension wechseln)?
  * Wenn ja, ist die Spur dort langweilig – die Langeweile-Prüfung verbietet das.
  */
@@ -523,7 +586,7 @@ export function passiveHits(c: ChunkDef, lane: number, dim: 0 | 1): number[] {
 function eventSpans(c: ChunkDef): [number, number][] {
   const spans = c.items
     .filter((it) => !BONUS_TYPES.includes(it.type))
-    .map((it): [number, number] => [it.beat, it.type === 'gap' ? it.beat + (it.length ?? 0) : it.beat]);
+    .map((it): [number, number] => [it.beat, endBeat(it)]);
   spans.sort((a, b) => a[0] - b[0]);
   // Gleichzeitige/überlappende Hindernisse = ein Ereignis
   const merged: [number, number][] = [];
@@ -566,7 +629,7 @@ export function checkRiftClearance(c: ChunkDef): string[] {
     for (const o of c.items) {
       if (o === r || BONUS_TYPES.includes(o.type) || o.type === 'riftwall') continue;
       if (o.dim !== 'both' && o.dim !== after) continue;
-      const end = o.type === 'gap' ? o.beat + (o.length ?? 0) : o.beat;
+      const end = endBeat(o);
       if (o.beat > r.beat + 1e-9 && o.beat < r.beat + clear - 1e-9) e.push(`${o.type}@${o.beat} zu dicht nach Riss-Wand@${r.beat} (min. ${clear} Beats)`);
       else if (c.difficulty <= 3 && o.beat <= r.beat + 1e-9 && (Math.abs(o.beat - r.beat) < 1e-9 || end > r.beat + 1e-9)) e.push(`${o.type}@${o.beat} gleichzeitig mit Riss-Wand@${r.beat}`);
     }

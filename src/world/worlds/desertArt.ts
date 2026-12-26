@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../../config/palette';
 import { SkinBuilder, rng, tf, type SkinDim } from '../../render/skin';
+import { buildExtras } from './extras';
 import type { ObstacleSkins, WagonSkins } from './WorldConfig';
 import { wedgeGeo } from './pumpkinArt';
 
@@ -613,7 +614,7 @@ export function buildDesertObstacles(o: { width: number; lowHeight: number; wall
     wallVariants: wallV,
     mover: mover.build(),
     riftFrame: rift.build(),
-    tentacle: tent.build(),
+    ...buildExtras('desert'), tentacle: tent.build(),
     seesaw: ss.plank,
     seesawBase: ss.base,
   };

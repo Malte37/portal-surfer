@@ -5,7 +5,7 @@ import { TUNING } from '../config/tuning';
 import { melodyEvents, transpose, type NoteEvent, type SongDef, type SongPart } from './songs/SongDef';
 import { Gate } from './Gate';
 import { Rack } from './Rack';
-import { arrangementAt, partForRound } from './levels';
+import { arrangementAt, nexusAt, partForRound, type NexusStage } from './levels';
 
 /** Song-Teil in einer Tonart, fertig umgerechnet (wird zwischengespeichert). */
 interface PreparedPart {
@@ -270,6 +270,7 @@ export class Music {
   /** Wiederverwendete Notenlisten (keine Allokation je Schritt). */
   private readonly nTones: string[] = ['', '', '', '', ''];
   private readonly nBrass: string[] = ['', '', ''];
+  private readonly nStab: string[] = ['', ''];
 
   private readonly songs = new Map<string, SongDef>();
   private readonly song: SongDef;
@@ -838,7 +839,7 @@ export class Music {
     const strFilter = new t.Filter({ type: 'lowpass', frequency: 1900, Q: 0.4 }).connect(nexA.bus);
     strFilter.connect(nexA.reverb);
     this.nStrA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 2, spread: 18 }, envelope: { attack: 0.012, decay: 0.12, sustain: 0.2, release: 0.1 }, volume: DB.nStrA }).connect(strFilter);
-    this.nStrA.maxPolyphony = 6;
+    this.nStrA.maxPolyphony = 8;
     const nLeadFilter = new t.Filter({ type: 'lowpass', frequency: 1900, Q: 0.6 }).connect(nexA.bus);
     nLeadFilter.connect(nexA.delay);
     nLeadFilter.connect(nexA.reverb);
@@ -846,7 +847,7 @@ export class Music {
     const brassFilter = new t.Filter({ type: 'lowpass', frequency: 780, Q: 0.8 }).connect(nexA.bus);
     brassFilter.connect(nexA.reverb);
     this.nBrassA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 2, spread: 16 }, envelope: { attack: 0.05, decay: 0.5, sustain: 0.6, release: 0.6 }, volume: DB.nBrassA }).connect(brassFilter);
-    this.nBrassA.maxPolyphony = 6;
+    this.nBrassA.maxPolyphony = 12;
     this.nTaikoA = new t.MembraneSynth({ pitchDecay: 0.03, octaves: 2.2, envelope: { attack: 0.001, decay: 0.38, sustain: 0, release: 0.2 }, volume: DB.nTaikoA }).connect(nexA.bus);
     this.nTaikoA.connect(nexA.reverb);
     this.nBassA = new t.MonoSynth({
@@ -862,7 +863,7 @@ export class Music {
     const nexB = rack('nexus', 'B');
     // Orgelregister als feste Obertöne: 8', 4', 2 2/3', 2' – eine Stimme je Taste
     this.nOrgB = new t.PolySynth(t.Synth, { oscillator: { type: 'custom', partials: [1, 0.8, 0.45, 0.6, 0, 0.3, 0, 0.35] }, envelope: { attack: 0.006, decay: 0.05, sustain: 0.9, release: 0.09 }, volume: DB.nOrgB }).connect(nexB.bus);
-    this.nOrgB.maxPolyphony = 12;
+    this.nOrgB.maxPolyphony = 14;
     this.nOrgB.connect(nexB.reverb);
     const nChoirFilter = new t.Filter({ type: 'bandpass', frequency: 760, Q: 0.7 }).connect(nexB.bus);
     nChoirFilter.connect(nexB.reverb);
@@ -1095,6 +1096,11 @@ export class Music {
     this.combo = combo;
   }
 
+  /** Boss zerbirst: großer Einschlag auf dem nächsten Sechzehntel. */
+  impact(): void {
+    this.dropHit = true;
+  }
+
   /** Crash: Musik kurz dumpf, dann wieder auf. */
   dip(): void {
     const now = this.Tone.immediate();
@@ -1141,8 +1147,19 @@ export class Music {
     const style = song.style ?? 'rock';
     if (style !== this.style) this.useStyle(style, this.Tone.immediate());
     const partIdx = sel ? partForRound(sel.visit) : arr.part;
+    // Bosskampf: eigener Spannungsbogen statt der üblichen Stufen
+    const beatSrc = song.parts[partIdx % song.parts.length];
+    const nx = style === 'nexus' ? nexusAt(bar, beatSrc.kick, beatSrc.snare) : null;
+    if (nx) {
+      arr.level = nx.level;
+      arr.key += nx.lift;
+      arr.riser = nx.riser;
+      arr.crash = nx.crash;
+    }
     const P = this.part(song, partIdx, arr.key);
     const src = P.src;
+    const kicks = nx ? nx.kick : src.kick;
+    const snares = nx ? nx.snare : src.snare;
     const cb = arr.chordBar;
     const B = this.boosting;
     const brk = arr.breakdown && !B;
@@ -1152,7 +1169,7 @@ export class Music {
       const rising = arr.level > this.level;
       this.level = arr.level;
       // Becken: neuer Abschnitt, Höhepunkt, Hochschalten
-      if (!this.dropHit && (arr.crash || (cb === 0 && this.level >= 3 && !brk) || (rising && this.level >= 3))) this.crashCym.triggerAttackRelease('2n', time, 0.85);
+      if (!this.dropHit && (arr.crash || (!nx && ((cb === 0 && this.level >= 3 && !brk) || (rising && this.level >= 3))))) this.crashCym.triggerAttackRelease('2n', time, 0.85);
       // Portal-Pause: Filter langsam zu; danach wieder auf
       if (brk && !this.wasBreak) {
         this.filter.frequency.cancelScheduledValues(time);
@@ -1163,7 +1180,7 @@ export class Music {
         this.riserFilter.frequency.cancelScheduledValues(time);
         this.riserFilter.frequency.setValueAtTime(500, time);
         this.riserFilter.frequency.exponentialRampToValueAtTime(9000, time + bar16 * 0.98);
-        this.riserNoise.triggerAttackRelease(bar16 * 0.98, time, 0.9);
+        this.riserNoise.triggerAttackRelease(bar16 * (nx ? 0.84 : 0.98), time, 0.9);
         if (brk) {
           this.filter.frequency.cancelScheduledValues(time);
           this.filter.frequency.setValueAtTime(1300, time);
@@ -1184,16 +1201,17 @@ export class Music {
     const drive = src.drive === true && L >= 4 && !brk;
 
     // --- Schlagzeug ---
-    const kickHere = brk ? arr.riser && step % 4 === 0 : src.kick.includes(step) || (B && step % 4 === 0);
+    const kickHere = brk ? arr.riser && step % 4 === 0 : (kicks.includes(step) && !(nx && arr.riser && step >= 14)) || (B && step % 4 === 0);
     if (kickHere) {
-      this.kick.triggerAttackRelease('F1', '8n', time, step === 0 ? 1 : 0.92);
+      this.kick.triggerAttackRelease('F1', '8n', time, step === 0 ? 1 : nx?.stage === 5 ? 0.7 : 0.92);
       // Sidechain: Synths ducken auf jedem Kick
       this.duck.gain.cancelScheduledValues(time);
-      this.duck.gain.setValueAtTime(B ? 0.25 : 0.42, time);
+      // Finale im Nexus: viele Schläge – kaum ducken, sonst verschwinden Chor und Thema
+      this.duck.gain.setValueAtTime(nx?.stage === 5 ? 0.72 : B ? 0.25 : 0.42, time);
       this.duck.gain.linearRampToValueAtTime(1, time + 0.19);
     }
     // Herzschlag: Doppel-Kick, wenn der Kollaps nah ist
-    if (!B && !brk && this.danger > 0.4 && step % 8 === 3 && !src.kick.includes(step)) this.kick.triggerAttackRelease('F1', '16n', time, 0.6);
+    if (!B && !brk && this.danger > 0.4 && step % 8 === 3 && !kicks.includes(step)) this.kick.triggerAttackRelease('F1', '16n', time, 0.6);
     if (B) {
       // Drop: Offbeat-Bass, Stiche auf 1 und der „und“ der 2
       if (step % 4 === 2) this.dropBass.triggerAttackRelease(step % 8 === 6 ? bass.O : bass.R, '16n', time, 0.95);
@@ -1201,7 +1219,7 @@ export class Music {
     }
     const offOpen = B || drive;
     if (offOpen && step % 4 === 2) this.openHat.triggerAttackRelease('16n', time, 0.5);
-    if (L >= 1 && !brk) {
+    if (L >= (nx ? 2 : 1) && !brk) {
       if (step % 4 === 2) this.hat.triggerAttackRelease('32n', time, 0.9);
       if (L >= 4 && step % 2 === 1) this.hat.triggerAttackRelease('32n', time, 0.45);
       if (drive && step % 4 === 0) this.hat.triggerAttackRelease('32n', time, 0.35);
@@ -1209,12 +1227,14 @@ export class Music {
     }
     if (arr.riser) {
       // Snare-Wirbel, der zum Höhepunkt hin anschwillt
-      this.snare.triggerAttackRelease('16n', time, 0.25 + (step / 15) * 0.75);
+      if (!nx || step < 14) this.snare.triggerAttackRelease('16n', time, 0.25 + (step / 15) * 0.75);
+    } else if (nx && !brk && nx.ghost.includes(step)) {
+      this.snare.triggerAttackRelease('16n', time, nx.stage === 3 ? 0.6 : 0.32);
     } else if (L >= 2 && !brk) {
-      if (src.snare.includes(step)) {
+      if (snares.includes(step)) {
         this.snare.triggerAttackRelease('8n', time, 1);
         this.snareBody.triggerAttackRelease('G2', '16n', time, 0.8);
-      } else if (lastBar && step >= 13) {
+      } else if (lastBar && step >= 13 && !(nx && nx.stage < 4)) {
         // Fill im letzten Takt der Akkordfolge
         this.snare.triggerAttackRelease('16n', time, 0.5 + (step - 12) * 0.15);
       }
@@ -1237,7 +1257,7 @@ export class Music {
     }
     if (song.style === 'nexus') {
       const verse = src.verse !== undefined && arr.phase !== 'drop';
-      this.stepNexus(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, L, brk, cb, verse, bar, arr.riser);
+      this.stepNexus(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, nx!, L, brk, cb, verse, bar);
       return;
     }
     if (song.style === 'jungle') {
@@ -1608,33 +1628,40 @@ export class Music {
     }
   }
 
-  /** Nexus: Endkampf. Gleiche Melodie in A (Chor, Harfe, Streicher, Horn) und B (Orgel, Chor, Horn, Glocke). */
-  private stepNexus(time: number, step: number, P: PreparedPart, lead: number, L: number, brk: boolean, cb: number, verse: boolean, bar: number, riser: boolean): void {
-    const src = P.src;
+  /**
+   * Nexus – der Bosskampf als Spannungsbogen: Stille und Herzschlag, dann kommt Schicht für Schicht dazu,
+   * im Kampf das Thema, im Finale einen Ton höher mit Galopp-Bass, Trommelfeuer und Streicherläufen.
+   */
+  private stepNexus(time: number, step: number, P: PreparedPart, lead: number, nx: NexusStage, L: number, brk: boolean, cb: number, verse: boolean, bar: number): void {
     const up = P.chordsUp[cb];
+    const up2 = P.chordsUp2[cb];
     const bu = P.bassUp[cb];
     const tones = this.nTones;
     for (let i = 0; i < 4; i++) tones[i] = up[i] ?? up[0];
-    tones[4] = P.chordsUp2[cb][0];
+    tones[4] = up2[0];
     const s = this.stepDur;
-    const full = L >= 4 && !brk;
+    // Gefahr dünnt aus (L ≤ 2), ein Boost zieht alles auf Kampfstärke
+    const st = brk ? 6 : this.boosting ? Math.max(4, nx.stage) : L <= 2 ? Math.min(2, nx.stage) : nx.stage;
+    const fight = st === 4 || st === 5;
+    const final = st === 5;
+    const riser = nx.riser;
+    // Atem anhalten: zwei Sechzehntel nichts, dann der Einschlag
+    if (riser && !brk && step >= 14) return;
 
-    // --- „BWAAM“: tiefes Blech, Glocke und Trommel zu Beginn jeder Hälfte ---
-    if (step === 0 && (cb === 0 || cb === 4) && (L >= 3 || brk)) {
-      const root = P.bassNotes[cb].R;
-      this.nBrass[0] = root;
-      this.nBrass[1] = bu.R;
-      this.nBrass[2] = bu.F;
-      this.nBrassA.triggerAttackRelease(this.nBrass, s * (full ? 7 : 12), time, full ? 0.95 : 0.75);
-      this.nBellB.triggerAttackRelease(transpose(bu.R, 12), '1m', time, 0.9);
-    } else if (brk && step === 0 && cb % 2 === 0) {
-      this.nBellB.triggerAttackRelease(transpose(bu.R, 12), '1m', time, 0.7);
+    // --- „BWAAM“: tiefes Blech und Glocke zu Beginn jeder Hälfte, im Finale alle zwei Takte ---
+    if (step === 0 && (cb % 4 === 0 || (final && cb % 2 === 0) || (brk && cb % 2 === 0))) {
+      if (st >= 2) {
+        this.nBrass[0] = P.bassNotes[cb].R;
+        this.nBrass[1] = bu.R;
+        this.nBrass[2] = bu.F;
+        this.nBrassA.triggerAttackRelease(this.nBrass, s * (fight ? 7 : 12), time, fight ? 0.95 : 0.65);
+      }
+      this.nBellB.triggerAttackRelease(transpose(bu.R, 12), '1m', time, fight ? 0.9 : 0.65);
     }
 
-    // --- Kriegstrommeln ---
+    // --- Kriegstrommeln: Herzschlag → Marsch → Trommelfeuer ---
     if (riser) {
-      // Er holt aus: Trommelwirbel, die Harmonie steigt Stufe um Stufe
-      const v = 0.35 + step * 0.035;
+      const v = 0.35 + step * 0.04;
       this.nTaikoA.triggerAttackRelease(step % 4 === 0 ? 'D2' : 'A1', '32n', time, v);
       if (step % 2 === 0) {
         this.nTaikoB.triggerAttackRelease('D1', '16n', time, v);
@@ -1642,67 +1669,109 @@ export class Music {
         this.nStrA.triggerAttackRelease(climb, s * 1.8, time, v);
         this.nOrgB.triggerAttackRelease(climb, s * 1.8, time, v * 0.8);
       }
-    } else if (!brk && L >= 1) {
-      if (step === 0 || step === 3 || step === 6 || step === 10 || (step === 14 && L >= 3)) {
-        this.nTaikoA.triggerAttackRelease(step === 0 ? 'D1' : step === 10 ? 'A1' : 'F1', '8n', time, step === 0 ? 1 : 0.7);
-        this.nTaikoB.triggerAttackRelease(step === 0 ? 'D1' : 'A1', '4n', time, step === 0 ? 1 : 0.65);
-      } else if (L >= 3 && bar % 2 === 1 && step >= 12) {
-        this.nTaikoA.triggerAttackRelease('D2', '16n', time, 0.75);
+    } else if (st === 0 || st === 1 || brk) {
+      // Das Herz des Verschlingers
+      if (step === 0 || step === 3 || (st === 1 && (step === 8 || step === 11))) {
+        const v = step % 8 === 0 ? 0.9 : 0.55;
+        this.nTaikoA.triggerAttackRelease('D1', '4n', time, v);
+        this.nTaikoB.triggerAttackRelease('D1', '4n', time, v);
       }
-    } else if (brk && (step === 0 || step === 3)) {
-      // Portal-Pause: Herzschlag des Verschlingers
-      this.nTaikoA.triggerAttackRelease('D1', '4n', time, step === 0 ? 0.9 : 0.6);
-      this.nTaikoB.triggerAttackRelease('D1', '4n', time, step === 0 ? 0.9 : 0.6);
+    } else if (step === 0 || step === 3 || step === 6 || step === 10 || (step === 14 && st >= 3)) {
+      this.nTaikoA.triggerAttackRelease(step === 0 ? 'D1' : step === 10 ? 'A1' : 'F1', '8n', time, step === 0 ? 1 : 0.7);
+      this.nTaikoB.triggerAttackRelease(step === 0 ? 'D1' : 'A1', '4n', time, step === 0 ? (final ? 0.8 : 1) : final ? 0.45 : 0.65);
+    } else if (final) {
+      // Trommelfeuer zwischen den Schlägen
+      this.nTaikoA.triggerAttackRelease(step >= 12 ? 'A1' : 'D2', '16n', time, step % 2 === 0 ? 0.55 : 0.35);
+      if (step === 12) this.nTaikoB.triggerAttackRelease('F1', '8n', time, 0.6);
+    } else if (st >= 3 && bar % 2 === 1 && step >= 12) {
+      this.nTaikoA.triggerAttackRelease('D2', '16n', time, 0.75);
     }
 
-    // --- Chor: trägt die Harmonie; in B im Höhepunkt zusätzlich Stöße ---
-    if (step === 0 && (brk || L >= 1)) this.nChoirA.triggerAttackRelease(up, s * 15, time, brk ? 0.85 : full ? 0.8 : 0.6);
-    if (step === 0 && (brk || L >= 2)) this.nChoirB.triggerAttackRelease(up, s * (full ? 5 : 15), time, brk ? 0.85 : full ? 0.95 : 0.6);
-    else if (full && !riser && (step === 6 || step === 12)) this.nChoirB.triggerAttackRelease(up, s * (step === 6 ? 5 : 3), time, 0.85);
+    // --- Chor: haucht zuerst nur, trägt dann die Harmonie, im Kampf stößt er im Rhythmus ---
+    if (step === 0) {
+      const len = s * (riser && !brk ? 13 : 15);
+      const v = brk ? 0.8 : fight ? 0.8 : 0.42 + st * 0.08;
+      this.nChoirA.triggerAttackRelease(up, len, time, v);
+      this.nChoirB.triggerAttackRelease(up, fight ? s * 5 : len, time, fight ? 0.95 : v);
+    } else if (fight && !riser && (step === 6 || step === 12)) {
+      this.nChoirB.triggerAttackRelease(up, s * (step === 6 ? 5 : 3), time, 0.85);
+      if (final) {
+        this.nStab[0] = up[0];
+        this.nStab[1] = up[2] ?? up[0];
+        this.nBrassA.triggerAttackRelease(this.nStab, s * 2, time, 0.95);
+      }
+    }
 
-    // --- Harfe (A): glitzernde Läufe über dem Orchester, in der Pause allein mit dem Chor ---
-    if (step % 2 === 0 && !riser && (brk || L >= 1)) {
+    // --- Harfe (A) ---
+    if (step % 2 === 0 && !riser) {
       const k = (step >> 1) + (bar % 2) * 2;
-      this.nHarpA.triggerAttackRelease(P.chordsUp2[cb][[0, 1, 2, 3, 2, 1, 3, 2][k % 8]] ?? up[0], '8n', time, step === 0 ? 0.8 : 0.5);
+      this.nHarpA.triggerAttackRelease(up2[[0, 1, 2, 3, 2, 1, 3, 2][k % 8]] ?? up[0], '8n', time, (step === 0 ? 0.8 : 0.5) * (st === 0 ? 1.15 : 1));
     }
 
-    // --- Ostinato: A Streicher-Staccato, B Orgel-Toccata ---
-    const riff = src.riff;
-    if (riff && !riser && (!brk || step % 2 === 0)) {
-      const n = tones[riff[step] % 5];
-      const v = (brk ? 0.5 : full ? 0.85 : 0.75) * (step % 4 === 0 ? 1 : 0.7);
+    // --- Ostinato: fehlt anfangs, tickt dann in Achteln, läuft ab dem Marsch, rast im Finale nach oben ---
+    const riff = P.src.riff;
+    if (riff && !riser && (st >= 2 || (st === 1 && step % 2 === 0)) && (!brk || step % 2 === 0)) {
+      const climb = st === 3 ? bar % 4 : 0;
+      let n = tones[Math.min(4, riff[step] + climb)];
+      if (final) n = step % 4 === 3 ? up2[1] : tones[[1, 2, 3, 0, 2, 3, 4, 0, 4, 3, 2, 0, 3, 4, 3, 0][step]];
+      const v = (brk || st === 1 ? 0.5 : fight ? 0.85 : 0.6 + climb * 0.05) * (step % 4 === 0 ? 1 : 0.7);
       if (!brk) this.nStrA.triggerAttackRelease(n, '32n', time, v);
+      if (final) this.nStrA.triggerAttackRelease(transpose(n, 12), '32n', time, v * 0.8);
       this.nOrgB.triggerAttackRelease(n, s * 0.8, time, v);
     }
-    // Orgel: volle Akkorde im Höhepunkt
-    if (full && step === 0) this.nOrgB.triggerAttackRelease(P.chords[cb], s * 14, time, 0.6);
+    if (fight && step === 0) this.nOrgB.triggerAttackRelease(P.chords[cb], s * (riser ? 13 : 14), time, 0.6);
 
-    // --- Bass ---
-    if (L >= 1 && !brk) {
-      const a = src.bassA[step];
+    // --- Bass: liegt, pocht, marschiert, drängt, galoppiert ---
+    if (st === 0 || brk) {
+      if (step === 0) {
+        this.nBassA.triggerAttackRelease(bu.R, '2n', time, 0.6);
+        this.nBassB.triggerAttackRelease(P.bassNotes[cb].R, '2n', time, 0.7);
+      }
+    } else if (st === 1 || st === 3) {
+      if (step % (st === 1 ? 4 : 2) === 0) {
+        const v = st === 1 ? 0.75 : 0.92;
+        this.nBassA.triggerAttackRelease(bu.R, '16n', time, v);
+        this.nBassB.triggerAttackRelease(P.bassNotes[cb].R, '16n', time, v);
+      }
+    } else if (final) {
+      if (step % 4 !== 1) {
+        const n = step === 14 || step === 15 ? 'F' : step === 12 ? 'O' : 'R';
+        const v = step % 4 === 0 ? 0.72 : 0.5;
+        this.nBassA.triggerAttackRelease(bu[n], '16n', time, v);
+        this.nBassB.triggerAttackRelease(P.bassNotes[cb][n], '16n', time, v);
+      }
+    } else {
+      const a = P.src.bassA[step];
       if (a) this.nBassA.triggerAttackRelease(bu[a], '16n', time, 0.95);
-      const b = src.bassB[step];
+      const b = P.src.bassB[step];
       if (b) this.nBassB.triggerAttackRelease(P.bassNotes[cb][b], '8n', time, 0.95);
-    } else if (brk && step === 0) {
-      this.nBassA.triggerAttackRelease(bu.R, '2n', time, 0.6);
-      this.nBassB.triggerAttackRelease(P.bassNotes[cb].R, '2n', time, 0.7);
     }
 
-    // --- Melodie: Strophe ab Stufe 2, Hook im Höhepunkt. A Horn mit Chor-Oktave, B Horn mit Orgel-Oktave ---
-    if (!(verse ? L >= 2 || brk : full)) return;
+    // --- Melodie: erst Harfe und Glocke allein, ab dem Marsch das Horn, im Kampf mit Chor, im Finale in Oktaven ---
+    if (!verse && !fight) return;
     const events = P.leads[verse ? 0 : lead % P.leads.length];
     const cycStep = cb * 16 + step;
-    const vel = verse ? (brk ? 0.6 : 0.75) : 1;
+    const vel = verse ? (brk ? 0.6 : 0.62 + st * 0.05) : 1;
     for (let i = 0; i < events.length; i++) {
       const e = events[i];
       if (e.step !== cycStep) continue;
       const dur = e.len * s * 0.94;
       const lo = verse ? e.note : transpose(e.note, -12);
-      this.nLeadA.triggerAttackRelease(lo, dur, time, vel);
-      if (!verse) this.nChoirA.triggerAttackRelease(e.note, dur, time, 0.8);
-      else this.nHarpA.triggerAttackRelease(transpose(e.note, 12), dur, time, vel * 0.8);
-      this.nHornB.triggerAttackRelease(lo, dur, time, vel);
-      if (!verse) this.nOrgB.triggerAttackRelease(e.note, dur, time, 0.9);
+      if (verse) {
+        this.nHarpA.triggerAttackRelease(transpose(e.note, 12), dur, time, vel);
+        if (st === 0) this.nOrgB.triggerAttackRelease(e.note, dur, time, 0.55);
+        if (st === 3 && !riser) this.nChoirA.triggerAttackRelease(transpose(e.note, 12), dur, time, 0.6);
+      } else {
+        this.nChoirA.triggerAttackRelease(e.note, dur, time, 0.8);
+        this.nOrgB.triggerAttackRelease(e.note, dur, time, 0.9);
+      }
+      if (st === 0) continue;
+      this.nHornB.triggerAttackRelease(final ? e.note : lo, dur, time, vel);
+      this.nLeadA.triggerAttackRelease(final ? e.note : lo, dur, time, vel);
+      if (final) {
+        this.nBrassA.triggerAttackRelease(lo, dur, time, 0.9);
+        this.nOrgB.triggerAttackRelease(lo, dur, time, 0.8);
+      }
     }
   }
 

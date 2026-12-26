@@ -313,6 +313,13 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
           tp = piv + q;
           swayS = 0.0;
         }
+        #ifdef HERO
+          // Figur: Zipfel flattern entlang ihrer eigenen Länge (+z), an der Wurzel fest
+          float fl = max(0.0, tp.z) * swayS;
+          tp.x += sin(uTime * 13.0 - tp.z * 7.0) * fl * 0.09;
+          tp.y += sin(uTime * 10.0 - tp.z * 6.0 + 1.3) * fl * 0.11;
+          swayS = 0.0;
+        #endif
         vec4 bw = vec4(tp, 1.0);
         #ifdef USE_INSTANCING
           bw = instanceMatrix * bw;
@@ -326,8 +333,8 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
           // Glitch: ganze Teile springen kurz in Stufen zur Seite
           float gs = floor(uTime * 9.0) + aCenter.x * 3.1 + aCenter.z * 1.7 + aCenter.y;
           float gj = step(0.9, fract(sin(gs) * 4375.5)) * (floor(fract(sin(gs * 1.3) * 917.1) * 3.0) - 1.0);
-          bw.x += aSway * gj * 0.35;
-          bw.y += aSway * step(0.96, fract(sin(gs * 0.7) * 311.7)) * 0.25;
+          bw.x += swayS * gj * 0.35;
+          bw.y += swayS * step(0.96, fract(sin(gs * 0.7) * 311.7)) * 0.25;
         }
         vSkinWorld = bw.xyz;
         bw = bendWorld(bw);

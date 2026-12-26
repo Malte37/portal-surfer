@@ -74,3 +74,44 @@ export function arrangementAt(bar: number, combo: number): Arrangement {
   }
   return a;
 }
+
+/**
+ * Bosskampf-Dramaturgie im Nexus – eigener Bogen über die 36 Takte einer Runde:
+ * 0 Erwachen (nur Herzschlag, Chor, Harfe) · 1 Puls · 2 Marsch · 3 Anlauf · 4 Kampf · 5 Finale (Höhepunkt) · 6 Nachhall
+ */
+export interface NexusStage {
+  stage: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  level: number;
+  /** Finale: alles rückt einen Ganzton höher. */
+  lift: number;
+  /** Wirbel, danach zwei Sechzehntel Stille – dann knallt es. */
+  riser: boolean;
+  crash: boolean;
+  kick: readonly number[];
+  snare: readonly number[];
+  /** Leise Zwischenschläge der Snare. */
+  ghost: readonly number[];
+}
+
+const NONE: readonly number[] = [];
+const N_KICK = [NONE, [0, 8], null, [0, 4, 8, 12], null, [0, 3, 4, 8, 11, 12, 14], NONE] as const;
+const N_SNARE = [NONE, NONE, [8], [4, 12], null, [4, 12], NONE] as const;
+const N_GHOST = [2, 7, 10, 15] as const;
+const N_ROLL = [NONE, [14], [8, 10, 14, 15], NONE] as const;
+const N_LEVEL = [1, 2, 3, 3, 4, 4, 2] as const;
+
+export function nexusAt(bar: number, kick: readonly number[], snare: readonly number[]): NexusStage {
+  const s = sectionAt(bar);
+  const stage = s.phase === 'portal' ? 6 : s.phase === 'drop' ? (s.barInRound < 24 ? 4 : 5) : (Math.max(0, s.slot) as 0 | 1 | 2 | 3);
+  return {
+    stage,
+    level: N_LEVEL[stage],
+    lift: stage === 5 ? 2 : 0,
+    riser: s.barInRound === 15 || s.barInRound === 23 || s.barInRound === 35,
+    // Kampf: ein Schlag zu Beginn. Finale: alle zwei Takte
+    crash: s.barInRound === 16 || (stage === 5 && s.barInSlot % 2 === 0) || s.barInRound === 32,
+    kick: N_KICK[stage] ?? kick,
+    snare: N_SNARE[stage] ?? snare,
+    ghost: stage === 5 ? N_GHOST : stage === 3 ? N_ROLL[s.barInSlot] : NONE,
+  };
+}

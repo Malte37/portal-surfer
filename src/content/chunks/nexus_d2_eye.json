@@ -1,9 +1,9 @@
 { "id": "nexus_d2_eye", "world": "nexus", "difficulty": 2, "beats": 16, "items": [
-  {"beat": 3, "type": "tentacle", "dim": "both", "lanes": [1]},
+  {"beat": 3, "type": "long", "dim": "both", "lanes": [1]},
   {"beat": 5.5, "type": "claw", "dim": "both", "lanes": [1]},
   {"beat": 5.5, "type": "ring", "dim": "both", "lanes": [1]},
   {"beat": 8.5, "type": "riftwall", "dim": "A"},
-  {"beat": 11, "type": "tentacle", "dim": "both", "lanes": [2]},
-  {"beat": 14, "type": "claw", "dim": "both", "lanes": [2]},
-  {"beat": 14, "type": "ring", "dim": "both", "lanes": [2]}
+  {"beat": 11, "type": "dancer", "dim": "both", "lanes": [2]},
+  {"beat": 14, "type": "sweep", "dim": "both", "lanes": [2]},
+  {"beat": 14, "type": "ring", "dim": "both", "lanes": [2], "high": true}
 ] }

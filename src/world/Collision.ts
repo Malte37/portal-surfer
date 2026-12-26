@@ -3,7 +3,7 @@ import { TUNING } from '../config/tuning';
 
 export type Dim = 'A' | 'B';
 export type DimTag = Dim | 'both';
-export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw';
+export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw' | 'long' | 'dancer' | 'sweep';
 
 export interface ObstacleData {
   type: ObstacleType;
@@ -36,6 +36,9 @@ export function obstacleLength(type: ObstacleType, gapLength = 0): number {
   if (type === 'seesaw') return TUNING.obstacles.seesawDepth;
   if (type === 'trap') return TUNING.obstacles.trapDepth;
   if (type === 'claw') return TUNING.obstacles.clawDepth;
+  if (type === 'long') return TUNING.obstacles.longLength;
+  if (type === 'dancer') return TUNING.obstacles.dancerDepth;
+  if (type === 'sweep') return TUNING.obstacles.sweepDepth;
   return gapLength;
 }
 
@@ -51,7 +54,8 @@ export function collides(p: PlayerProbe, o: ObstacleData, d: Dim): boolean {
   }
   const hl = TUNING.player.halfLength;
   if (o.z - half >= hl || o.z + half <= -hl) return false;
-  if (o.type === 'low' || o.type === 'tentacle') return p.y < TUNING.obstacles.lowHeight;
+  // Armschwung: der Arm liegt flach über allen Spuren
+  if (o.type === 'low' || o.type === 'tentacle' || o.type === 'sweep') return p.y < TUNING.obstacles.lowHeight;
   // Riesenrad: reicht bis in den Himmel (lanes = alle Spuren außer der Öffnung)
   if (o.type === 'gear') return true;
   // Flummi: springt höher als jeder Sprung – in seiner Spur nie überspringbar

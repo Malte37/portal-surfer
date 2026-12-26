@@ -9,6 +9,8 @@ export class Boss {
   /** Lebenspunkte 0..1. */
   hp = 1;
   active = false;
+  /** Finale: der Panzer ist gebrochen, Treffer zählen viel mehr. So endet der Kampf fast immer im Höhepunkt der Musik. */
+  exposed = false;
   /** So oft schon besiegt in diesem Run (→ zäher). */
   wins = 0;
   /** 0..1: wie „da“ er ist (nach dem Sieg verlischt er weich). */
@@ -24,6 +26,7 @@ export class Boss {
     this.hp = 1;
     this.active = false;
     this.wins = 0;
+    this.exposed = false;
     this.presence = 0;
     this.flash = 0;
   }
@@ -34,6 +37,11 @@ export class Boss {
     if (fresh) this.hp = 1;
     this.active = here;
     return fresh;
+  }
+
+  /** Treffer aus dem Spiel: vor dem Finale dämpft der Panzer. */
+  strike(amount: number): BossHit {
+    return this.damage(amount * (this.exposed ? B.exposed : B.armored));
   }
 
   damage(amount: number): BossHit {

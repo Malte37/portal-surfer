@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { TUNING } from '../src/config/tuning';
-import { shardRoute } from '../src/world/Chunk';
+import { shardGroup, shardRoute } from '../src/world/Chunk';
 import { ChunkLibrary } from '../src/world/ChunkLibrary';
 import { Spawner } from '../src/world/Spawner';
 import { WORLDS } from '../src/world/worlds';
@@ -50,7 +50,21 @@ describe('Splitter-Spur', () => {
       return n;
     };
     expect(run(false)).toBe(0);
-    expect(run(true)).toBeGreaterThan(20);
+    expect(run(true)).toBeGreaterThan(0);
+  });
+
+  it('nur jeder zweite Abschnitt bekommt eine kleine Gruppe', () => {
+    let n = 0;
+    const sp = new Spawner(new ChunkLibrary('pumpkin'), (it) => void (it.type === 'shard' && n++), () => 20, () => 0.4);
+    sp.trail = true;
+    for (let b = 0; b < 160; b += 0.25) sp.update(b, 16);
+    expect(n).toBeGreaterThan(8);
+    expect(n).toBeLessThanOrEqual(6 * TUNING.shards.group);
+    for (const c of new ChunkLibrary('toy').chunks) {
+      const g = shardGroup(shardRoute(c, 1, 0).shards);
+      expect(g.length).toBeLessThanOrEqual(TUNING.shards.group);
+      expect(new Set(g.map((s) => s.lane)).size).toBeLessThanOrEqual(1);
+    }
   });
 
   it('Splitter werden nur auf der eigenen Spur und einmal eingesammelt', () => {

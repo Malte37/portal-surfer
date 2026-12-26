@@ -17,9 +17,9 @@ import type { ObstacleSkins, WorldConfig } from './worlds/WorldConfig';
 type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase' | 'trapBase' | 'trapMark';
 
 /** Hohe Hindernisse, die nach dem Vorbeifahren vor der Kamera versinken. */
-const SINKS = new Set<ObstacleType>(['wall', 'mover', 'marble', 'tentacle', 'gear', 'trap', 'claw']);
+const SINKS = new Set<ObstacleType>(['wall', 'mover', 'marble', 'tentacle', 'gear', 'trap', 'claw', 'long', 'dancer']);
 /** Teile mit Comic-Skin (beide Dimensionen in einer Geometrie). */
-const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear', 'marble', 'seesaw', 'seesawBase', 'trap', 'trapBase', 'claw']);
+const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear', 'marble', 'seesaw', 'seesawBase', 'trap', 'trapBase', 'claw', 'long', 'dancer', 'sweep']);
 /** Zahnrad: Spurfolge der Öffnung im Beat (links, Mitte, rechts, Mitte). */
 const GEAR_SEQ = [0, 1, 2, 1] as const;
 
@@ -49,7 +49,8 @@ export interface Obstacle extends ObstacleData {
   /** Zahnrad: offene Spur, Flummi: Landespur; Schritt in GEAR_SEQ beim Eintreffen (−1 = keins von beiden). */
   gearLane: number;
   gearStep: number;
-  /** Krallenschlag: freie Spur in B und ihr Schritt in GEAR_SEQ beim Eintreffen. */
+  /** Endgegner hat schon dafür ausgeholt. */
+  struck: boolean;
 }
 
 /** Teile zu einer Geometrie mit RGBA-Eckfarben verschmelzen (alpha(y) je Ecke). */
@@ -125,6 +126,8 @@ export class ObstacleField {
   private dimNow: Dim = 'A';
   /** Mover dieser Welt ist eine Kugel und rollt. */
   private moverRolls = false;
+  /** Lange Hindernisse dieser Welt brennt der Augenstrahl in die Straße (sie wachsen erst dann hoch). */
+  private beamLong = false;
 
   constructor(world: WorldConfig) {
     this.ghostMats = { A: skinGhostMaterial(world.A.ghost, 'any'), B: skinGhostMaterial(world.B.ghost, 'any') };
@@ -175,6 +178,8 @@ export class ObstacleField {
       ...zigzag([[-0.1, 0.1, wz], [-0.5, 0.8, wz], [0.15, 1.4, wz], [-0.35, 2.1, wz], [0.1, 2.6, wz]], 0.2),
       ...zigzag([[0.6, 0.3, wz], [0.35, 0.9, wz], [0.7, 1.5, wz]], 0.1),
     ]);
+
+    const longRift = wallRift.clone().translate(0, 0, (O.longLength - O.wallDepth) / 2);
 
     const riftGeo = new THREE.PlaneGeometry(RIFT_W, O.riftHeight);
     riftGeo.translate(0, O.riftHeight / 2, 0);
@@ -252,7 +257,6 @@ export class ObstacleField {
         ...[0.2, 1].map((z) => new THREE.PlaneGeometry(2, 0.34).rotateX(-Math.PI / 2).translate(0, 0.03, z)),
       ]), O.gearMarkColor, () => 1],
     ]);
-    // Tausch-Marke „hier tippen“: Raute am Boden, darüber zwei Gegenpfeile (Weltwechsel)
     const hitGeo = paintedMerge([
       [beamGeo, PALETTE.danger, beamAlpha],
       [targetBackGeo, BACK, () => 0.75],
@@ -328,6 +332,9 @@ export class ObstacleField {
         return m;
       }, 3),
       claw: new Pool(mk(skins.claw ?? skins.wall, this.skinMats.both, undefined, undefined, [LANE_W * 0.95, 2.4]), 9),
+      long: new Pool(mk(skins.long ?? skins.wall, this.skinMats.both, undefined, longRift, [LANE_W * 1.1, O.longLength + 1.6]), 6),
+      dancer: new Pool(mk(skins.dancer ?? skins.wall, this.skinMats.both, undefined, wallRift, [LANE_W * 0.95, 2.2]), 4),
+      sweep: new Pool(mk(skins.sweep ?? skins.wall, this.skinMats.both), 3),
       marbleMark: new Pool(() => {
         const m = mk(hitGeo, this.targetMat)();
         m.renderOrder = 3;
@@ -389,10 +396,12 @@ export class ObstacleField {
   private useSkins(sk: ObstacleSkins): void {
     this.variants = { low: sk.lowVariants, wall: sk.wallVariants };
     this.moverRolls = sk.moverRolls === true;
+    this.beamLong = sk.beamLong === true;
     this.bases = {
       mover: sk.mover, riftwall: sk.riftFrame, tentacle: sk.tentacle,
       gear: sk.gear ?? sk.wall, marble: sk.marble ?? sk.wall, seesaw: sk.seesaw ?? sk.wall, seesawBase: sk.seesawBase ?? sk.wall,
       trap: sk.trap ?? sk.wall, trapBase: sk.trapBase ?? sk.wall, claw: sk.claw ?? sk.wall,
+      long: sk.long ?? sk.wall, dancer: sk.dancer ?? sk.wall, sweep: sk.sweep ?? sk.wall,
     };
   }
 
@@ -425,12 +434,12 @@ export class ObstacleField {
   spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0, gearLane = -1): void {
     const o: Obstacle = this.free.pop() ?? {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
-      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false, gearLane: -1, gearStep: 0,
+      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false, gearLane: -1, gearStep: 0, struck: false,
     };
-    o.gearLane = type === 'gear' || type === 'marble' || type === 'seesaw' || type === 'trap' || type === 'claw' ? gearLane : -1;
+    o.gearLane = type === 'gear' || type === 'marble' || type === 'seesaw' || type === 'trap' || type === 'claw' || type === 'dancer' || type === 'sweep' ? gearLane : -1;
     // Mitte erreicht man von links oder rechts kommend – zufällig
     o.gearStep = gearLane === 0 ? 0 : gearLane === 2 ? 2 : Math.random() < 0.5 ? 1 : 3;
-    o.landed = false;
+    o.landed = o.struck = false;
     o.passed = false;
     o.smashT = -1;
     o.moveTo = moveTo;
@@ -507,6 +516,16 @@ export class ObstacleField {
       add('gearMark', LANES[gearLane], 0, O.clawMarkAhead);
       this.dimNow = active;
       this.updateClaw(o, 0, 0);
+    } else if (type === 'dancer') {
+      // Hüpft im Beat über die Spuren und bleibt rechtzeitig in seiner stehen
+      add('dancer', LANES[gearLane], 0, 0);
+      this.updateDancer(o, 0);
+    } else if (type === 'sweep') {
+      // Riesenarm steht am Straßenrand und schlägt quer über alle Spuren
+      const m = add('sweep', gearLane === 0 ? -O.sweepPivot : O.sweepPivot, 0, 0);
+      m.scale.x = gearLane === 0 ? 1 : -1;
+      add('trapMark', LANES[1], 0, O.trapMarkAhead);
+      this.updateSweep(o);
     } else {
       for (let l = 0; l < 3; l++) {
         if ((o.lanes & (1 << l)) === 0) continue;
@@ -632,6 +651,9 @@ export class ObstacleField {
       if (o.type === 'marble' && o.smashT < 0 && dt > 0) this.updateMarble(o, dz / dt);
       if (o.type === 'seesaw' && o.smashT < 0 && dt > 0) this.updateSeesaw(o, dz / dt);
       if (o.type === 'trap' && o.smashT < 0 && dt > 0) this.updateTrap(o, dz / dt);
+      if (o.type === 'dancer' && o.smashT < 0 && dt > 0) this.updateDancer(o, dz / dt);
+      if (o.type === 'sweep' && o.smashT < 0) this.updateSweep(o);
+      if (o.type === 'long' && this.beamLong && o.smashT < 0) this.updateBeam(o);
       if (o.type === 'claw' && o.smashT < 0 && dt > 0) this.updateClaw(o, dz / dt, dt);
       if (o.smashT >= 0) this.updateSmash(o, dt);
       if (o.z - o.length / 2 > 12) {
@@ -651,7 +673,9 @@ export class ObstacleField {
    * sonst füllen sie beim Vorbeifahren ein paar Bilder lang den ganzen Bildschirm.
    */
   private sinkPassed(o: Obstacle): void {
-    const k = (o.z - o.length / 2 - O.sinkFrom) / (O.sinkTo - O.sinkFrom);
+    // Lange Hindernisse stehen noch neben der Kamera, wenn ihr Ende am Board vorbei ist: früher weg
+    const from = o.type === 'long' ? O.longSinkFrom : O.sinkFrom;
+    const k = (o.z - o.length / 2 - from) / (O.sinkTo - O.sinkFrom);
     if (k <= 0) return;
     const e = Math.min(1, k) * Math.min(1, k);
     if (o.type === 'gear') {
@@ -669,7 +693,7 @@ export class ObstacleField {
       m.userData.sink ||= Math.abs(m.position.x - this.cameraX) < O.sinkWidth;
       if (!m.userData.sink) continue;
       // Flummi und Tentakel setzen ihre Höhe jeden Frame selbst, der Rest steht fest auf der Straße
-      if (o.type === 'marble' || o.type === 'tentacle') m.position.y += y;
+      if (o.type === 'marble' || o.type === 'tentacle' || o.type === 'dancer') m.position.y += y;
       else if (o.type === 'trap') {
         // Bündel federn weiter, Platte und Marke bleiben liegen
         if (m.userData.base === this.bases.trap) m.position.y += y;
@@ -870,8 +894,69 @@ export class ObstacleField {
       // Fallen darf sie sofort, damit der Einschlag auf dem Schlag sitzt; Heben gleitet kurz
       m.position.y += (y - m.position.y) * ((l === open && slam > 0) || (l === prev && l !== open) ? 1 : k);
     }
+    // Erst beim Einschlag der Riesenhand brechen sie aus der Straße
+    const up = Math.min(1, Math.max(0, (O.clawRiseFrom + o.z) / (O.clawRiseFrom - O.clawRiseTo)));
+    for (let l = 0; l < 3; l++) {
+      o.pieces[l].visible = up > 0;
+      o.pieces[l].scale.y = Math.max(0.01, up * (2 - up));
+    }
     // Marke erst zeigen, wenn dieser Schlag dran ist (weniger Gewirr, weniger Draw Calls)
     o.pieces[3].visible = o.z > -O.clawMarkFrom;
+  }
+
+  /**
+   * Tänzer: hüpft jeden Beat eine Spur weiter (L→M→R→M), landet auf dem Schlag und bleibt dancerLock Beats vor dem
+   * Eintreffen in seiner Spur – dort wippt er nur noch im Takt. Gerechnet über den Abstand.
+   */
+  private updateDancer(o: Obstacle, speed: number): void {
+    const m = o.pieces[0];
+    const beats = speed > 0 ? -(o.z + TUNING.player.halfLength + o.length / 2) / (speed * SECONDS_PER_BEAT) : 0;
+    const wait = Math.max(0, beats - O.dancerLock);
+    const free = wait > 0;
+    // Beim Warten zählt der Schritt, danach nur noch die Takt-Phase
+    const f = free ? o.gearStep - wait : O.dancerLock - beats;
+    const i = Math.floor(f);
+    const fr = f - i;
+    const a = LANES[GEAR_SEQ[((i % 4) + 4) % 4]];
+    const b = LANES[GEAR_SEQ[(((i + 1) % 4) + 4) % 4]];
+    const t = Math.min(1, Math.max(0, (fr - 0.35) / 0.65));
+    const dir = free ? Math.sign(b - a) : 0;
+    const hop = 4 * t * (1 - t) * (free ? O.dancerHop : O.dancerHop * 0.35);
+    // Vor dem Absprung und nach der Landung in die Knie
+    const sq = (fr < 0.35 ? Math.sin((fr / 0.35) * Math.PI) : 0) * 0.16 - 4 * t * (1 - t) * 0.08;
+    m.position.x = free ? a + (b - a) * t * t * (3 - 2 * t) : LANES[o.gearLane];
+    m.position.y = hop;
+    m.scale.set(1 + sq * 0.6, 1 - sq, 1 + sq * 0.6);
+    m.rotation.z = -dir * Math.sin(t * Math.PI) * 0.3 + (free ? 0 : Math.sin(f * Math.PI) * 0.12);
+    m.rotation.y = free ? dir * 0.5 * Math.sin(t * Math.PI) : Math.sin(f * Math.PI) * 0.22;
+  }
+
+  /** Armschwung: der Arm steht am Rand aufrecht, holt aus und kracht quer über die Straße. Sprung-Marke davor. */
+  private updateSweep(o: Obstacle): void {
+    const m = o.pieces[0];
+    const d = -o.z;
+    m.visible = d < O.sweepShowAt;
+    const t = Math.min(1, Math.max(0, (O.sweepFallAt - d) / (O.sweepFallAt - O.sweepLandAt)));
+    // Ausholen (leicht nach außen), dann beschleunigt fallen, kurz nachfedern
+    const up = 1.45 + Math.sin(Math.min(1, t / 0.35) * Math.PI) * 0.16;
+    const fall = t < 0.35 ? 0 : (t - 0.35) / 0.65;
+    m.rotation.z = -(o.gearLane === 0 ? -1 : 1) * up * (1 - fall * fall * fall);
+    // Aus der Tiefe hochgereckt
+    m.position.y = -12 * Math.pow(Math.min(1, Math.max(0, (d - O.sweepFallAt) / (O.sweepShowAt - O.sweepFallAt))), 2);
+    o.pieces[1].visible = d < O.clawMarkFrom && !o.ghost;
+    if (t >= 1 && !o.landed) {
+      o.landed = true;
+      this.slams++;
+    }
+  }
+
+  /** Augenstrahl: die Kristallwand bricht hinter dem Strahl aus der Straße. */
+  private updateBeam(o: Obstacle): void {
+    const t = Math.min(1, Math.max(0, (O.longRiseFrom + o.z) / (O.longRiseFrom - O.longRiseTo)));
+    for (const m of o.pieces) {
+      m.visible = t > 0;
+      m.scale.y = Math.max(0.01, t * (2 - t) + Math.sin(t * Math.PI) * 0.12);
+    }
   }
 
   /** Rollende Steinkugel: dreht sich um ihre Mitte; Pfeil und Risse bleiben aufrecht. */
@@ -931,6 +1016,15 @@ export class ObstacleField {
   }
 
   /** Alle Materialien biegen (Kurven/Hügel). */
+  /** Schockwelle: alles, was gerade auf der Straße ist, zerbricht (Endgegner besiegt). Tiefen Wänden folgt kein Treffer mehr. */
+  smashAll(): void {
+    for (const o of this.active) {
+      if (o.smashT >= 0) continue;
+      o.hit = true;
+      this.smash(o);
+    }
+  }
+
   /** Alle Wechsel-Materialien (zum Vorkompilieren beim Start). */
   materials(): THREE.Material[] {
     return [

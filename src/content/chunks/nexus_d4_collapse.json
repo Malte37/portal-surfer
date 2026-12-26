@@ -1,11 +1,11 @@
 { "id": "nexus_d4_collapse", "world": "nexus", "difficulty": 4, "beats": 16, "items": [
-  {"beat": 2, "type": "wall", "dim": "A", "lanes": [0, 2]},
+  {"beat": 2, "type": "wall", "dim": "A", "lanes": [0,2]},
   {"beat": 2, "type": "wall", "dim": "B", "lanes": [1]},
   {"beat": 4, "type": "claw", "dim": "both", "lanes": [1]},
-  {"beat": 6, "type": "gap", "dim": "both", "lanes": [0, 1], "length": 1},
+  {"beat": 6, "type": "gap", "dim": "both", "lanes": [0,1], "length": 1},
   {"beat": 8, "type": "riftwall", "dim": "B"},
   {"beat": 10, "type": "claw", "dim": "both", "lanes": [2]},
   {"beat": 10, "type": "ring", "dim": "both", "lanes": [2]},
-  {"beat": 12, "type": "tentacle", "dim": "both", "lanes": [2]},
+  {"beat": 12, "type": "sweep", "dim": "both", "lanes": [0]},
   {"beat": 14.5, "type": "claw", "dim": "both", "lanes": [1]}
 ] }

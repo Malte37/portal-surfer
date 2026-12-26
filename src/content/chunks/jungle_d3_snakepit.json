@@ -6,5 +6,5 @@
   {"beat": 11, "type": "trap", "dim": "both", "lanes": [0]},
   {"beat": 11, "type": "ring", "dim": "both", "lanes": [0], "high": true},
   {"beat": 13, "type": "tentacle", "dim": "both", "lanes": [0]},
-  {"beat": 15, "type": "wall", "dim": "both", "lanes": [1, 2]}
+  {"beat": 15, "type": "long", "dim": "both", "lanes": [1,2]}
 ] }

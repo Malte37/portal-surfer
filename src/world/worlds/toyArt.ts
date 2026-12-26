@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../../config/palette';
 import { SkinBuilder, rng, tf, type SkinDim } from '../../render/skin';
+import { buildExtras } from './extras';
 import type { ObstacleSkins, WagonSkins } from './WorldConfig';
 import { wedgeGeo } from './pumpkinArt';
 
@@ -805,7 +806,7 @@ export function buildToyObstacles(o: { width: number; lowHeight: number; wallHei
 
   const lowV = [low0.build(), low1.build(), low2.build(), low3.build()];
   const wallV = [wall0.build(), wall1.build(), wall2.build()];
-  return { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), tentacle: tent.build(), marble: giantMarble(o.marbleRadius ?? 1.05) };
+  return { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), ...buildExtras('toy'), tentacle: tent.build(), marble: giantMarble(o.marbleRadius ?? 1.05) };
 }
 
 /** Riesen-Flummi (A): bunte Wirbel-Bänder, roter Gefahrenring ↔ Monster-Auge (B): Adern, grüne Iris schaut nach +z. */

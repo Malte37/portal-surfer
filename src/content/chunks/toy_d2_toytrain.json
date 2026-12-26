@@ -3,11 +3,10 @@
   {"beat": 4, "type": "wagon", "dim": "both", "lanes": [1], "length": 5, "ramp": true},
   {"beat": 4, "type": "wall", "dim": "both", "lanes": [0]},
   {"beat": 5.5, "type": "ring", "dim": "both", "lanes": [1], "deck": true},
-  {"beat": 6.5, "type": "ring", "dim": "both", "lanes": [1], "deck": true},
   {"beat": 7.5, "type": "ring", "dim": "both", "lanes": [1], "deck": true},
-  {"beat": 6.5, "type": "wall", "dim": "both", "lanes": [2]},
+  {"beat": 6.5, "type": "long", "dim": "both", "lanes": [2]},
   {"beat": 10, "type": "riftwall", "dim": "A"},
-  {"beat": 12, "type": "wall", "dim": "both", "lanes": [0, 2]},
+  {"beat": 12, "type": "wall", "dim": "both", "lanes": [0,2]},
   {"beat": 12, "type": "ring", "dim": "both", "lanes": [1]},
   {"beat": 14.5, "type": "marble", "dim": "both", "lanes": [1]},
   {"beat": 14.5, "type": "ring", "dim": "both", "lanes": [0]}

@@ -26,7 +26,7 @@ import { PickupField, interact, type PickupProbe } from '../world/PickupField';
 import { Boost } from '../player/Boost';
 import { Spawner } from '../world/Spawner';
 import { ChunkLibrary } from '../world/ChunkLibrary';
-import { roleOf, roundAtBeat, roundStartBeat, CHUNKS_PER_ROUND } from '../world/RunPlan';
+import { isFinale, roleOf, roundAtBeat, roundStartBeat, CHUNKS_PER_ROUND } from '../world/RunPlan';
 import type { ChunkItem } from '../world/Chunk';
 import { ShardField } from '../world/ShardField';
 import { Gates } from '../world/Gates';
@@ -44,6 +44,7 @@ import { DEBUG, DebugOverlay } from '../debug/Debug';
 import { Screens } from '../ui/Screens';
 import { Hud } from '../ui/Hud';
 import { Save } from '../save/Save';
+import { BossRig } from '../world/BossRig';
 import { Boss } from '../world/Boss';
 import { Collapse } from '../world/Collapse';
 
@@ -140,6 +141,11 @@ export class Game {
   private readonly debug: DebugOverlay | null;
   private readonly scenery = new Scenery(this.world);
   private readonly backdrop = new Backdrop(this.world);
+  private readonly bossRig = new BossRig();
+  /** Zeitlupe nach dem Todestreffer (s in echt). */
+  private bossSlow = 0;
+  /** „BOSS BESIEGT!“ erst, wenn man die Explosion gesehen hat (s). */
+  private bossPopup = 0;
   private readonly bend = new BendDriver();
   private ambient!: Ambient;
   private readonly groundFog = new GroundFog();
@@ -235,7 +241,7 @@ export class Game {
     this.sparks.setColor(0xffc23a);
     scene.add(this.sparks.mesh);
     scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shards.mesh, this.gates.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh, this.trail.mesh);
-    scene.add(this.backdrop.sky, this.backdrop.skyline, this.scenery.root);
+    scene.add(this.backdrop.sky, this.backdrop.skyline, this.scenery.root, this.bossRig.root, ...this.bossRig.worldParts);
     this.ambient = new Ambient(this.world.A.edge, this.world.B.edge);
     scene.add(this.ambient.points, this.groundFog.mesh);
     // Power-up-Optik
@@ -468,6 +474,7 @@ export class Game {
     this.hud.setShards(0);
     this.boost.reset(DEBUG.boost);
     this.boss.reset();
+    this.bossPopup = 0;
     this.wakeBoss();
     this.round = 0;
     this.hue = 0;
@@ -691,10 +698,18 @@ export class Game {
       for (let i = 0; i < TUNING.scenery.variants; i++) add(() => warm([this.scenery.prepareVariant(w, i)], this.scenery.mat));
       add(() => this.gfx.warm([this.track.prepare(w)]));
       add(() => warm([this.backdrop.prepare(w)], this.backdrop.skyline.material as THREE.Material));
+      if (w.boss) {
+        add(() => void this.bossRig.prepare());
+        add(() => {
+          const k = this.bossRig.prepare();
+          warm(k.skins, k.mats[1]);
+          this.gfx.warm(k.extra);
+        });
+      }
       add(() => void this.obstacles.prepare(w));
       add(() => {
         const k = this.obstacles.prepare(w);
-        const all = [...k.lowVariants, ...k.wallVariants, k.mover, k.riftFrame, k.tentacle, k.gear, k.marble, k.seesaw, k.seesawBase, k.trap, k.trapBase, k.claw];
+        const all = [...k.lowVariants, ...k.wallVariants, k.mover, k.riftFrame, k.tentacle, k.gear, k.marble, k.seesaw, k.seesawBase, k.trap, k.trapBase, k.claw, k.long, k.dancer, k.sweep];
         warm(all.filter((g): g is THREE.BufferGeometry => g !== undefined), this.obstacles.skinMaterialBoth);
       });
       add(() => {
@@ -857,8 +872,28 @@ export class Game {
       this.spawnItem({ ...item, type: 'wall', lanes: [0, 1, 2].filter((l) => l !== item.lanes![0]) }, beatsAhead, speed);
       return;
     }
-    const gearLane = item.type === 'claw' || item.type === 'gear' || item.type === 'marble' || item.type === 'seesaw' || item.type === 'trap' ? item.lanes![0] : -1;
-    const lanes = item.type === 'riftwall' || item.type === 'trap' || item.type === 'claw' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : item.type === 'seesaw' ? (1 << gearLane) | 2 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
+    // Endgegner schon besiegt: seine Attacken fallen weg, dafür normale Hindernisse an denselben Stellen
+    const beaten = DEBUG.boss && this.world.boss !== undefined && !this.boss.alive;
+    if (beaten && item.type === 'claw') {
+      this.spawnItem({ ...item, type: 'wall', lanes: [0, 1, 2].filter((l) => l !== item.lanes![0]) }, beatsAhead, speed);
+      return;
+    }
+    if (beaten && item.type === 'sweep') {
+      this.spawnItem({ ...item, type: 'low', lanes: [0, 1, 2] }, beatsAhead, speed);
+      return;
+    }
+    if ((item.type === 'long' && !DEBUG.long) || (item.type === 'dancer' && !DEBUG.dancer)) {
+      // Debug aus: normale Wand
+      this.spawnItem({ ...item, type: 'wall' }, beatsAhead, speed);
+      return;
+    }
+    if (item.type === 'sweep' && (!DEBUG.sweep || !this.obstacles.prepare(this.world).sweep)) {
+      // Debug aus (oder Welt ohne Riesenarm): Hürden auf allen Spuren
+      this.spawnItem({ ...item, type: 'low', lanes: [0, 1, 2] }, beatsAhead, speed);
+      return;
+    }
+    const gearLane = item.type === 'dancer' || item.type === 'sweep' || item.type === 'claw' || item.type === 'gear' || item.type === 'marble' || item.type === 'seesaw' || item.type === 'trap' ? item.lanes![0] : -1;
+    const lanes = item.type === 'riftwall' || item.type === 'trap' || item.type === 'claw' || item.type === 'sweep' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : item.type === 'seesaw' ? (1 << gearLane) | 2 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
     const len = item.type === 'gap' ? (item.length ?? 1) * m : obstacleLength(item.type);
     const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;
     const moveTo = item.type === 'mover' ? item.to![0] : -1;
@@ -1010,7 +1045,8 @@ export class Game {
     // Rettungsfenster abgelaufen → doch Crash
     if (this.dim.update(dt, realDt)) this.crash();
     if (this.perfectSlowmo > 0) this.perfectSlowmo -= realDt;
-    this.loop.timeScale = this.dim.rescuing ? DT.rescueTimeScale : this.perfectSlowmo > 0 ? DT.perfectTimeScale : 1;
+    if (this.bossSlow > 0) this.bossSlow -= realDt;
+    this.loop.timeScale = this.dim.rescuing ? DT.rescueTimeScale : this.bossSlow > 0 ? TUNING.boss.slowmoScale : this.perfectSlowmo > 0 ? DT.perfectTimeScale : 1;
 
     this.runTime += dt;
     this.prevY = p.y;
@@ -1068,7 +1104,7 @@ export class Game {
         o.passed = true;
         this.checkNearMiss(o);
         if (o.type === 'trap' && !o.hit && o.smashT < 0) this.save.data.hintJumps++;
-        if (o.type === 'claw' && !o.hit && o.smashT < 0) this.hurtBoss(TUNING.boss.claw);
+        if ((o.type === 'claw' || o.type === 'sweep' || (o.type === 'long' && this.world.boss)) && !o.hit && o.smashT < 0) this.hurtBoss(TUNING.boss[o.type]);
       }
       if (o.hit || !collides(this.probe, o, this.dim.active)) continue;
       // An der Seitenwand: über allem – nur die Riss-Wand reicht bis dorthin
@@ -1093,6 +1129,7 @@ export class Game {
     this.boss.update(dt);
     skinUniforms.uBoss.value = this.boss.presence;
     this.backdrop.setHit(this.boss.flash);
+    this.updateBossRig(dt);
     this.updateWarnings(list);
     this.updateCue();
     this.updatePlayerVisuals(dt);
@@ -1154,22 +1191,68 @@ export class Game {
     const name = DEBUG.boss ? this.world.boss : undefined;
     const fresh = this.boss.enter(name !== undefined);
     this.hud.setBoss(name ?? null, this.boss.hp);
+    if (name) this.bossRig.wake(fresh);
+    else this.bossRig.hide();
     if (fresh) this.audio.sfx?.roar();
   }
 
+  /** Riesenarme, Augenstrahl, Besiegt-Szene: Optik weiterlaufen lassen und auf Einschläge reagieren. */
+  private updateBossRig(dt: number): void {
+    const r = this.bossRig;
+    const finale = this.boss.alive && isFinale(this.clock.beat);
+    if (finale && !this.boss.exposed) {
+      // Musik kippt ins Finale: er rast, und jeder Treffer zählt jetzt richtig
+      this.hud.popup('SEIN PANZER BRICHT!', 'round');
+      this.audio.sfx?.roar();
+      this.rig.land();
+    }
+    this.boss.exposed = finale;
+    r.update(dt, this.clock.beat, this.obstacles.active, this.speed, this.boss.alive, finale ? Math.min(this.boss.hp, 0.2) : this.boss.hp, this.player.x);
+    const e = r.events;
+    if (e.slams > 0) {
+      e.slams = 0;
+      this.rig.land();
+      this.audio.sfx?.slam();
+    }
+    if (e.beams > 0) {
+      e.beams = 0;
+      this.audio.sfx?.beam();
+    }
+    if (this.bossPopup > 0 && (this.bossPopup -= dt) <= 0) this.hud.popup('BOSS BESIEGT!', 'record');
+    if (e.exploded) {
+      e.exploded = false;
+      this.bossDefeated();
+      this.bossPopup = TUNING.boss.popupAfter;
+    }
+  }
+
   private hurtBoss(amount: number): void {
-    const r = this.boss.damage(amount);
+    const r = this.boss.strike(amount);
     if (r === 'none') return;
     this.hud.setBoss(this.world.boss ?? null, this.boss.hp, true);
+    this.bossRig.hit(amount >= TUNING.boss.long);
     if (r === 'hit') return;
-    // Besiegt: Punkteregen, Kollaps weit weg, Boost voll
+    // Todestreffer: Zeitlupe, alle Hindernisse zerbrechen – Zeit zum Zuschauen
+    if (!this.gate.visible) this.bossSlow = TUNING.boss.slowmo;
+    this.bossRig.die();
+    // Musik taucht ab und kommt mit der Explosion zurück
+    this.audio.music?.dip();
+    this.obstacles.smashAll();
+    this.hud.flashShift('#ffffff', true);
+    this.rig.kick();
+    this.audio.sfx?.roar();
+    this.audio.sfx?.smash();
+  }
+
+  /** Die große Explosion: Punkteregen, Kollaps weit weg, Boost voll. */
+  private bossDefeated(): void {
     const W = TUNING.boss;
     const pts = W.winStyle * this.combo;
     this.style += pts;
     this.hud.gain(pts);
     this.collapse.bossDown();
+    this.audio.music?.impact();
     this.boost.add(W.winBoost);
-    this.hud.popup('BOSS BESIEGT!', 'record');
     this.hud.flashShift('#ffffff', true);
     this.rig.kick();
     this.rig.land();
@@ -1208,7 +1291,7 @@ export class Game {
 
   /** Knapp vorbei: kurz vorher aus der Spur des Hindernisses gewechselt. */
   private checkNearMiss(o: Obstacle): void {
-    if (o.hit || o.smashT >= 0 || (o.type !== 'wall' && o.type !== 'mover')) return;
+    if (o.hit || o.smashT >= 0 || (o.type !== 'wall' && o.type !== 'mover' && o.type !== 'long' && o.type !== 'dancer')) return;
     if (!inDim(o, this.dim.active) || this.state !== 'run') return;
     const lane = this.player.occupiedLane;
     const from = this.lastLaneFrom;
@@ -1225,8 +1308,8 @@ export class Game {
   private collectShards(n: number): void {
     if (n <= 0) return;
     const S = TUNING.shards;
-    this.shardCount += n;
-    this.save.data.shards += n;
+    this.shardCount += n * S.worth;
+    this.save.data.shards += n * S.worth;
     this.style += S.style * n * this.combo;
     this.boost.add(S.boost * n);
     this.hud.setShards(this.shardCount);

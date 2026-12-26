@@ -2,8 +2,8 @@
   {"beat": 3, "type": "claw", "dim": "both", "lanes": [1]},
   {"beat": 3, "type": "ring", "dim": "both", "lanes": [1]},
   {"beat": 6, "type": "tentacle", "dim": "both", "lanes": [1]},
-  {"beat": 9, "type": "claw", "dim": "both", "lanes": [2]},
+  {"beat": 9, "type": "dancer", "dim": "both", "lanes": [1]},
   {"beat": 9, "type": "ring", "dim": "both", "lanes": [2]},
-  {"beat": 12, "type": "wall", "dim": "both", "lanes": [1, 2]},
+  {"beat": 12, "type": "long", "dim": "both", "lanes": [1,2]},
   {"beat": 15, "type": "claw", "dim": "both", "lanes": [1]}
 ] }

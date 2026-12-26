@@ -3,7 +3,7 @@
   {"beat": 6, "type": "claw", "dim": "both", "lanes": [1]},
   {"beat": 6, "type": "ring", "dim": "both", "lanes": [1]},
   {"beat": 9, "type": "ring", "dim": "both", "lanes": [2]},
-  {"beat": 12, "type": "claw", "dim": "both", "lanes": [2]},
-  {"beat": 12, "type": "ring", "dim": "both", "lanes": [2]},
+  {"beat": 12, "type": "sweep", "dim": "both", "lanes": [2]},
+  {"beat": 12, "type": "ring", "dim": "both", "lanes": [2], "high": true},
   {"beat": 14, "type": "ring", "dim": "both", "lanes": [1]}
 ] }

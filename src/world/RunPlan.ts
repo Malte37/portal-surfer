@@ -6,6 +6,7 @@ export type Phase = 'leadin' | 'intro' | 'build' | 'drop' | 'portal';
 
 export const CHUNKS_PER_ROUND = TUNING.run.chunksPerWorld;
 export const PORTAL_SLOT = CHUNKS_PER_ROUND - 1;
+export const FINALE_SLOT = PORTAL_SLOT - 2;
 const BEATS_PER_CHUNK = TUNING.chunk.beats;
 const LEADIN_BEATS = TUNING.spawner.firstChunkBeat;
 
@@ -45,6 +46,12 @@ export function roundStartBeat(round: number): number {
 /** Runde zum Zeitpunkt `beat` (vor dem ersten Abschnitt: 0). */
 export function roundAtBeat(beat: number): number {
   return Math.max(0, Math.floor((beat - LEADIN_BEATS) / (CHUNKS_PER_ROUND * BEATS_PER_CHUNK)));
+}
+
+/** Finale einer Runde: die zweite Hälfte des Höhepunkts (letzte zwei Abschnitte vor dem Portal). */
+export function isFinale(beat: number): boolean {
+  const inRound = beat - roundStartBeat(roundAtBeat(beat));
+  return inRound >= FINALE_SLOT * BEATS_PER_CHUNK && inRound < PORTAL_SLOT * BEATS_PER_CHUNK;
 }
 
 export interface Section {

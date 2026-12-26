@@ -46,6 +46,14 @@ export interface ObstacleSkins {
   trapBase?: THREE.BufferGeometry;
   /** Krallenschlag (nur Nexus): eine Riesenkralle, Spitze auf y = 0. */
   claw?: THREE.BufferGeometry;
+  /** Langes Hindernis (tuning.obstacles.longLength), Mitte bei z = 0. */
+  long?: THREE.BufferGeometry;
+  /** Tänzer: lustige Figur, steht auf y = 0 und schaut nach +z. */
+  dancer?: THREE.BufferGeometry;
+  /** Armschwung (nur Nexus): Arm liegt entlang +x, Drehpunkt (Ellbogen) im Ursprung. */
+  sweep?: THREE.BufferGeometry;
+  /** Das lange Hindernis ist ein Augenstrahl (Nexus). */
+  beamLong?: boolean;
   /** Mover ist eine Kugel und rollt. */
   moverRolls?: boolean;
 }

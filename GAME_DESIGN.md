@@ -128,10 +128,15 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 | `wallride` | Seitenwand links (Spur 0) oder rechts (Spur 2) | aus der Randspur nach außen wischen – sicher über der Straße (außer Riss-Wand) |
 | `wagon` | **Zweite Ebene:** Geisterbahn-Waggon ↔ Bonbon-Zug, 1 Spur, 2–10 Beats lang, Dach auf 2 m. Front massiv (Crash). Mit Lime-Rampe vorne fährt man aufs Dach und surft oben weiter (Ringe, Power-ups, Nachbardächer per Spurwechsel). Am Ende fällt man runter. Im Boost/nach Crash wird man hochgehoben. | Rampe nehmen, vom Dach zum Nachbardach wechseln, oder ausweichen |
 | `power` | Power-up-Kapsel (siehe unten), gern auf Dächern oder hoch in der Luft | einsammeln |
-| `shard` | Splitter: Kristalle aus der anderen Dimension. Das Spiel legt sie selbst als Spur auf den bequemsten sicheren Weg (Wegweiser, füllt die Strecke, macht sie nicht schwerer) | einsammeln (je 5 Punkte × Kombo, etwas Boost) |
-| `boostring` | Boost-Ring | +10 % Boost |
+| `shard` | Splitter: Kristalle aus der anderen Dimension, bewusst **selten** – nur in jedem zweiten Abschnitt eine kleine Gruppe von 4 auf dem bequemsten sicheren Weg | einsammeln (je 5 Punkte × Kombo, etwas Boost) |
+| `boostring` | Boost-Ring: Turbine aus zwei Lime-Bögen mit Pfeilen und Blitz in der Mitte, zerspringt beim Durchfahren. Einzeln gesetzt, nicht gestapelt | +10 % Boost |
+| `long` | **Langes Hindernis:** 1–2 Spuren, 7 m lang, schräg gebaut, kein Waggon (nichts zum Rauffahren) | Spur oder Dimension wechseln, daneben bleiben |
+| `dancer` | **Tänzer:** lustige Weltfigur, hüpft im Beat zwischen zwei Spuren; 3 Beats vorher bleibt sie auf ihrer Spur | andere Spur oder Dimension |
+| `sweep` | Nur Nexus: Der Boss legt seinen Arm quer über alle Spuren | springen |
 
 **Aussehen-Varianten:** Gleiche Hitbox, verschiedene Optik – niedrig: Kürbisreihe ↔ Zuckerstangen-Hürde, Sarg ↔ Schokoriegel, Knochenzaun ↔ Lakritz-Zaun, Hexenkessel mit Glühschleim ↔ Wackelpudding; Wand: Grabmal ↔ Lebkuchen, Spukschrank mit Augen im Spalt ↔ Riesen-Geschenk, Kürbis-Turm ↔ Macaron-Turm. Gefahrenkante/-zacken in Pink-Rot bleiben immer gleich.
+
+**Lange Hindernisse und Tänzer je Welt (A ↔ B):** Kürbis: Riesensarg ↔ Biskuitrolle, Gespenst ↔ Gummibär · Pixel: Blockhügel ↔ Serverwand, Schleim ↔ Käfer · Uhrwerk: Dampfkessel ↔ verrostet, Aufzieh-Maus ↔ rostig · Spielzeug: Dominosteine ↔ Raupe, Ente mit Sonnenbrille ↔ Kistenmonster · Wüste: Gerippe ↔ Schiffswrack, Kaktus mit Sombrero ↔ Krake · Dschungel: umgestürzter Baum ↔ Goldschlange, Affe mit Banane ↔ goldenes Götzenbild · Nexus: Brandspur des Augenstrahls, Augen-Flatterer.
 
 **Power-ups (aus dem Multiversum):**
 - **Zweites Ich** (Cyan, 30 s): Eine Geisterkopie von dir aus einer Parallelwelt fliegt mit. Beim nächsten Crash tauscht ihr – der Crash zählt nicht.
@@ -156,7 +161,18 @@ Kombinationen, die Spaß machen: Riss-Wand A → Riss-Wand B direkt dahinter (Do
 | **Uhrwerk-Stadt** | glänzende Messing-Stadt, Zahnräder ticken im Takt, Dampf, Pendel. Messing #D9A441 / Nachtblau #1B2A4A | dieselbe Stadt 1000 Jahre später: verrostet, überwuchert, still. Rost #8A3B12 / Moosgrün #4F7A3A | Riesige Zahnräder drehen sich quer durch die Spuren – durch die Lücken im Takt fahren |
 | **Spielzeugzimmer** | du bist winzig: Bauklötze, Spielzeugautos, Murmelbahn, Teppich-Landschaft. Primärfarben Rot #E8413C / Gelb #FFC93C / Blau #2F7DE1 | dasselbe Zimmer nachts: Monster unterm Bett, leuchtende Augen im Schatten, Mondlicht. Dunkelblau #141432 / Giftgrün #7CFF4F | Ein Riesen-Flummi hüpft im Beat von Spur zu Spur quer über die Straße und landet genau, wenn du ankommst, in seiner Spur (roter Zielring) – nicht überspringbar, ausweichen. In B ein Monster-Auge |
 | **Dschungel-Tempel** | grüner Dschungel, Ruinen, Wasserfälle, Lianen. Smaragd #1F9E5A / Sandstein #D8B26E | derselbe Tempel innen: Gold, Schätze, Fackeln – voller Fallen. Gold #FFC628 / Tiefrot #7A1020 | Fallen: rollende Steinkugeln und Pfeilwände. Signatur-Hindernis: Stachelfalle über alle drei Spuren, Stacheln fahren jeden Beat hoch; wenn du ankommst, sind zwei Spuren mannshoch zu, eine bleibt niedrig (goldener Doppelpfeil nach oben) – dort drüberspringen |
-| **Nexus** (Finale) | Leere aus Sternennebel, Sternenglas-Straße, schwebende Bruchstücke aller Welten. Violett #3A1F8A / Cyan #5FF0FF | Supernova: alles verkohlt, geschmolzenes Licht in den Rissen. Gold #FFB63A / Dunkelrot #4A0A10 | Jeder Sprung zeigt Bruchstücke anderer Welten (nur Optik). Signatur-Hindernis Krallenschlag: im Beat stoßen zwei von drei Riesenkrallen zu; eine Spur ist frei (Goldpfeil), in beiden Dimensionen dieselbe; sie steht rechtzeitig vor dem Schlag fest. Endgegner „Der Verschlinger“ am Horizont mit Lebensleiste: Krallenschläge überstehen, Perfects, Ringe und Boost-Durchbrüche schaden ihm, Crashs heilen ihn; Sieg gibt Punkte, Kollaps-Abstand und vollen Boost |
+| **Nexus** (Finale) | Leere aus Sternennebel, Sternenglas-Straße, schwebende Bruchstücke aller Welten. Violett #3A1F8A / Cyan #5FF0FF | Supernova: alles verkohlt, geschmolzenes Licht in den Rissen. Gold #FFB63A / Dunkelrot #4A0A10 | Jeder Sprung zeigt Bruchstücke anderer Welten (nur Optik). Signatur-Hindernis Krallenschlag: im Beat stoßen zwei von drei Riesenkrallen zu; eine Spur ist frei (Goldpfeil), in beiden Dimensionen dieselbe; sie steht rechtzeitig vor dem Schlag fest. Endgegner: siehe „Bosskampf“ |
+
+### Bosskampf „Der Verschlinger“
+
+- Steht am Horizont: gehörnte Maske, ein Auge, zwei riesige Arme, die sich links und rechts neben die Strecke strecken. Er atmet, trommelt im Beat mit den Fingern und schaut dir nach.
+- **Seine Attacken sind die Hindernisse** – jede wird groß angekündigt und ist fair geprüft:
+  - **Krallenschlag:** Die Hand holt aus und schlägt auf die Straße, dort brechen Krallen aus zwei Spuren; die freie Spur hat den Goldpfeil.
+  - **Armschwung:** Der Arm legt sich quer über alle Spuren → springen.
+  - **Augenstrahl:** Erst dünner Zielstrahl, dann brennt er eine Spur entlang → andere Spur.
+- Attacken überstehen, Perfects, Ringe und Boost-Durchbrüche schaden ihm, Crashs heilen ihn etwas.
+- **Panzer:** Bis zum Finale zählen Treffer weniger als halb. In der letzten Phase („SEIN PANZER BRICHT!“, zusammen mit dem Höhepunkt der Musik) zählen sie ein Mehrfaches – so fällt er fast immer im Finale.
+- **Besiegt:** Er bäumt sich auf, Licht bricht aus den Rissen, dann zerreißt die Maske in zwei Hälften, die Arme fallen, Trümmer regnen, der Himmel wird ruhig. Alle Hindernisse zerbrechen dabei. Belohnung: Punkte × Kombo, Kollaps-Abstand, voller Boost.
 
 Später: Riesenküche (Lava-Zwilling), Neon-Beat-City (stumme Schwarz-Weiß-Version).
 
@@ -170,7 +186,7 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 - **Fern-Kulissen als gemalte 2D-Ebenen** (Riesenmonster, Burgen, Himmel) mit Parallax – hier kommen KI-Bilder des Nutzers zum Einsatz.
 - Partikel: Düsenstrahl, Funken beim Grinden, Glitch-Splitter beim Kollaps.
 - Speedlines, Radial-Blur beim Boost, Farbsaum beim Dimensionssprung.
-- Figur: eigener Charakter (multiversaler Kurier mit Brille und zu großem Hoodie), Comic-Stil.
+- **Figur „Split“:** halb Tag, halb Nacht – eine Körperhälfte hell, die andere indigo, mit leuchtendem Riss dazwischen. Zwei lange Hörner-Zipfel wie eine Narrenkappe, Spitzen in den Farben beider Dimensionen, Portal-Reaktor auf dem Rücken. Beim Dimensionssprung tauschen die Hälften die Farben. Bewegt sich weich (Zipfel flattern, legt sich in Kurven).
 
 **Stilregeln („Zwei Lichter, ein Comic“)** – gelten für jede Welt:
 
@@ -179,8 +195,8 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 3. Himmel mit Comic-Punktraster rund um Mond/Sonne (im Pixel-Reich eckig).
 4. Am kräftigsten sind Figur, Hindernisse und Hinweise, die Kulisse bleibt ruhiger.
 5. Die Figur hat immer Gegenlicht und hebt sich von der Straße ab.
-6. **Weltenrisse:** Die andere Dimension scheint überall durch – als gezackte Risse in der Fahrbahn (dort liegt deren Boden), als Splitter in ihrer Farbe und als Tinte in den Konturen. Risse sind flach, schmal und meist am Rand, nie mit einer Grube zu verwechseln.
-7. Die Strecke ist nie leer: **Takt-Tore** (eigener Bogen je Welt und Dimension) am Anfang jedes Abschnitts, Comic-Punktraster und gemalte Zeichen auf der Straße. Alles harmlos und außerhalb der Fahrspuren bzw. flach.
+6. **Ruhige Fahrbahn:** Jede Welt hat einen echten Belag, der zu ihr passt (Kopfsteinpflaster, Kacheln, Metallplatten, Holzbahn, Sandstein, Tempelplatten, Sternenglas). Keine Risse, kein Raster, keine aufgemalten Zeichen.
+7. Die Strecke ist nie leer: **Takt-Tore** (eigener Bogen je Welt und Dimension) am Anfang jedes Abschnitts und Kulisse am Rand. Alles harmlos und außerhalb der Fahrspuren.
 8. Es zählt das Bild in Bewegung: Strecke, Figur und Hindernisse bleiben immer scharf (Unschärfe beim Boost nur am Rand), nichts flimmert, nichts verdeckt die Kamera.
 
 ## 11. Musik & Sound
@@ -188,9 +204,9 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 - Schnelle elektronische Musik, **150 BPM**, prozedural mit Tone.js erzeugt (keine Lizenzprobleme, perfekt synchron).
 - Jede Welt hat einen Song in **zwei Versionen** (A/B): gleiche Akkorde und Rhythmus, andere Instrumente. Beispiel Kürbis-Nacht: A = verzerrte Orgel + harter Kick, B = Glockenspiel + Chiptune-Bass.
 - Beim Sprung blendet die Musik in 80 ms um, ohne aus dem Takt zu kommen.
-- Nexus: spannend, aber mystisch und episch, kein Lärm. Beide Versionen spielen dasselbe Thema: A = Chor, Harfe, Streicher, Horn · B = Kirchenorgel, Chor, Horn, Glocke.
+- Nexus: spannend, aber mystisch und episch, kein Lärm. Beide Versionen spielen dasselbe Thema: A = Chor, Harfe, Streicher, Horn · B = Kirchenorgel, Chor, Horn, Glocke. **Eigener Spannungsbogen** pro Runde: Erwachen (nur Herzschlag, Chor, Harfe) → Puls → Marsch → Anlauf mit Wirbel und einem Moment Stille → Kampf (Thema) → **Finale** (einen Ton höher, Galopp-Bass, Trommelfeuer, Thema in Oktaven) → Nachhall. Der Sieg über den Boss knallt mit in die Musik.
 - Riser vor Riss-Wänden, Drop bei Chaos-Abschnitten.
-- Der Song ist ab der ersten Sekunde erkennbar da (kein leiser Vorlauf).
+- Der Song ist ab der ersten Sekunde erkennbar da (kein leiser Vorlauf; Ausnahme Nexus: beginnt bewusst still).
 - Song folgt dem Run: pro Runde eigener Song-Teil (andere Akkorde, Melodie, Groove), in jeder Runde Einstieg → Aufbau mit Snare-Wirbel und Riser → Höhepunkt mit Melodie → Pause am Portal.
 - Soundeffekte (ebenfalls synthetisch): Düse (Tonhöhe = Tempo), Sprung, Dimensionssprung-Whoosh, Perfect-„Ping“, Crash, Grind-Kratzen, Splitter, Portal, Kollaps-Grollen (lauter, je näher).
 

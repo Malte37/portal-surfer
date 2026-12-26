@@ -1,6 +1,6 @@
 // Wählt Chunks nach Schwierigkeitskurve und setzt ihre Hindernisse im Takt in die Welt.
 import { TUNING } from '../config/tuning';
-import { routeJob, type Route, type ChunkDef, type ChunkItem } from './Chunk';
+import { routeJob, shardGroup, type Route, type ChunkDef, type ChunkItem } from './Chunk';
 import type { ChunkLibrary } from './ChunkLibrary';
 import { difficultyRange, roleOf, PORTAL_SLOT } from './RunPlan';
 
@@ -74,13 +74,14 @@ export class Spawner {
       if (!w.done) return;
       this.job = null;
       const { shards, lane, dim } = w.value;
-      r = { items: shards.map((s) => ({ beat: s.beat, type: 'shard', dim: 'both', lanes: [s.lane], height: s.height, deck: s.deck })), lane, dim };
+      r = { items: shardGroup(shards).map((s) => ({ beat: s.beat, type: 'shard', dim: 'both', lanes: [s.lane], height: s.height, deck: s.deck })), lane, dim };
       this.routes.set(key, r);
     }
     this.unlaid.shift();
     this.routeLane = r.lane;
     this.routeDim = r.dim;
-    for (const item of r.items) this.pending.push({ item, beat: sc.startBeat + item.beat, speed: sc.speed });
+    // Selten statt überall: nur jeder zweite Abschnitt bekommt seine Gruppe
+    if (sc.index % TUNING.shards.everyChunk === 1) for (const item of r.items) this.pending.push({ item, beat: sc.startBeat + item.beat, speed: sc.speed });
     this.pending.sort((a, b) => a.beat - b.beat);
   }
 

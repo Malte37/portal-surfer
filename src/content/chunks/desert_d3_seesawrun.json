@@ -4,7 +4,7 @@
   {"beat": 6, "type": "seesaw", "dim": "both", "lanes": [0]},
   {"beat": 6, "type": "ring", "dim": "both", "lanes": [2]},
   {"beat": 9, "type": "riftwall", "dim": "B"},
-  {"beat": 11, "type": "low", "dim": "both", "lanes": [0, 1, 2]},
-  {"beat": 13, "type": "wall", "dim": "both", "lanes": [1, 2]},
+  {"beat": 11, "type": "low", "dim": "both", "lanes": [0,1,2]},
+  {"beat": 13, "type": "dancer", "dim": "both", "lanes": [1]},
   {"beat": 14.5, "type": "seesaw", "dim": "both", "lanes": [2]}
 ] }

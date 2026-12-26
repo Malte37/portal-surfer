@@ -103,10 +103,14 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [x] Startmenü: Freies Spiel (zufällige Startwelt und Reihenfolge) + Level-Auswahl pro Welt mit eigenem Rekord; Song-Variation pro Besuch
 - [x] Wahrzeichen für Kürbis-Nacht (Spukvilla ↔ Lebkuchen-Schloss, Spinnennetz-Bogen ↔ Zuckerstangen-Herz) und Pixel-Reich (Pixel-Burg ↔ zerfallende Neon-Burg, Insel-Brücke mit Wasserfall ↔ Datenbrücke)
 - [x] Nexus ↔ Supernova: 7. Welt als Finale mit Endgegner
-  - [x] Look A/B (Stil 6): Sternenglas-Straße über der Leere ↔ Basalt mit geschmolzenen Rissen; schwebende Bruchstücke aller sechs Welten (A und B zeigen an derselben Stelle verschiedene Welten); Wahrzeichen: zerbrochener Portalring, Riesenhand am Straßenrand, zerborstener Planet, Riesenketten; am Horizont „Der Verschlinger“ (Auge und Kränze im Beat, Kiefer schnappt)
+  - [x] Look A/B (Stil 6): Sternenglas-Straße über der Leere ↔ Basalt mit geschmolzenen Rissen; schwebende Bruchstücke aller sechs Welten (A und B zeigen an derselben Stelle verschiedene Welten); Wahrzeichen: zerbrochener Portalring, Riesenschwerter, zerborstener Planet, Riesenketten; am Horizont „Der Verschlinger“ (Auge und Kränze im Beat, Kiefer schnappt)
   - [x] Signatur-Hindernis Krallenschlag (im Beat stoßen zwei von drei Riesenkrallen zu; eine Spur bleibt frei, in A und B dieselbe; Debug `claw=0`, Fairness) + 12 eigene Abschnitte + Atempause
   - [x] Bosskampf mit Lebensleiste (Debug `boss=0`)
-  - [x] Song „Der Verschlinger“ (150 BPM, 3 Teile; Teil 3 zitiert die Hooks aller sechs Welten)
+  - [x] Song „Der Verschlinger“ (150 BPM, 3 Teile)
+  - [x] Boss mit riesigen Armen, drei Attacken (Krallenschlag, Armschwung, Augenstrahl) und Besiegt-Szene
+  - [x] Musik mit eigenem Spannungsbogen bis zum Finale
+- [x] Figur „Split“, neue Boost-Ringe, neue Fahrbahnen, viel weniger Splitter
+- [x] Lange Hindernisse und tanzende Figuren in allen sieben Welten (Debug `long=0`, `dancer=0`)
 - [ ] 10 weltneutrale Chunks
 - [ ] Boss-Jagd pro Welt
 
@@ -267,9 +271,15 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 26.12.2026: Gegen leere Strecken: Splitter-Spur, Takt-Tore, Weltenrisse, Punktraster und gemalte Zeichen – nichts davon ist ein Hindernis. Werte in `TUNING.shards` und `TUNING.render`.
 - 26.12.2026: Nexus-Musik neu: statt verzerrter Gitarren ein mystisches Orchester mit derselben Melodie wie in B; ein Thema trägt alle drei Teile (ersetzt die Zitate der Welten-Hooks).
 - 26.12.2026: iPhone-Vollbild: Meldet iOS die Höhe ohne Statusleiste, nehmen wir die echte Bildschirmhöhe (sonst schwarzer Streifen unten).
+- 26.12.2026: Figur heißt „Split“ (Arbeitsname): zwei Körperhälften aus zwei Dimensionen, die beim Sprung die Farben tauschen – das Spielprinzip als Figur.
+- 26.12.2026: Boden (Nutzer: „passt nicht“): Weltenrisse, Punktraster und gemalte Zeichen auf der Straße wieder raus, dafür je Welt ein echter Belag. Splitter nur noch in jedem zweiten Abschnitt (je 4 Stück, dafür 5 wert), 38 gestapelte Ringe entfernt.
+- 26.12.2026: Neue Hindernis-Typen `long` und `dancer` in allen Welten, `sweep` nur im Nexus. Mehr als die Hälfte der alten Wände (249 → 109) wurde dadurch ersetzt, Fairness-Prüfung kennt alle drei.
+- 26.12.2026: Boss-Attacken sind die Hindernisse selbst, kein zweites System: Die Figur richtet sich nach der Strecke, nicht umgekehrt – so bleibt alles fair prüfbar. Ist er besiegt, werden seine Attacken zu normalen Hindernissen.
+- 26.12.2026: Boss-Panzer: Schaden ×0,45 bis zum Finale, dann ×2,4. Vorher fiel er bei guter Fahrt schon vor dem Höhepunkt der Musik.
+- 26.12.2026: Nexus-Kulisse: Riesenhand am Straßenrand durch Riesenschwerter ersetzt (sah aus wie die echten Boss-Hände), Ketten hängen nicht mehr vor dem Boss.
 
 ## Offene Fragen
 
-- [ ] Name und Aussehen der Figur (Arbeitsidee: multiversaler Kurier mit Brille und Hoodie)
+- [ ] Endgültiger Name der Figur (Arbeitsname „Split“)
 - [ ] Endgültiger Spielname (Arbeitstitel „Portal Surfer“)
 - [ ] Backdrop-Bilder: erstellt der Nutzer mit ChatGPT/Gemini (2–3 Ebenen pro Dimension, freigestellt, Hochformat)

@@ -40,6 +40,11 @@ export interface DebugFlags {
   trap: boolean;
   /** Nexus: Krallenschlag (claw=0: stattdessen Wände). */
   claw: boolean;
+  /** Lange Hindernisse und Tänzer (long=0 / dancer=0: stattdessen normale Wände). */
+  long: boolean;
+  dancer: boolean;
+  /** Nexus: Armschwung (sweep=0: stattdessen Hürden). */
+  sweep: boolean;
   /** Nexus: Endgegner mit Lebensleiste (boss=0 aus). */
   boss: boolean;
   /** Splitter-Spur (shards=0 aus) und Takt-Tore (gates=0 aus). */
@@ -79,6 +84,9 @@ export function parseDebugFlags(search: string): DebugFlags {
     seesaw: p.get('seesaw') !== '0',
     trap: p.get('trap') !== '0',
     claw: p.get('claw') !== '0',
+    long: p.get('long') !== '0',
+    dancer: p.get('dancer') !== '0',
+    sweep: p.get('sweep') !== '0',
     boss: p.get('boss') !== '0',
     shards: p.get('shards') !== '0',
     gates: p.get('gates') !== '0',

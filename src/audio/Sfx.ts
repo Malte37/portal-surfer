@@ -600,6 +600,18 @@ export class Sfx {
     });
   }
 
+  /** Augenstrahl brennt: abfallender Zapp mit Zischen. */
+  beam(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const t = this.at(this.boostSub, now);
+      this.boostSub.triggerAttack(330, t);
+      this.boostSub.frequency.exponentialRampToValueAtTime(82, t + 0.35);
+      this.boostSub.triggerRelease(t + 0.4);
+      this.crunch.triggerAttackRelease(0.35, this.at(this.crunch, now), 0.3);
+    });
+  }
+
   /** Endgegner brüllt: tiefer, fallender Ton mit Knirschen. */
   roar(): void {
     this.safe(() => {

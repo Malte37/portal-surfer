@@ -1,4 +1,4 @@
-// Platzhalter-Düsenpartikel: ein InstancedMesh, feste Arrays (keine Allokation).
+// Düsenfunken (schlanke Striche in Fahrtrichtung): ein InstancedMesh, feste Arrays (keine Allokation).
 import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
 
@@ -22,7 +22,7 @@ export class JetParticles {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.09, 0), this.mat, this.n);
+    this.mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.06, 0).scale(0.55, 0.55, 5), this.mat, this.n);
     this.mesh.frustumCulled = false;
     this.dummy.scale.setScalar(0);
     this.dummy.updateMatrix();

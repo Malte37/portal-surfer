@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../../config/palette';
 import { TUNING } from '../../config/tuning';
 import { SkinBuilder, rng, tf, type SkinDim } from '../../render/skin';
+import { buildExtras } from './extras';
 import type { ObstacleSkins, WagonSkins } from './WorldConfig';
 import { wedgeGeo } from './pumpkinArt';
 
@@ -922,7 +923,7 @@ export function buildClockworkObstacles(o: { width: number; lowHeight: number; w
 
   const lowV = [low0.build(), low1.build(), low2.build(), low3.build()];
   const wallV = [wall0.build(), wall1.build(), wall2.build()];
-  return { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), tentacle: tent.build(), gear: giantGear() };
+  return { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), ...buildExtras('clockwork'), tentacle: tent.build(), gear: giantGear() };
 }
 
 /** Bogen eines Rings (Achse z), von Winkel a0 über die Länge arc. */

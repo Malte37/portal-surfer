@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../../config/palette';
 import { SkinBuilder, rng, tf, type SkinDim } from '../../render/skin';
+import { buildExtras } from './extras';
 import type { ObstacleSkins, WagonSkins } from './WorldConfig';
 
 const D = PALETTE.danger;
@@ -623,7 +624,7 @@ export function buildObstacleSkins(o: { width: number; lowHeight: number; wallHe
 
   const lowV = [low.build(), lowCoffin(W), lowFence(W), lowCauldron(W)];
   const wallV = [wall.build(), wallWardrobe(), wallStack()];
-  const out = { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), tentacle: tent.build() };
+  const out = { low: lowV[0], wall: wallV[0], lowVariants: lowV, wallVariants: wallV, mover: mover.build(), riftFrame: rift.build(), ...buildExtras('pumpkin'), tentacle: tent.build() };
   DETAIL = 1;
   return out;
 }

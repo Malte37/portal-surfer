@@ -10,6 +10,7 @@ import { mergeSimple, zigzag } from '../render/geometry';
 import { skinMaterial, skinView } from '../render/skin';
 import { visibleDim } from '../render/materials';
 import { buildPowerSkins } from './worlds/pumpkinArt';
+import { boostDisc, buildBoostRing } from './boostRing';
 import type { WagonSkins, WorldConfig } from './worlds/WorldConfig';
 import type { Dim, DimTag } from './Collision';
 
@@ -27,6 +28,8 @@ export interface Pickup {
   high: boolean;
   /** Ring eingesammelt / Rampe benutzt. */
   used: boolean;
+  /** Einsammel-Animation des Rings 0..1. */
+  pop: number;
   /** Board fährt gerade die Rampe hoch. */
   riding: boolean;
   /** Ring über einer Rail. */
@@ -212,6 +215,7 @@ export class PickupField {
   private readonly glowMats: THREE.MeshBasicMaterial[] = [];
   readonly result: PickupResult = { groundY: 0, launch: false, grinding: false, clack: false, rings: 0, railHit: false, wagonHit: false, onDeck: false, power: -1, ringX: 0, ringY: 0, wallL: false, wallR: false };
   private readonly tmpMat = new THREE.Matrix4();
+  private readonly ringDisc: THREE.ShaderMaterial;
 
   private wagonNow: WagonSkins;
   private readonly wagonSets = new Map<string, WagonSkins>();
@@ -293,14 +297,11 @@ export class PickupField {
     const railArrows = mergeSimple([0, 1.3].flatMap((dz) => zigzag([[-0.65, 0.03, dz + 0.45], [0, 0.03, dz - 0.3], [0.65, 0.03, dz + 0.45]], 0.18, true)));
     const postMat = new THREE.MeshStandardMaterial({ color: 0x5a4a70, roughness: 0.45, metalness: 0.5 });
 
-    // Ring
-    const ringGeo = new THREE.TorusGeometry(TUNING.ring.radius, 0.1, 8, 28);
-    const ringGlow = glow(lime);
-    const ringInner = new THREE.MeshBasicMaterial({ color: lime, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    const discGeo = new THREE.CircleGeometry(TUNING.ring.radius - 0.05, 24);
-
-    // Waggon (gibt es in beiden Dimensionen) und Power-up-Kapseln: Comic-Skins
+    // Waggon (gibt es in beiden Dimensionen), Boost-Ringe und Power-up-Kapseln: Comic-Skins
     const skin = skinMaterial('wave', { fog: false });
+    const ringGeo = buildBoostRing();
+    this.ringDisc = boostDisc();
+    const discGeo = new THREE.CircleGeometry(TUNING.ring.radius * 0.84, 28);
     const wagonSkins = this.prepare(world);
     this.wagonNow = wagonSkins;
     const powerSkins = buildPowerSkins();
@@ -315,7 +316,7 @@ export class PickupField {
       wall: [wallMat],
       ramp: [rampBody, rampGlow],
       rail: [railTube, postMat, railTube, railTube, railGlow],
-      ring: [ringGlow, ringInner],
+      ring: [skin, this.ringDisc],
       wagon: [skin, skin],
       power: [skin, skin, skin],
     };
@@ -342,7 +343,7 @@ export class PickupField {
         posts.frustumCulled = false;
         return group([new THREE.Mesh(railGeo, railGlow), posts, new THREE.Mesh(capGeo, railGlow), new THREE.Mesh(capGeo, railGlow), new THREE.Mesh(railArrows, railGlow)]);
       }, 3),
-      ring: new Pool(() => group([new THREE.Mesh(ringGeo, ringGlow), new THREE.Mesh(discGeo, ringInner)]), 6),
+      ring: new Pool(() => group([new THREE.Mesh(ringGeo, skin), new THREE.Mesh(discGeo, this.ringDisc)]), 6),
       wagon: new Pool(() => {
         const cars = new THREE.InstancedMesh(wagonSkins.car, skin, MAX_CARS);
         cars.frustumCulled = false;
@@ -394,7 +395,7 @@ export class PickupField {
   spawn(type: PickupType, lane: number, dim: DimTag, length: number, z: number, high: boolean, active: Dim, onRail = false, spacing = 1, flags = 0, power: PowerKind = 0): void {
     const k: Pickup = this.free[type].pop() ?? {
       type, lane: 0, dim: 'both', z: 0, length: 0, high: false, used: false, riding: false, onRail: false, spacing: 1, lastPost: -1,
-      ramp: false, deck: false, wallRing: false, power: 0,
+      ramp: false, deck: false, wallRing: false, power: 0, pop: 0,
       mesh: this.pools[type].acquire(),
     };
     k.ramp = (flags & 1) !== 0;
@@ -410,6 +411,7 @@ export class PickupField {
     k.length = length;
     k.high = high;
     k.used = k.riding = false;
+    k.pop = 0;
     const m = k.mesh as THREE.Group;
     m.visible = true;
     m.scale.set(1, 1, 1);
@@ -485,6 +487,7 @@ export class PickupField {
     railUniforms.uRailPulse.value = 0.75 + 0.25 * k;
     wallUniforms.uWallPulse.value = 0.55 + 0.45 * k;
     for (const m of this.glowMats) m.color.setHex(m === this.glowMats[1] ? PALETTE.rail : PALETTE.boost).multiplyScalar(0.6 + 0.4 * k);
+    const hit = Math.exp(-4 * beatPhase);
     for (const p of this.active) {
       if (p.type === 'power') {
         // Kapsel dreht sich und schwebt; eingesammelt: weg
@@ -494,16 +497,18 @@ export class PickupField {
         continue;
       }
       if (p.type !== 'ring') continue;
-      // Innenscheibe nur in der Nähe (fern unsichtbar zart, spart Draw Calls)
-      p.mesh.children[1].visible = !p.wallRing && p.z > -40;
-      p.mesh.rotation.z += dt * 1.5;
+      // Energiefeld nur in der Nähe (fern nicht zu erkennen, spart Draw Calls)
+      p.mesh.children[1].visible = !p.wallRing && p.z > -70;
+      // Nur der Kranz dreht sich, der Blitz im Feld steht; auf den Schlag zuckt der Ring
+      p.mesh.children[0].rotation.z -= dt * (p.used ? 16 : 1.3);
       if (p.used) {
-        // Eingesammelt: schnell zusammenschnurren und nach oben wegzischen
-        const s = Math.max(0, p.mesh.scale.x - dt * 6);
-        p.mesh.scale.set(s, s, s);
-        p.mesh.position.y += dt * 6;
-        p.mesh.visible = s > 0.02;
-      }
+        // Eingesammelt: kurz aufplatzen, dann um das Board zusammenschnurren
+        p.pop += dt * 4.2;
+        const s = p.pop < 0.3 ? 1 + p.pop * 1.3 : Math.max(0, 1.39 * (1 - (p.pop - 0.3) / 0.7));
+        p.mesh.scale.setScalar(Math.max(0.001, s));
+        p.mesh.children[1].visible = false;
+        p.mesh.visible = p.pop < 1;
+      } else p.mesh.scale.setScalar(1 + 0.07 * hit);
     }
   }
 

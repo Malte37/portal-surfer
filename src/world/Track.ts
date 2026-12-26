@@ -81,71 +81,15 @@ function patched<T extends THREE.Material>(mat: T, key: string, frag?: (shader: 
   return mat;
 }
 
-const RT = TUNING.render.tears;
-/**
- * Weltenrisse: gezackte Risse in der Fahrbahn, in denen die andere Dimension zu sehen ist (dort wird einfach deren
- * Boden gezeichnet). Sie atmen im Beat. Flach und schmal – nie mit einer Grube zu verwechseln.
- */
-const TEARS = /* glsl */ `
-        float tearEdge = 0.0;
-        {
-          float tq = rz / ${RT.gap.toFixed(1)};
-          float ti = floor(tq);
-          float th = fract(sin(ti * 12.9898 + 4.1) * 43758.5453);
-          float th2 = fract(th * 57.31);
-          float tz = (fract(tq) - 0.5) * 2.0;
-          // Mitte wandert als Blitzlinie, meist am Rand, selten quer über die Spuren
-          float calm = 1.0 - smoothstep(0.25, 0.9, fwidth(vDimWorld.z)); // fern: glatter Strich, sonst flimmern die Zacken
-          float saw = mix(0.38, abs(fract(rz * 0.31 + th) - 0.5) + 0.5 * abs(fract(rz * 0.83 + th2) - 0.5), calm);
-          float tx = (th2 < 0.5 ? -1.0 : 1.0) * (1.4 + 1.9 * th) + tz * (th - 0.5) * 2.6 + (saw - 0.38) * 1.5;
-          float tlen = 0.62 + 0.3 * th2;
-          float tw = ${RT.width.toFixed(2)} * (0.6 + 0.8 * th2) * (1.0 - tz * tz / (tlen * tlen)) * (1.0 + ${RT.breath.toFixed(2)} * exp(-4.0 * fract(uRunBeat)));
-          float td = abs(vDimWorld.x - tx) - tw;
-          float tp = fwidth(vDimWorld.x) * 1.2 + 0.4 * fwidth(vDimWorld.z) * 0.2 + 0.004;
-          float has = (0.35 + 0.65 * calm) * step(th, ${RT.chance.toFixed(2)}) * step(0.02, tw);
-          float tear = smoothstep(tp, -tp, td) * has;
-          tearEdge = smoothstep(0.09 + tp, 0.0, abs(td)) * has;
-          if (tear > 0.0) {
-            float seen = mix(dimT, 1.0 - dimT, tear);
-            diffuseColor.rgb += mix(uColA, uColB, seen) - mix(uColA, uColB, dimT);
-            dimT = seen;
-          }
-        }`;
-
-/** Comic-Druck auf der Fahrbahn: Punktraster als Schatten zum Rand hin, große gemalte Zeichen. */
-const INK = /* glsl */ `
-        {
-          float ax1 = abs(vDimWorld.x);
-          // Raster 45° gedreht, Punkte wachsen zum Rand; fern nur noch der Mittelwert (kein Flimmern)
-          if (ax1 > 0.8) {
-          vec2 hp = vec2(vDimWorld.x + rz, vDimWorld.x - rz) * 2.3;
-          float hg = smoothstep(1.5, 4.2, ax1 + 0.8 * sin(rz * 0.11 + vDimWorld.x * 0.4));
-          float hr = 0.5 * sqrt(hg) * 0.86;
-          float hs = pxZ * 1.6 + 0.02;
-          float dots = smoothstep(hr + hs, hr - hs, length(fract(hp) - 0.5));
-          dots = mix(hg * 0.55, dots, mid);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * diffuseColor.rgb * 0.8 + mix(uEdgeB, uEdgeA, dimT) * 0.04, dots * ${TUNING.render.dots.toFixed(2)});
-          }
-          // Gemalte Zeichen: Stern, Doppelring oder Raute, leicht abgefahren
-          float mq = rz / ${TUNING.render.muralGap.toFixed(1)};
-          float mi = floor(mq);
-          float mh = fract(sin(mi * 78.233 + 1.7) * 43758.5453);
-          vec2 mp = vec2(vDimWorld.x - (floor(mh * 3.0) - 1.0) * 2.2 * step(0.4, fract(mh * 7.0)), (fract(mq) - 0.5) * ${TUNING.render.muralGap.toFixed(1)}) * vec2(1.0, 0.72);
-          float ml = length(mp);
-          if (ml < 1.9 && mid > 0.0) {
-          float md;
-          float kind = fract(mh * 13.7);
-          if (kind < 0.4) {
-            float ma = atan(mp.x, mp.y);
-            float star = abs(fract(ma * 0.7957747) - 0.5) * 2.0;
-            md = ml - mix(0.72, 1.75, star * star * 0.55 + star * 0.45);
-          } else if (kind < 0.7) md = max(abs(ml - 1.25) - 0.3, 0.55 - ml) * step(0.75, ml) + (ml - 0.45) * step(ml, 0.75);
-          else md = abs(abs(mp.x) + abs(mp.y) - 1.15) - 0.3;
-          float mpx = 0.7 * (pxX + pxZ * 0.72) + 0.01;
-          float worn = 0.72 + 0.28 * sin(vDimWorld.x * 5.3 + sin(rz * 3.1) * 2.0) * sin(rz * 4.7 + vDimWorld.x * 2.0);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(uLineA, uLineB, dimT) * 0.75, smoothstep(mpx, -mpx, md) * mix(1.0, worn, fine) * mid * (1.0 - 0.7 * seam) * ${TUNING.render.mural.toFixed(2)});
-          }
-        }`;
+/** Bausteine der Fahrbahn: Platte mit runden Ecken und Zufall pro Platte. */
+const PLATES = /* glsl */ `
+        // Abstand (m) von der Plattenkante nach innen; Ecken mit Radius r
+        float plateD(vec2 p, vec2 size, float r) { vec2 q = abs(p) - size * 0.5 + r; return r - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0); }
+        // Platte mit abgeschrägten Ecken (c)
+        float cutD(vec2 p, vec2 size, float c) { vec2 q = size * 0.5 - abs(p); return min(min(q.x, q.y), (q.x + q.y - c) * 0.7071); }
+        float rnd2(vec2 i) { return fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453); }
+        // Drei klare Helligkeiten statt Rauschen
+        float tone3(float h) { return floor(h * 2.999) * 0.5; }`;
 
 /**
  * Fahrbahn-Shader: Stil 0 = Pflaster mit gefakten nassen Spiegelstreifen und Lichtkegeln,
@@ -169,134 +113,167 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
         uniform vec3 uEdgeA; uniform vec3 uEdgeB; uniform vec3 uLineA; uniform vec3 uLineB; uniform float uWetTime; uniform vec3 uPoolA; uniform vec3 uPoolB;
         uniform float uRoadPhase; uniform float uRoadLight; uniform vec3 uBoard; uniform vec3 uBoardCol; ${EDGE_RUN}
         const float uStyle = ${style.toFixed(1)};
-        varying vec3 vTileLocal; varying float vTileRnd;`,
+        varying vec3 vTileLocal; varying float vTileRnd;
+        ${PLATES}`,
       )
       .replace(
         '#include <alphamap_fragment>',
         `#include <alphamap_fragment>
         float rz = vDimWorld.z - uRoadPhase;
-        ${TEARS}
         float seam; float stoneH; float nexGlow = 0.0;
         // Größe eines Pixels auf der Straße (m): Muster feiner als das werden weich ausgeblendet, sonst flimmern sie beim Fahren
         float pxZ = fwidth(vDimWorld.z); float pxX = fwidth(vDimWorld.x);
         float fine = 1.0 - smoothstep(0.12, 0.5, pxZ);
         float mid = 1.0 - smoothstep(0.35, 1.3, pxZ);
+        // Aufbau überall gleich: drei Spuren aus Platten, außen ein Randstein (kerb)
+        float ax0 = abs(vDimWorld.x);
+        float laneI = clamp(floor(vDimWorld.x / 2.2 + 0.5), -1.0, 1.0);
+        float lx = vDimWorld.x - laneI * 2.2;
+        float kerb = step(3.3, ax0);
+        vec3 base = diffuseColor.rgb;
         if (uStyle < 0.5) {
-          // Pflaster: versetzte Steine mit Fugen, leicht unterschiedliche Helligkeit
-          vec2 tc = vec2(vDimWorld.x * 1.25, rz * 0.8);
-          tc.x += step(1.0, mod(floor(tc.y), 2.0)) * 0.5;
-          vec2 tf = abs(fract(tc) - 0.5);
-          float sw = 0.4 * pxZ;
-          seam = smoothstep(0.41 - sw, 0.48 + sw, max(tf.x, tf.y)) * mid + 0.2 * (1.0 - mid);
-          stoneH = fract(sin(dot(floor(tc), vec2(12.9898, 78.233))) * 43758.5453);
-          stoneH = mix(0.5, stoneH, mid);
-          diffuseColor.rgb *= (0.82 + 0.3 * stoneH) * (1.0 - seam * 0.6);
+          // Kürbis-Nacht: rundes Kopfsteinpflaster ↔ Zuckerwelt: glasierte Fliesen, zweifarbig gelegt
+          vec2 sz = mix(vec2(0.733, 0.82), vec2(1.1, 1.1), dimT);
+          vec2 tc = vec2(vDimWorld.x, rz) / sz + vec2(0.5, 0.0);
+          tc.x += step(1.0, mod(floor(tc.y), 2.0)) * 0.5 * (1.0 - dimT);
+          vec2 ti = floor(tc);
+          vec2 tp = (fract(tc) - 0.5) * sz;
+          float d = plateD(tp, sz, mix(0.24, 0.2, dimT));
+          float w = min(fwidth(d), 0.4);
+          seam = (1.0 - smoothstep(0.035 - w, 0.035 + w, d)) * mid + 0.16 * (1.0 - mid);
+          stoneH = mix(0.5, tone3(rnd2(ti)), mid);
+          float chk = mod(ti.x + ti.y, 2.0);
+          float lip = (1.0 - smoothstep(0.1, 0.1 + w + 0.02, d)) * fine;
+          vec3 cob = base * (0.86 + 0.26 * stoneH) * (1.0 + lip * (tp.y < 0.0 ? 0.22 : -0.2));
+          vec3 can = base * mix(0.9, 1.1, mix(0.5, chk, mid)) * (1.0 + lip * (tp.y < 0.0 ? 0.12 : -0.1));
+          diffuseColor.rgb = mix(cob, can, dimT) * (1.0 - seam * mix(0.62, 0.3, dimT));
         } else if (uStyle > 5.5) {
-          // Nexus: verzogene Schollen. A = Sternenglas über der Leere mit Energie in den Rissen,
-          // B = schwarzer Basalt, in den Rissen fließt geschmolzenes Licht
-          vec2 np = vec2(vDimWorld.x, rz);
-          np += vec2(sin(np.y * 0.9 + sin(np.x * 0.7) * 1.3), sin(np.x * 1.3 + np.y * 0.35)) * 0.42;
-          vec2 nc = np / vec2(2.3, 3.4);
-          nc.x += step(1.0, mod(floor(nc.y), 2.0)) * 0.5;
-          vec2 nf = fract(nc);
-          vec2 nd = min(nf, 1.0 - nf) * vec2(2.3, 3.4);
-          float ne = min(nd.x, nd.y);
-          stoneH = fract(sin(dot(floor(nc), vec2(12.9898, 78.233))) * 43758.5453);
-          float crackN = smoothstep(0.05 + pxZ, 0.0, ne) * mid;
-          float haloN = exp(-ne * 5.0) * mid;
-          vec2 sg = vec2(vDimWorld.x, rz) * 3.2;
-          float stN = step(0.95, fract(sin(dot(floor(sg), vec2(41.3, 17.9))) * 9137.1)) * smoothstep(0.28, 0.05, length(fract(sg) - 0.5)) * fine;
-          vec3 glass = diffuseColor.rgb * (0.7 + 0.5 * stoneH) * (1.0 + 0.25 * sin(np.x * 0.8 + np.y * 0.5)) + vec3(0.6, 0.8, 1.0) * stN * 0.8;
-          float ash = fract(sin(dot(floor(vec2(vDimWorld.x, rz) * 4.0), vec2(7.3, 91.7))) * 4371.7);
-          vec3 basalt = diffuseColor.rgb * (0.65 + 0.4 * stoneH + 0.25 * mix(0.5, ash, fine));
-          seam = crackN;
-          nexGlow = crackN + haloN * 0.2;
-          diffuseColor.rgb = mix(glass, basalt, dimT);
+          // Nexus: schwebende Platten mit abgeschrägten Ecken, eine Reihe je Spur; in den Fugen fließt Energie zum Endgegner.
+          // A = Sternenglas über der Leere, B = schwarzer Basalt
+          float kk = kerb;
+          vec2 sz = kk > 0.5 ? vec2(0.6, 4.4) : vec2(2.2, 4.4);
+          float off = (1.0 - abs(laneI)) * 0.5 * (1.0 - kk);
+          float zc = rz / sz.y + off;
+          vec2 tp = vec2(kk > 0.5 ? ax0 - 3.6 : lx, (fract(zc) - 0.5) * sz.y);
+          float d = cutD(tp, sz, kk > 0.5 ? 0.0 : 0.62);
+          float w = min(fwidth(d), 0.4);
+          // Nur die Kante leuchtet; die abgeschrägten Ecken geben den Blick in die Leere frei
+          float line = (1.0 - smoothstep(0.03 - w, 0.03 + w, abs(d - 0.04))) * mid;
+          float hole = (1.0 - smoothstep(-w, w, d)) * mid;
+          stoneH = tone3(rnd2(vec2(laneI + kk * 9.0, floor(zc))));
+          // Innerer Rahmen: zweite, dunkle Stufe gibt den Platten Dicke
+          float inner = smoothstep(0.17 - w, 0.17 + w, d);
+          vec2 sg = vec2(vDimWorld.x, rz) * 2.6;
+          float stN = step(0.955, rnd2(floor(sg))) * smoothstep(0.2, 0.04, length(fract(sg) - 0.5)) * fine * inner;
+          vec3 glass = base * (0.72 + 0.3 * stoneH) * mix(0.55, 1.0, inner) + vec3(0.6, 0.8, 1.0) * stN * 0.55;
+          vec3 basalt = base * (0.6 + 0.34 * stoneH) * mix(1.5, 1.0, inner);
+          seam = line;
+          nexGlow = line + 0.1 * exp(-max(d, 0.0) * 6.0) * mid;
+          diffuseColor.rgb = mix(glass, basalt, dimT) * (1.0 - kk * 0.35) * (1.0 - hole * 0.85);
         } else if (uStyle > 4.5) {
-          // Dschungel: große Tempelplatten, Moos wächst aus den Fugen, Sonnenflecken (A)
-          // ↔ roter Prunkboden mit Goldfugen und Gold-Intarsien, Münzen glitzern (B)
-          vec2 sc = vec2(vDimWorld.x / 2.2 + 0.5, rz / 2.5);
-          float odd = step(1.0, mod(floor(sc.y), 2.0));
-          vec2 sa = sc + vec2(odd * 0.5, 0.0);
-          vec2 sf = fract(sa);
-          vec2 sd = min(sf, 1.0 - sf) * vec2(2.2, 2.5);
-          float gapA = smoothstep(0.05 + pxZ, 0.0, min(sd.x, sd.y) - 0.02) * mid;
-          stoneH = fract(sin(dot(floor(sa), vec2(12.9898, 78.233))) * 43758.5453);
-          float mo = sin(vDimWorld.x * 2.3 + sin(rz * 1.1) * 1.4) * sin(rz * 1.7 + stoneH * 6.0) * 0.5 + 0.5;
-          float moss = max(gapA, smoothstep(0.42, 0.0, min(sd.x, sd.y)) * smoothstep(0.35, 0.75, mo) * mix(0.5, 1.0, fine));
-          moss = max(moss, smoothstep(2.7, 3.6, abs(vDimWorld.x) + mo * 0.5) * 0.8);
-          float leaf = smoothstep(0.25, 0.75, sin(vDimWorld.x * 1.3 + rz * 0.35 + sin(rz * 0.8 + uWetTime * 0.5)) * sin(rz * 0.6 - vDimWorld.x * 0.9) * 0.5 + 0.5);
-          vec3 stone = diffuseColor.rgb * (0.82 + 0.26 * stoneH) * mix(0.82, 1.2, leaf);
-          stone = mix(stone, vec3(0.12, 0.42, 0.06) * (0.8 + 0.5 * mo), moss * 0.85);
-          // B: Quadratplatten mit Goldrahmen, jede zweite mit Raute
-          vec2 gf = abs(fract(sc) - 0.5);
-          float frame = smoothstep(0.5 - 0.035 - pxZ * 0.2, 0.5 - 0.02, max(gf.x, gf.y)) * mid;
-          float ro = gf.x + gf.y;
-          float raute = smoothstep(0.05, 0.02, abs(ro - 0.3)) * step(0.5, mod(floor(sc.x) + floor(sc.y), 2.0)) * mix(0.35, 1.0, fine) * mid;
-          vec2 gi2 = floor(vec2(vDimWorld.x, rz) * 2.6);
-          float coin = step(0.93, fract(sin(dot(gi2, vec2(41.3, 17.9))) * 9137.1)) * smoothstep(0.3, 0.22, length(fract(vec2(vDimWorld.x, rz) * 2.6) - 0.5)) * fine * smoothstep(2.0, 3.0, abs(vDimWorld.x));
-          vec3 royal = diffuseColor.rgb * (0.8 + 0.3 * stoneH);
-          royal = mix(royal, vec3(0.6, 0.3, 0.05) * (0.9 + 0.25 * sin(rz * 0.8 + vDimWorld.x + uWetTime)), clamp(frame + raute * 0.8 + coin, 0.0, 1.0));
-          seam = mix(moss, frame * 0.3, dimT);
+          // Dschungel: Tempelplatten im Verband, Moos in den Fugen und als Polster am Rand
+          // ↔ roter Prunkboden: jede Spur ein Läufer mit Goldrahmen und Rauten
+          vec2 sz = vec2(2.2, 1.9);
+          float zc = rz / sz.y + abs(laneI) * 0.5;
+          vec2 tp = vec2(lx, (fract(zc) - 0.5) * sz.y);
+          float d = plateD(tp, sz, 0.22);
+          float w = min(fwidth(d), 0.4);
+          stoneH = tone3(rnd2(vec2(laneI, floor(zc))));
+          float mw = 0.06 + 0.05 * sin(rz * 3.1 + lx * 4.0);
+          float moss = (1.0 - smoothstep(mw - w, mw + w, d)) * mid;
+          float pad = 3.18 + 0.22 * sin(rz * 1.3) + 0.12 * sin(rz * 3.7 + 1.0);
+          moss = max(moss, smoothstep(pad - pxX * 1.5, pad + pxX * 1.5, ax0));
+          float lip = (1.0 - smoothstep(0.16, 0.16 + w + 0.02, d)) * fine;
+          vec3 stone = base * (0.88 + 0.2 * stoneH) * (1.0 + lip * (tp.y < 0.0 ? 0.16 : -0.16));
+          vec3 mossC = vec3(0.1, 0.36, 0.05) * (0.85 + 0.35 * step(0.0, sin(rz * 2.3 + vDimWorld.x * 3.0)));
+          stone = mix(stone, mossC, moss);
+          // B
+          float cz = rz / 2.2;
+          vec2 gp = vec2(lx, (fract(cz) - 0.5) * 2.2);
+          float ex = 1.1 - abs(lx);
+          float frame = (1.0 - smoothstep(0.045 - pxX, 0.045 + pxX, abs(ex - 0.2))) * (1.0 - kerb);
+          float rd = abs(gp.x) + abs(gp.y);
+          float rw = min(fwidth(rd), 0.4);
+          float raute = (1.0 - smoothstep(0.045 - rw, 0.045 + rw, abs(rd - 0.55))) * mid * (1.0 - kerb);
+          float core = (1.0 - smoothstep(0.2 - rw, 0.2 + rw, rd)) * mid * (1.0 - kerb);
+          vec3 royal = base * mix(0.72, 1.08, step(0.2, ex)) * (0.95 + 0.1 * mod(floor(cz), 2.0));
+          royal = mix(royal, vec3(0.62, 0.32, 0.05), clamp(frame + raute + core, 0.0, 1.0));
+          royal = mix(royal, vec3(0.5, 0.25, 0.04) * mix(0.8, 1.15, step(0.5, fract(rz * 0.45))), kerb);
+          seam = mix(moss, 0.0, dimT);
           diffuseColor.rgb = mix(stone, royal, dimT);
         } else if (uStyle > 3.5) {
-          // Wüste: Sandstein-Platten mit wandernden Sandrippeln (A) ↔ Meeresboden-Sand mit tanzenden Lichtnetzen (B)
-          vec2 sc = vec2(vDimWorld.x / 1.95, rz / 3.0);
-          sc.x += step(1.0, mod(floor(sc.y), 2.0)) * 0.5;
-          vec2 sf = fract(sc);
-          vec2 sd = min(sf, 1.0 - sf);
-          float slab = smoothstep(0.03 + pxZ, 0.0, min(sd.x * 1.95, sd.y * 3.0) - 0.01) * mid;
-          stoneH = fract(sin(dot(floor(sc), vec2(12.9898, 78.233))) * 43758.5453);
-          float rip = sin(rz * 4.2 + sin(vDimWorld.x * 0.9 + rz * 0.15) * 2.2 + uWetTime * 0.8) * fine;
-          float drift = smoothstep(0.2, 0.8, sin(vDimWorld.x * 0.55 + rz * 0.21 + stoneH * 3.0) * 0.5 + 0.5);
-          vec3 stone = diffuseColor.rgb * (0.86 + 0.22 * stoneH) * (1.0 - slab * 0.45);
-          stone = mix(stone, diffuseColor.rgb * vec3(1.18, 1.05, 0.85) * (0.95 + 0.07 * rip), drift * 0.75);
+          // Wüste: behauene Sandsteinplatten, vom Rand weht Sand in klaren Zungen herein ↔ Meeresboden mit Lichtnetz
+          vec2 sz = vec2(2.2, 2.6);
+          float zc = rz / sz.y + abs(laneI) * 0.5;
+          vec2 tp = vec2(lx, (fract(zc) - 0.5) * sz.y);
+          float d = plateD(tp, sz, 0.14);
+          float w = min(fwidth(d), 0.4);
+          float slab = (1.0 - smoothstep(0.04 - w, 0.04 + w, d)) * mid;
+          stoneH = tone3(rnd2(vec2(laneI + 3.0, floor(zc))));
+          float lip = (1.0 - smoothstep(0.13, 0.13 + w + 0.02, d)) * fine;
+          float tongue = 3.05 + 0.4 * sin(rz * 0.7) + 0.2 * sin(rz * 1.9 + 2.0);
+          float sand = smoothstep(tongue - pxX * 1.5, tongue + pxX * 1.5, ax0);
+          float shade = smoothstep(tongue - 0.16 - pxX, tongue - 0.16 + pxX, ax0) * (1.0 - sand);
+          vec3 stone = base * (0.86 + 0.22 * stoneH) * (1.0 - slab * 0.5) * (1.0 + lip * (1.0 - slab) * (tp.y < 0.0 ? 0.15 : -0.15)) * (1.0 - shade * 0.35);
+          stone = mix(stone, base * vec3(1.35, 1.22, 0.98) * (0.96 + 0.08 * step(0.0, sin(rz * 5.0 + ax0 * 3.0)) * fine), sand);
           vec2 cq = vec2(vDimWorld.x, rz) * 0.55;
           float c1 = abs(sin(cq.x * 2.1 + sin(cq.y * 1.7 + uWetTime * 1.1) * 1.3 + uWetTime * 0.6));
           float c2 = abs(sin(cq.y * 2.3 + sin(cq.x * 1.5 - uWetTime * 0.9) * 1.4 - uWetTime * 0.5));
-          float caus = mix(0.18, pow(1.0 - min(c1, c2), 6.0), fine);
-          vec3 sea = diffuseColor.rgb * (0.85 + 0.12 * rip * 0.5 + 0.12 * stoneH) + vec3(0.25, 0.75, 0.7) * caus * 0.4;
-          seam = mix(slab * (1.0 - drift), 0.0, dimT);
+          float net = min(c1, c2);
+          float caus = mix(0.14, 1.0 - smoothstep(0.08, 0.2, net), mid);
+          vec3 sea = base * (0.92 + 0.12 * stoneH) * (1.0 - slab * 0.18) + vec3(0.12, 0.42, 0.4) * caus * 0.5;
+          seam = mix(max(slab * (1.0 - sand), sand * 0.5), slab * 0.3, dimT);
           diffuseColor.rgb = mix(stone, sea, dimT);
         } else if (uStyle > 2.5) {
-          // Spielzeug: Plastik-Rennbahn aus Steckteilen mit Puzzle-Nasen (A) ↔ Nachtbahn mit Kratzern und Schleimpfützen (B)
+          // Spielzeug: Rennbahn aus Steckteilen, zwei Führungsrillen je Spur, rot-weißer Rand
+          // ↔ Nachtbahn mit runden Schleimpfützen
           float pl = rz / 4.0;
-          float pf = fract(pl);
-          float nose = smoothstep(0.32, 0.26, length(vec2(mod(vDimWorld.x + 1.1, 2.2) - 1.1, (pf - 0.5) * 4.0 - 1.9)));
-          float joint = smoothstep(0.03 + pxZ * 0.25, 0.0, min(pf, 1.0 - pf)) * mid;
-          stoneH = fract(sin(floor(pl) * 12.9898) * 43758.5453);
-          float gloss = 0.92 + 0.08 * sin(vDimWorld.x * 3.0 + rz * 0.5);
-          vec3 plastic = diffuseColor.rgb * gloss * (0.95 + 0.1 * stoneH) * (1.0 - joint * 0.5) * (1.0 - nose * 0.12);
-          // Rand-Bordstein rot-weiß
-          float ax0 = abs(vDimWorld.x);
-          float kerb = step(3.3, ax0);
+          float ny = (fract(pl) - 0.5) * 4.0;
+          float w = min(pxZ, 0.4);
+          float joint = (1.0 - smoothstep(0.035, 0.035 + w, 2.0 - abs(ny))) * mid * (1.0 - kerb);
+          stoneH = mod(floor(pl), 2.0);
+          float rib = (1.0 - smoothstep(0.03 - pxX, 0.03 + pxX, abs(abs(lx) - 0.86))) * (1.0 - kerb);
+          vec3 plastic = base * mix(0.94, 1.06, stoneH) * (1.0 - joint * 0.45) * (1.0 - rib * 0.22);
           float kz = smoothstep(-0.5, 0.5, (abs(fract(rz * 0.5) - 0.5) - 0.25) * 2.0 / max(pxZ, 0.01));
           plastic = mix(plastic, mix(vec3(0.95, 0.95, 0.92), vec3(0.9, 0.16, 0.14), mix(0.5, kz, mid)), kerb);
-          // B: Kratzer und Schleim
-          float scr = smoothstep(0.015, 0.0, abs(fract(vDimWorld.x * 0.7 + rz * 0.23 + stoneH) - 0.5) - 0.48) * step(0.6, fract(sin(floor(rz * 0.7) * 7.1) * 937.3)) * fine;
-          float sl = smoothstep(0.62, 0.7, fract(sin(dot(floor(vec2(vDimWorld.x * 0.45, rz * 0.3)), vec2(12.9, 78.2))) * 4375.8) * (0.7 + 0.3 * sin(vDimWorld.x * 2.0 + rz)));
-          vec3 night = diffuseColor.rgb * (0.85 + 0.2 * stoneH) * (1.0 - joint * 0.6) + vec3(0.2) * scr;
-          night = mix(night, vec3(0.25, 0.85, 0.2), sl * 0.85);
+          vec2 sc = vec2(laneI, floor(rz / 7.0));
+          float sh = rnd2(sc);
+          vec2 sq = vec2(lx - (sh - 0.5) * 0.9, (fract(rz / 7.0) - 0.5) * 7.0 - (fract(sh * 9.0) - 0.5) * 3.0);
+          float sd = length(sq * vec2(1.0, 0.8)) - (0.42 + 0.3 * fract(sh * 5.0)) - 0.09 * sin(atan(sq.y, sq.x) * 5.0 + sh * 20.0);
+          float sw2 = min(fwidth(sd), 0.4);
+          float slime = (1.0 - smoothstep(-sw2, sw2, sd)) * step(0.72, sh) * (1.0 - kerb) * mid;
+          float hi = (1.0 - smoothstep(-sw2, sw2, sd + 0.16)) * slime;
+          vec3 night = base * mix(0.9, 1.12, stoneH) * (1.0 - joint * 0.5) * (1.0 - rib * 0.3);
+          night = mix(night, mix(vec3(0.1, 0.4, 0.08), vec3(0.24, 0.8, 0.18), hi), slime);
+          night = mix(night, mix(vec3(0.1, 0.09, 0.2), vec3(0.3, 0.12, 0.4), mix(0.5, kz, mid)), kerb);
           seam = joint;
           diffuseColor.rgb = mix(plastic, night, dimT);
         } else if (uStyle > 1.5) {
-          // Uhrwerk: genietete Metallplatten (A glänzend) ↔ Rostplatten mit Moos in den Fugen (B)
-          vec2 pc = vec2(vDimWorld.x / ${(ROAD_W / 4).toFixed(4)}, rz / 2.5);
-          pc.x += step(1.0, mod(floor(pc.y), 2.0)) * 0.5;
-          vec2 pf = fract(pc);
-          vec2 pd = min(pf, 1.0 - pf);
-          seam = smoothstep(0.035 + pxZ, 0.0, min(pd.x * 1.95, pd.y * 2.5) - 0.005) * mid;
-          stoneH = fract(sin(dot(floor(pc), vec2(12.9898, 78.233))) * 43758.5453);
-          vec2 rv = abs(pf - 0.5) - vec2(0.42, 0.4);
-          float rivet = smoothstep(0.05, 0.02, length(rv * vec2(1.95, 2.5))) * fine;
-          float brush = 0.94 + 0.06 * sin(vDimWorld.x * 40.0 + stoneH * 9.0) * (1.0 - smoothstep(0.02, 0.07, pxX));
-          vec3 metal = diffuseColor.rgb * (0.85 + 0.25 * stoneH) * brush;
-          float rn = fract(sin(dot(floor(vec2(vDimWorld.x, rz) * 3.0), vec2(41.3, 17.9))) * 9137.1);
-          float rn2 = fract(sin(dot(floor(vec2(vDimWorld.x, rz) * 0.9), vec2(7.3, 91.7))) * 4371.7);
-          vec3 rusty = diffuseColor.rgb * (0.75 + 0.35 * mix(0.25, rn * rn2, fine) + 0.2 * stoneH);
-          rusty = mix(rusty, vec3(0.16, 0.26, 0.1), seam * 0.9);
-          diffuseColor.rgb = mix(metal * (1.0 - seam * 0.6), rusty, dimT);
-          diffuseColor.rgb += mix(vec3(0.5, 0.36, 0.12), vec3(0.12, 0.06, 0.02), dimT) * rivet;
+          // Uhrwerk: je Spur eine Reihe Metallplatten mit Nieten, außen laufen Zahnstangen mit ↔ verrostet, Moos in den Fugen
+          vec2 sz = vec2(2.2, 3.3);
+          float zc = rz / sz.y + (1.0 - abs(laneI)) * 0.5;
+          vec2 tp = vec2(lx, (fract(zc) - 0.5) * sz.y);
+          float d = cutD(tp, sz, 0.3);
+          float w = min(fwidth(d), 0.4);
+          seam = (1.0 - smoothstep(0.04 - w, 0.04 + w, d)) * mid * (1.0 - kerb);
+          stoneH = tone3(rnd2(vec2(laneI + 5.0, floor(zc))));
+          float rr = length(abs(tp) - vec2(0.82, 1.32));
+          float rivet = (1.0 - smoothstep(0.075, 0.075 + pxZ * 0.5 + 0.01, rr)) * fine * (1.0 - kerb);
+          float rshade = (1.0 - smoothstep(0.12, 0.12 + pxZ * 0.5 + 0.01, rr)) * fine * (1.0 - rivet) * (1.0 - kerb);
+          float lip = (1.0 - smoothstep(0.14, 0.14 + w + 0.02, d)) * fine * (1.0 - kerb);
+          float tooth = smoothstep(-0.5, 0.5, (abs(fract(rz * 0.9) - 0.5) - 0.25) * 1.1 / max(pxZ, 0.01));
+          float rack = kerb * step(ax0, 3.3 + 0.28 * mix(0.5, tooth, mid) + 0.12);
+          vec3 metal = base * (0.84 + 0.24 * stoneH) * (1.0 + lip * (tp.y < 0.0 ? 0.3 : -0.25)) * (1.0 - seam * 0.65) * (1.0 - rshade * 0.4);
+          metal = mix(metal, vec3(0.5, 0.34, 0.1), rivet);
+          metal = mix(metal, mix(base * 0.4, vec3(0.42, 0.27, 0.07), rack), kerb);
+          float patchR = sin(tp.x * 2.2 + stoneH * 7.0) + sin(tp.y * 1.7 + stoneH * 11.0) + sin((tp.x + tp.y) * 2.9);
+          float rust = smoothstep(0.75 - pxZ, 0.75 + pxZ, patchR) * mid;
+          vec3 rusty = base * (0.8 + 0.22 * stoneH) * (1.0 + lip * (tp.y < 0.0 ? 0.2 : -0.2));
+          rusty = mix(rusty, base * vec3(1.45, 0.95, 0.6), rust * 0.6);
+          rusty = mix(rusty, vec3(0.14, 0.26, 0.07), (1.0 - smoothstep(0.1 - w, 0.1 + w, d)) * mid * (1.0 - kerb));
+          rusty = mix(rusty, vec3(0.1, 0.05, 0.02), rivet);
+          rusty = mix(rusty, base * mix(0.45, 0.95, rack), kerb);
+          diffuseColor.rgb = mix(metal, rusty, dimT);
         } else {
           // Voxel-Kachel: Kante, Glanz oben links, Schatten unten rechts, leichte Farbstreuung
           vec2 q = vTileLocal.xz / vec2(${(TILE_W / 2).toFixed(4)}, ${(TILE_L / 2).toFixed(4)});
@@ -311,11 +288,9 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           diffuseColor.rgb *= (0.86 + 0.18 * stoneH) * (1.0 + bevel * 0.12) * (1.0 - lane * 0.12) * (1.0 - seam * 0.5);
         }`,
       )
-      .replace('#include <normal_fragment_begin>', `${INK}\n#include <normal_fragment_begin>`)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += tearEdge * mix(uEdgeA, uEdgeB, dimT) * ${(0.8).toFixed(1)};
         {
           // Glanz des Hauptlichts auf der ebenen Fahrbahn (Fugen matt)
           vec3 rv = normalize(cameraPosition - vDimWorld);
@@ -326,10 +301,10 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           float wet = uStyle < 0.5 ? 1.0 : uStyle > 5.5 ? mix(0.9, 0.6, dimT) : uStyle > 4.5 ? mix(0.25, 0.32, dimT) : uStyle > 3.5 ? mix(0.15, 0.4, dimT) : uStyle > 2.5 ? mix(0.35, 0.6, dimT) : uStyle > 1.5 ? mix(0.7, 0.15, dimT) : 0.35;
           float puddle = 0.55 + 0.45 * sin(rz * 0.349 + sin(vDimWorld.x * 1.7) * 2.0) * sin(rz * 0.1047 - uWetTime * 0.4);
           float edge = exp(-pow((ax - 3.55) / 0.45, 2.0));
-          float line = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(rz * 1.2566));
+          float lnG = exp(-pow((ax - 1.1) / 0.22, 2.0)) * (0.5 + 0.5 * sin(rz * 1.2566));
           vec3 ec = mix(uEdgeA, uEdgeB, dimT);
           vec3 lc = mix(uLineA, uLineB, dimT);
-          totalEmissiveRadiance += (ec * edge * (0.5 + edgeRun(vDimWorld.z) * ${TUNING.render.edgeRun.toFixed(2)}) + lc * line * 0.18) * puddle * (1.0 - seam * 0.7) * wet;
+          totalEmissiveRadiance += (ec * edge * (0.5 + edgeRun(vDimWorld.z) * ${TUNING.render.edgeRun.toFixed(2)}) + lc * lnG * 0.18) * puddle * (1.0 - seam * 0.7) * wet;
           // Lichtkegel der Pfosten (alle 10 m an beiden Rändern)
           float pz = mod(rz + 5.0, 10.0) - 5.0;
           float pool = exp(-pz * pz / 5.0) * exp(-pow(ax - 3.0, 2.0) / 1.6);
@@ -340,7 +315,7 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           // Nexus: Energie in den Rissen, im Beat jagt ein Puls auf den Endgegner zu
           if (uStyle > 5.5) {
             float run = exp(-5.0 * fract(uRunBeat * 0.5 + rz / 40.0));
-            totalEmissiveRadiance += lc * nexGlow * (0.4 + 1.1 * run);
+            totalEmissiveRadiance += lc * nexGlow * (0.3 + 0.9 * run);
           }
           // Glitch-Dimension: Raster glimmt, Lauflicht zieht über die Kacheln
           if (abs(uStyle - 1.0) < 0.5) {

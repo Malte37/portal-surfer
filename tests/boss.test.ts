@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Boss } from '../src/world/Boss';
+import { FINALE_SLOT, isFinale, roundStartBeat } from '../src/world/RunPlan';
 import { TUNING } from '../src/config/tuning';
 import { ALL_CHUNKS } from '../src/world/ChunkLibrary';
 
@@ -34,9 +35,37 @@ describe('Endgegner', () => {
     b.heal();
     expect(b.hp).toBeCloseTo(0.5 + TUNING.boss.healOnCrash);
   });
-  it('ist mit den eigenen Abschnitten in einer sauberen Runde allein durch Krallenschläge fast oder ganz besiegbar', () => {
+  it('stirbt bei sauberer Fahrt im Finale, auch ohne Perfects; mit halb so vielen Treffern fehlt nicht viel', () => {
     const own = ALL_CHUNKS.filter((c) => c.world === 'nexus' && !c.id.endsWith('_breather'));
-    const claws = own.reduce((n, c) => n + c.items.filter((i) => i.type === 'claw').length, 0) / own.length;
-    expect(claws * 7 * TUNING.boss.claw).toBeGreaterThan(1);
+    const per = (d: number): number => {
+      const cs = own.filter((c) => c.difficulty === d);
+      const n = (t: 'claw' | 'sweep' | 'long'): number => cs.reduce((k, c) => k + c.items.filter((i) => i.type === t).length, 0) / cs.length;
+      return n('claw') * TUNING.boss.claw + n('sweep') * TUNING.boss.sweep + n('long') * TUNING.boss.long;
+    };
+    for (const rows of TUNING.spawner.rounds) {
+      const fight = (skill: number): number => {
+        const b = new Boss();
+        b.enter(true);
+        rows.forEach(([lo, hi], slot) => {
+          b.exposed = slot >= FINALE_SLOT;
+          b.strike(((per(lo) + per(hi)) / 2) * skill);
+        });
+        return b.hp;
+      };
+      expect(fight(1)).toBe(0);
+      expect(fight(0.5)).toBeLessThan(0.62);
+    }
+  });
+  it('vor dem Finale hält der Panzer, im Finale zählen Treffer ein Mehrfaches', () => {
+    const b = new Boss();
+    b.enter(true);
+    b.strike(0.1);
+    const armored = 1 - b.hp;
+    b.exposed = true;
+    b.strike(0.1);
+    expect(1 - armored - b.hp).toBeGreaterThan(armored * 4);
+    expect(isFinale(roundStartBeat(1) + FINALE_SLOT * 16)).toBe(true);
+    expect(isFinale(roundStartBeat(1) + FINALE_SLOT * 16 - 1)).toBe(false);
+    expect(isFinale(roundStartBeat(2) - 1)).toBe(false);
   });
 });

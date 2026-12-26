@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { SECONDS_PER_BEAT, TUNING } from '../src/config/tuning';
+import { WORLDS } from '../src/world/worlds';
 import { checkFairness, checkVariety, blockedAt, validateChunk, type ChunkDef } from '../src/world/Chunk';
-import { ALL_CHUNKS } from '../src/world/ChunkLibrary';
+import { ALL_CHUNKS, ChunkLibrary } from '../src/world/ChunkLibrary';
 
 describe('Fairness aller Chunks', () => {
   it('es gibt Chunks', () => {
@@ -176,4 +178,34 @@ describe('Krallenschlag (Nexus)', () => {
     expect(validateChunk(base([{ beat: 4, type: 'claw', dim: 'both', lanes: [0, 1] }])).length).toBeGreaterThan(0);
     expect(validateChunk(base([{ beat: 4, type: 'wagon', dim: 'both', lanes: [0], length: 4 }, { beat: 6, type: 'claw', dim: 'both', lanes: [2] }])).length).toBeGreaterThan(0);
   });
+
+describe('Langes Hindernis, Tänzer, Armschwung', () => {
+  it('lang sperrt seine Spur über die ganze Länge', () => {
+    const c = base([{ beat: 4, type: 'long', dim: 'both', lanes: [0] }]);
+    for (const b of [4, 4.5, 5]) for (const air of [false, true]) expect(blockedAt(c, 0, 0, air, b)).toBe(true);
+    expect(blockedAt(c, 0, 0, false, 5.5)).toBe(false);
+    expect(blockedAt(c, 1, 0, false, 4.5)).toBe(false);
+    expect(validateChunk(base([{ beat: 4, type: 'long', dim: 'both', lanes: [0, 1, 2] }])).length).toBeGreaterThan(0);
+  });
+  it('lang ist im Chunk mindestens so lang wie in der Welt (langsamstes Tempo)', () => {
+    expect(TUNING.obstacles.longBeats * SECONDS_PER_BEAT * TUNING.speed.start).toBeGreaterThanOrEqual(TUNING.obstacles.longLength);
+  });
+  it('Armschwung nur im Sprung, Tänzer nur in seiner Spur', () => {
+    const c = base([{ beat: 4, type: 'sweep', dim: 'both', lanes: [0] }, { beat: 8, type: 'dancer', dim: 'both', lanes: [1] }]);
+    for (const l of [0, 1, 2]) {
+      expect(blockedAt(c, l, 0, false, 4)).toBe(true);
+      expect(blockedAt(c, l, 0, true, 4)).toBe(false);
+      expect(blockedAt(c, l, 1, true, 8)).toBe(l === 1);
+    }
+    expect(validateChunk(base([{ beat: 4, type: 'sweep', dim: 'both', lanes: [1] }])).length).toBeGreaterThan(0);
+  });
+  it('jede Welt hat beide Arten im Programm, der Nexus auch den Armschwung', () => {
+    for (const w of WORLDS) {
+      const all = new ChunkLibrary(w.id).chunks.filter((c) => c.world === w.id).flatMap((c) => c.items.map((i) => i.type));
+      expect(all.filter((t) => t === 'long').length, w.id).toBeGreaterThanOrEqual(4);
+      expect(all.filter((t) => t === 'dancer').length, w.id).toBeGreaterThanOrEqual(3);
+      if (w.boss) expect(all.filter((t) => t === 'sweep').length).toBeGreaterThanOrEqual(6);
+    }
+  });
+});
 });

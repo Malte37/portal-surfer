@@ -71,7 +71,7 @@ export const TUNING = {
     speedFactor: 1.35,
     collapseGain: 15,
     fromPerfect: 0.2,
-    fromRing: 0.1,
+    fromRing: 0.15,
     smashStyle: 25, // durchbrochenes Hindernis
     hintRuns: 3, // so oft erscheint „WISCH RUNTER“ bei voller Leiste
   },
@@ -167,6 +167,26 @@ export const TUNING = {
     clawStomp: 0.7,
     /** So schnell gleitet eine Kralle hoch (1/s). */
     clawSwap: 26,
+    /** Krallen brechen in dieser Entfernung (m) aus der Straße (genau beim Einschlag der Riesenhand). */
+    clawRiseFrom: 80,
+    clawRiseTo: 71,
+    /** Langes Hindernis (jede Welt): Länge (m), in den Abschnitten zählt es als so viele Beats (langsamstes Tempo). */
+    longLength: 7,
+    longBeats: 1,
+    longSinkFrom: -1.2,
+    /** Im Nexus brennt der Augenstrahl das lange Hindernis in die Straße: ab/bis (m vor dem Board) wächst es hoch. */
+    longRiseFrom: 90,
+    longRiseTo: 64,
+    /** Tänzer (jede Welt): Tiefe (m), Hüpfhöhe (m). Hüpft im Beat von Spur zu Spur und bleibt so viele Beats vorher in seiner Spur. */
+    dancerDepth: 0.9,
+    dancerHop: 1.1,
+    dancerLock: 3,
+    /** Armschwung (Nexus): Tiefe der Hitbox (m), der Arm steht ab … hoch, fällt ab … und liegt bei … (m vor dem Board). */
+    sweepDepth: 1.0,
+    sweepPivot: 5.6,
+    sweepShowAt: 76,
+    sweepFallAt: 58,
+    sweepLandAt: 34,
   },
   /** Waggons: zweite Ebene. Front massiv, Rampe vorne führt aufs Dach. */
   wagon: {
@@ -322,15 +342,45 @@ export const TUNING = {
   /** Boss im Nexus: Schaden (Anteil der Lebensleiste) je Aktion, Belohnung für den Sieg. */
   boss: {
     claw: 0.07, // Krallenschlag überstanden
+    sweep: 0.06, // Armschwung übersprungen
+    long: 0.05, // Augenstrahl ausgewichen
     perfect: 0.035,
     smash: 0.03, // Hindernis im Boost durchbrochen
-    ring: 0.004,
-    healOnCrash: 0.06,
+    ring: 0.006,
+    armored: 0.45, // Schadensfaktor bis zum Finale
+    exposed: 2.4, // Schadensfaktor im Finale
+    healOnCrash: 0.05,
     winStyle: 2500, // × Kombo
     winCollapse: 40,
     winBoost: 1,
     /** Nach dem Sieg erwacht er in der nächsten Nexus-Runde zäher (Schaden geteilt durch 1 + Runde × Faktor). */
     tougher: 0.15,
+    /** Nach dem Todestreffer: kurze Zeitlupe (s in echt, Tempo). */
+    slowmo: 0.5,
+    slowmoScale: 0.45,
+    popupAfter: 0.9, // s nach der Explosion
+    /** Bewegliche Figur (nur Optik). Orte relativ zum Fuß des Endgegners (z: + = zum Spieler). */
+    rig: {
+      rest: [37, 33, 66] as const, // Hände schweben links/rechts der Straße
+      shoulder: [30, 14, -4] as const,
+      elbow: 30, // m: so weit knickt der Ellbogen nach außen
+      handScale: 1.15,
+      armLight: 1.5,
+      raise: [18, 62] as const, // Ausholen: seitlich, Höhe
+      slamY: 7,
+      windup: 0.55, // s
+      slam: 0.13,
+      hold: 0.42,
+      back: 0.6,
+      charge: 0.55, // s: Zielstrahl, bevor der Augenstrahl brennt
+      intro: 2.2, // s: steigt auf und brüllt
+      sink: 75, // m: so tief beginnt er
+      rageAt: 0.35, // ab diesem Lebensrest wütend (rot, schneller)
+      explodeAt: 1.7, // s nach dem Todestreffer
+      fall: 3.8, // s: Trümmer versinken
+      gravity: 26,
+      bits: 40,
+    },
   },
   /** Pixel-Reich: Kacheln steigen vor dir aus der Tiefe auf. */
   pixel: {
@@ -407,12 +457,6 @@ export const TUNING = {
     /** Große Körper: Verlauf von unten (abgetönt) nach oben (hell) – so viel, bis zu dieser Höhe (m). */
     rise: 0.22,
     riseHeight: 9,
-    /** Weltenrisse in der Fahrbahn: hier scheint die andere Dimension durch. Abstand (m), Breite, Atmen im Beat. */
-    tears: { gap: 15, width: 0.42, breath: 0.3, chance: 0.8 },
-    /** Comic-Punktraster auf der Fahrbahn (Stärke) und große gemalte Zeichen auf der Straße (Stärke, Abstand in m). */
-    dots: 0.55,
-    mural: 0.34,
-    muralGap: 26,
     /** Bodennebel (Abgrund und Straßenränder). */
     fogLayer: 0.8,
     /** Himmel: Schein um Mond/Sonne und Comic-Punktraster darin. */
@@ -429,12 +473,16 @@ export const TUNING = {
     exposureDay: 0.78,
     bloomDay: 0.45,
   },
-  /** Splitter: Spur aus kleinen Kristallen auf dem sicheren Weg (Währung für die Garage). */
+  /** Splitter: seltene kleine Gruppen auf dem sicheren Weg, am liebsten im Sprungbogen (Währung für die Garage). */
   shards: {
-    max: 72, // gleichzeitig (ein Draw Call)
-    radius: 0.24, // m
-    height: 0.86, // m
-    outline: 0.045, // m
+    max: 24, // gleichzeitig (ein Draw Call)
+    /** Nur jeder so vielte Abschnitt hat eine Gruppe, höchstens so viele Splitter; jeder zählt so viel. */
+    everyChunk: 2,
+    group: 4,
+    worth: 5,
+    radius: 0.17, // m
+    height: 0.6, // m
+    outline: 0.035, // m
     y: 0.85, // m über der Straße (bzw. über dem Board im Sprung)
     showFrom: 105, // m: ab hier wachsen sie heran
     /** Einsammeln: Reichweite nach vorn, zur Seite, in der Höhe (m) – großzügig. */
@@ -442,8 +490,8 @@ export const TUNING = {
     pickX: 1.25,
     pickY: 1.35,
     popTime: 0.28, // s
-    style: 5, // × Kombo
-    boost: 0.006,
+    style: 25, // × Kombo
+    boost: 0.02,
     boardPrices: [0, 300, 800, 1500, 3000, 6000] as const,
   },
 } as const;

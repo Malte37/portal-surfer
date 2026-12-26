@@ -8,7 +8,7 @@ import { DESERT_SONG } from '../src/audio/songs/desert';
 import { JUNGLE_SONG } from '../src/audio/songs/jungle';
 import { NEXUS_SONG } from '../src/audio/songs/nexus';
 import { WORLDS } from '../src/world/worlds';
-import { arrangementAt, partForRound, keyForRound } from '../src/audio/levels';
+import { arrangementAt, nexusAt, partForRound, keyForRound } from '../src/audio/levels';
 import { sectionAt, roleOf, roundAtBeat, roundStartBeat } from '../src/world/RunPlan';
 
 describe('Song-Daten', () => {
@@ -120,5 +120,25 @@ describe('Run-Ablauf und Arrangement', () => {
     expect(arrangementAt(2 + 35, 1).riser).toBe(true);
     // Kombo bringt im Aufbau eine Stufe mehr
     expect(arrangementAt(2 + 4, 4).level).toBeGreaterThan(arrangementAt(2 + 4, 1).level);
+  });
+});
+
+describe('Nexus: Spannungsbogen', () => {
+  const bars = Array.from({ length: 36 }, (_, i) => nexusAt(2 + i, [0, 6, 10], [8]));
+  it('baut sich ohne Rückschritt bis zum Finale auf', () => {
+    expect(bars.map((b) => b.stage).filter((_, i) => i % 4 === 0)).toEqual([0, 1, 2, 3, 4, 4, 5, 5, 6]);
+    for (let i = 1; i < 32; i++) expect(bars[i].level, `Takt ${i}`).toBeGreaterThanOrEqual(bars[i - 1].level);
+    expect(bars[0].kick).toHaveLength(0);
+    expect(bars[0].snare).toHaveLength(0);
+  });
+  it('vor Kampf, Finale und Portal-Ende wirbelt es, danach kommt der Einschlag', () => {
+    expect(bars.flatMap((b, i) => (b.riser ? [i] : []))).toEqual([15, 23, 35]);
+    expect(bars[16].crash && bars[24].crash).toBe(true);
+  });
+  it('das Finale ist dichter und einen Ganzton höher als der Kampf', () => {
+    const hits = (b: (typeof bars)[number]): number => b.kick.length + b.snare.length + b.ghost.length;
+    expect(hits(bars[24])).toBeGreaterThan(hits(bars[16]) * 1.5);
+    expect(bars[24].lift).toBe(2);
+    expect(bars[16].lift).toBe(0);
   });
 });

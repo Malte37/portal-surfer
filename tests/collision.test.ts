@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { TUNING } from '../src/config/tuning';
 import { collides, isFree, type ObstacleData } from '../src/world/Collision';
 
 const o = (type: ObstacleData['type'], lanes: number, z: number, length: number, dim: ObstacleData['dim'] = 'both'): ObstacleData => ({
@@ -53,6 +54,19 @@ describe('collides', () => {
     for (const y of [0, 1.5]) for (const lane of [0, 1, 2]) {
       expect(collides({ lane, y }, c, 'A')).toBe(lane !== 0);
       expect(collides({ lane, y }, c, 'B')).toBe(lane !== 0);
+    }
+  });
+  it('langes Hindernis, Tänzer und Armschwung', () => {
+    const L = TUNING.obstacles.longLength;
+    const long = o('long', 1, 0, L);
+    expect(collides({ lane: 0, y: 1.5 }, long, 'A')).toBe(true);
+    expect(collides({ lane: 1, y: 0 }, long, 'A')).toBe(false);
+    expect(collides({ lane: 0, y: 0 }, { ...long, z: L / 2 + TUNING.player.halfLength + 0.1 }, 'A')).toBe(false);
+    expect(collides({ lane: 2, y: 1.5 }, o('dancer', 4, 0, 0.9), 'B')).toBe(true);
+    const sweep = o('sweep', 7, 0, 1);
+    for (const lane of [0, 1, 2]) {
+      expect(collides({ lane, y: 0 }, sweep, 'A')).toBe(true);
+      expect(collides({ lane, y: 1 }, sweep, 'A')).toBe(false);
     }
   });
   it('Hindernis trifft nur in seiner Dimension', () => {
