@@ -66,6 +66,7 @@ export class Sfx {
   private jetOn = false;
 
   /** Schleuse je Instrument (öffnet in at()). */
+  private readonly duck: InstanceType<typeof import('tone').Synth>;
   private readonly gates = new Map<object, Gate>();
   private readonly jetGate: Gate;
   private readonly rumbleGate: Gate;
@@ -206,6 +207,9 @@ export class Sfx {
     this.click = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0 }, volume: -14 }).connect(click.input);
     // Splitter: kurzer Glas-Ton
     this.gemTone = new t.Synth({ oscillator: { type: 'custom', partials: [1, 0, 0.18, 0, 0, 0.1] }, envelope: { attack: 0.002, decay: 0.16, sustain: 0, release: 0.05 }, volume: -21 }).connect(gem.input);
+    // Ente: nasaler, abfallender Ton
+    const quackFilter = new t.Filter({ type: 'bandpass', frequency: 1250, Q: 3 }).connect(gem.input);
+    this.duck = new t.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.004, decay: 0.12, sustain: 0.1, release: 0.03 }, volume: -5 }).connect(quackFilter);
     const owners: [Gate, object[]][] = [
       [shift, [this.shiftNoise, this.shiftTone]],
       [bell, [this.bell]],
@@ -221,7 +225,7 @@ export class Sfx {
       [near, [this.nearNoise]],
       [shard, [this.shards]],
       [click, [this.click]],
-      [gem, [this.gemTone]],
+      [gem, [this.gemTone, this.duck]],
     ];
     for (const [g, list] of owners) for (const k of list) this.gates.set(k, g);
   }
@@ -657,11 +661,102 @@ export class Sfx {
     });
   }
 
-  /** Lichtspeer trifft das Auge. */
-  spearHit(): void {
+  /** Easter Egg: n-mal quaken, jedes Mal etwas höher. */
+  quack(n: number): void {
     this.safe(() => {
       const now = this.Tone.immediate();
-      this.boom.triggerAttackRelease('G1', '8n', this.at(this.boom, now), 0.75);
+      for (let i = 0; i < n; i++) {
+        const t = this.at(this.duck, now + i * 0.15);
+        this.duck.triggerAttackRelease(330 * (1 + i * 0.14), 0.11, t);
+        this.duck.frequency.exponentialRampToValueAtTime(215 * (1 + i * 0.14), t + 0.11);
+      }
+    });
+  }
+
+  /** Easter Egg: Schleudertrauma, eiernder Ton. */
+  dizzy(): void {
+    this.safe(() => {
+      const t = this.at(this.gemTone, this.Tone.immediate());
+      this.gemTone.triggerAttackRelease(880, 0.9, t);
+      for (let i = 1; i < 9; i++) this.gemTone.frequency.linearRampToValueAtTime(i % 2 ? 620 - i * 25 : 900 - i * 40, t + i * 0.1);
+    });
+  }
+
+  /** Easter Egg: der Endgegner gähnt. */
+  yawn(): void {
+    this.safe(() => {
+      const t = this.at(this.boostSub, this.Tone.immediate());
+      this.boostSub.triggerAttack(95, t);
+      this.boostSub.frequency.linearRampToValueAtTime(190, t + 0.5);
+      this.boostSub.frequency.exponentialRampToValueAtTime(58, t + 1.6);
+      this.boostSub.triggerRelease(t + 1.6);
+    });
+  }
+
+  /** Schlund löst sich: Klatschen, dann ein heranrasendes Heulen. */
+  maw(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.crunch.triggerAttackRelease(0.12, this.at(this.crunch, now), 0.5);
+      const t = this.at(this.boostSub, now + 0.05);
+      this.boostSub.triggerAttack(62, t);
+      this.boostSub.frequency.exponentialRampToValueAtTime(240, t + 1);
+      this.boostSub.triggerRelease(t + 1.05);
+      const f = this.boostFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(350, now);
+      f.exponentialRampToValueAtTime(3800, now + 1);
+      this.boostNoise.triggerAttackRelease(1, this.at(this.boostNoise, now), 0.45);
+    });
+  }
+
+  /** Konter: Energie sammelt sich in der Hand (kurzer Sog nach oben). */
+  charge(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const t = this.at(this.boostSub, now);
+      this.boostSub.triggerAttack(70, t);
+      this.boostSub.frequency.exponentialRampToValueAtTime(260, t + 0.24);
+      this.boostSub.triggerRelease(t + 0.25);
+    });
+  }
+
+  /** Konter löst sich: je Art ein eigener Klang. */
+  cast(kind: 'spear' | 'blade' | 'swarm' | 'fist' | 'beam'): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const f = this.boostFilter.frequency;
+      f.cancelScheduledValues(now);
+      const sweep = (from: number, to: number, len: number, vol: number): void => {
+        f.setValueAtTime(from, now);
+        f.exponentialRampToValueAtTime(to, now + len);
+        this.boostNoise.triggerAttackRelease(len, this.at(this.boostNoise, now), vol);
+      };
+      const ring = (notes: string[], step: number, vol: number): void => notes.forEach((n, i) => this.bell.triggerAttackRelease(n, '8n', this.at(this.bell, now + i * step), vol));
+      if (kind === 'spear') sweep(9000, 900, 0.4, 0.6);
+      else if (kind === 'blade') {
+        sweep(2500, 12000, 0.3, 0.6);
+        ring(['A6', 'E7'], 0.03, 0.7);
+      } else if (kind === 'swarm') {
+        sweep(1500, 6000, 0.5, 0.3);
+        ring(['D6', 'F6', 'A6', 'C7', 'D7', 'F7'], 0.055, 0.5);
+      } else if (kind === 'fist') {
+        this.boom.triggerAttackRelease('D1', '8n', this.at(this.boom, now), 0.9);
+        sweep(300, 3500, 0.45, 0.6);
+      } else {
+        this.boom.triggerAttackRelease('D1', '2n', this.at(this.boom, now), 1);
+        sweep(600, 11000, 1, 0.8);
+        this.boostChord.triggerAttackRelease(['D5', 'A5', 'D6'], 0.9, this.at(this.boostChord, now), 0.7);
+      }
+    });
+  }
+
+  /** Konter trifft (hard = Faust, Strahl). */
+  spearHit(hard = false): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.boom.triggerAttackRelease(hard ? 'C1' : 'G1', hard ? '4n' : '8n', this.at(this.boom, now), hard ? 1 : 0.75);
+      if (hard) this.crunch.triggerAttackRelease(0.3, this.at(this.crunch, now), 0.4);
       this.shards.triggerAttackRelease(0.2, this.at(this.shards, now));
     });
   }

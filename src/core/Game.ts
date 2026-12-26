@@ -18,7 +18,7 @@ import { DimensionWave } from '../render/materials';
 import { BendDriver, bendMaterial, bendTree, bendUniforms, rollAt } from '../render/bend';
 import { Backdrop } from '../render/Backdrop';
 import { Scenery } from '../world/Scenery';
-import { PlayerModel } from '../player/PlayerModel';
+import { CAST_KINDS, PlayerModel } from '../player/PlayerModel';
 import { Player } from '../player/Player';
 import { Track } from '../world/Track';
 import { ObstacleField, type Obstacle } from '../world/ObstacleField';
@@ -30,6 +30,8 @@ import { isFinale, roleOf, roundAtBeat, roundStartBeat, CHUNKS_PER_ROUND, PORTAL
 import type { ChunkItem } from '../world/Chunk';
 import { ShardField } from '../world/ShardField';
 import { Gates } from '../world/Gates';
+import { Ducks } from '../world/Ducks';
+import { Counters } from '../world/Counters';
 import { StrikeGates } from '../world/StrikeGates';
 import { BeatClock } from '../audio/BeatClock';
 import { AudioEngine } from '../audio/AudioEngine';
@@ -109,8 +111,6 @@ export class Game {
   private wallSide = 0;
   private wallTime = 0;
   /** Hinweis „an die Wand wischen“: in den ersten Runs je einmal. */
-  private wallHints = 0;
-  private wallHinted = false;
   private grindSpark = 0;
   private boostHints = 0;
   /** Aktuelle Runde (0 = erste). */
@@ -149,6 +149,16 @@ export class Game {
   private bossPopup = 0;
   /** Konter-Tore und Lichtspeere. */
   private readonly strikes = new StrikeGates();
+  private readonly counters = new Counters();
+  private readonly ducks = new Ducks();
+  /** Easter Eggs: letzte Tipps (Schwindel), verpasste Tore in Folge, Titel-Salto, Dickkopf. */
+  private readonly tapTimes = new Float32Array(TUNING.eggs.dizzyTaps);
+  private tapAt = 0;
+  private missRow = 0;
+  private titleFlip = 0;
+  private bigHead = false;
+  /** Zuletzt gezeigte Konter-Art (kommt nicht zweimal hintereinander). */
+  private castAt = 0;
   /** Sieg im Boss-Level: Bildschirm in … s (0 = nein). */
   private victoryIn = 0;
   /** Abgesprungene Panzerstufen, die schon zu sehen waren. */
@@ -175,6 +185,7 @@ export class Game {
   private readonly colTo = { sky: new THREE.Color(), fog: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color() };
   private readonly tmpCol = new THREE.Color();
   private readonly tmpV = new THREE.Vector3();
+  private readonly tmpH = new THREE.Vector3();
   private readonly shiftFx = new ShiftFX();
   private readonly origin = new THREE.Vector3();
   private t = 0;
@@ -252,7 +263,7 @@ export class Game {
 
     this.sparks.setColor(0xffc23a);
     scene.add(this.sparks.mesh);
-    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shards.mesh, this.gates.root, this.strikes.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh, this.trail.mesh);
+    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shards.mesh, this.gates.root, this.strikes.root, this.counters.root, this.ducks.mesh, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh, this.trail.mesh);
     scene.add(this.backdrop.sky, this.backdrop.skyline, this.scenery.root, this.bossRig.root, ...this.bossRig.worldParts);
     this.ambient = new Ambient(this.world.A.edge, this.world.B.edge);
     scene.add(this.ambient.points, this.groundFog.mesh);
@@ -411,6 +422,8 @@ export class Game {
       this.shards.clear();
       this.gates.clear();
       this.strikes.clear();
+      this.counters.clear();
+      this.ducks.clear();
       this.loop.timeScale = 1;
       this.dim.reset('A');
       // Kein Endgegner auf dem Titelbild
@@ -425,6 +438,7 @@ export class Game {
       this.audio.sfx?.setJet(0, false);
       this.audio.sfx?.setCollapse(100, false);
       const hexCss = (n: number): string => '#' + n.toString(16).padStart(6, '0');
+      this.screens.onPoke = DEBUG.eggs ? (n) => this.pokeHero(n) : null;
       this.screens.showTitle(
         { freeBest: this.save.data.bestScore, shards: this.save.data.shards, upcoming: UPCOMING_WORLDS, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, nameB: w.nameB, best: this.save.best(w.id), color: hexCss(w.A.edge), colorB: hexCss(w.B.edge), note: w.boss ? this.bossNote() : undefined })) },
         (world) => {
@@ -525,6 +539,10 @@ export class Game {
     this.shards.clear();
     this.gates.clear();
     this.strikes.clear();
+    this.counters.clear();
+    this.ducks.clear();
+    this.tapTimes.fill(-99);
+    this.missRow = 0;
     this.heldPortal.item = null;
     this.victoryIn = this.bossSlow = 0;
     this.shardCount = 0;
@@ -542,7 +560,6 @@ export class Game {
     this.lastLaneFrom = -1;
     this.lastLaneChange = -99;
     this.grinding = false;
-    this.wallHinted = false;
     this.wallTime = 0;
     this.wallSide = 0;
     this.grindTime = 0;
@@ -639,6 +656,7 @@ export class Game {
       }
       return;
     }
+    if (DEBUG.eggs) this.countTap();
     const threat = forcingThreat(list, this.player.occupiedLane, this.dim.active, this.speed);
     if (!this.dim.shift()) return;
     const perfect = isPerfectTime(threat);
@@ -975,7 +993,7 @@ export class Game {
     const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;
     const moveTo = item.type === 'mover' ? item.to![0] : -1;
     const moveDist = item.type === 'mover' ? (item.beat - item.moveBeat!) * m : 0;
-    this.obstacles.spawn(item.type, lanes, item.dim, len, z, this.dim.active, moveTo, moveDist, gearLane);
+    this.obstacles.spawn(item.type, lanes, item.dim, len, z, this.dim.active, moveTo, moveDist, gearLane, item.maw === true && DEBUG.maw);
   }
 
   private get score(): number {
@@ -1048,7 +1066,11 @@ export class Game {
   private updateTitle(dt: number): void {
     const b = this.model.body;
     b.rotation.y += dt * 0.8;
-    this.model.root.position.set(0, 0.5 + Math.sin(this.t * 2) * 0.12, 0);
+    // Easter Egg: Salto nach Antippen
+    this.titleFlip = Math.max(0, this.titleFlip - dt * 1.4);
+    const flip = 1 - this.titleFlip;
+    b.rotation.x = -Math.PI * 2 * flip * flip * (3 - 2 * flip);
+    this.model.root.position.set(0, 0.5 + Math.sin(this.t * 2) * 0.12 + Math.sin(Math.PI * this.titleFlip) * 1.1, 0);
     this.shadow.position.set(0, 0.02, 0);
     this.model.rhythm(this.t * 1.6, 0.2, 0);
     this.model.update(dt);
@@ -1083,6 +1105,8 @@ export class Game {
     if (this.player.wall !== 0) this.leaveWall(false);
     this.tricks.length = 0;
     this.crashes++;
+    if (this.ducks.scatter()) this.audio.sfx?.quack(4);
+    this.model.emote('wide', 1);
     this.rig.crash();
     this.hud.flashCrash();
     this.collapse.crash();
@@ -1132,6 +1156,7 @@ export class Game {
     this.gates.advance(dz);
     this.strikes.advance(dz, dt, -1);
     this.strikes.missed = 0;
+    this.updateCounters(dt);
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
     this.rig.update(dt, this.player.x, this.player.y, this.speed);
@@ -1178,6 +1203,7 @@ export class Game {
     this.gates.advance(dz);
     this.collectShards(this.shards.advance(dz, dt, p.x, p.y, p.wall === 0));
     this.updateStrikes(dz, dt);
+    if (DEBUG.eggs) this.updateDucks(dz, dt);
     this.updateGate(dz);
     this.tunnel.update(dz, dt);
     this.shiftFx.update(dt, dz);
@@ -1323,38 +1349,118 @@ export class Game {
     this.rig.land();
   }
 
-  /** Konter-Tore: durchfahren = Lichtspeer ins Auge. */
+  /** Konter-Tore: durchfahren = die Figur holt aus und greift an; der Schaden zählt beim Einschlag. */
+  private updateDucks(dz: number, dt: number): void {
+    const p = this.player;
+    this.ducks.update(dz, dt, p.x, p.y, p.wall !== 0 ? -1 : p.occupiedLane, p.wall);
+    const n = this.ducks.joined;
+    if (n === 0) return;
+    this.ducks.joined = 0;
+    this.audio.sfx?.quack(n);
+    this.model.emote('happy', 1.6);
+    this.hud.popup(n === 1 ? 'QUAK!' : n < TUNING.eggs.duck.max ? 'QUAK QUAK!' : 'ENTENGANG!', 'trick');
+  }
+
+  /** Zu viele Dimensionswechsel in kurzer Zeit: der Figur wird schwindlig (nur Mimik). */
+  private countTap(): void {
+    const E = TUNING.eggs;
+    this.tapTimes[this.tapAt] = this.runTime;
+    this.tapAt = (this.tapAt + 1) % E.dizzyTaps;
+    if (this.runTime - this.tapTimes[this.tapAt] > E.dizzyWindow) return;
+    this.tapTimes.fill(-99);
+    this.model.emote('dizzy', E.dizzyTime);
+    this.audio.sfx?.dizzy();
+    this.hud.popup('MIR IST SCHLECHT …', 'near');
+  }
+
+  /** Titelbild: die Figur reagiert auf Antippen. */
+  private pokeHero(n: number): string | null {
+    const E = TUNING.eggs;
+    const sfx = this.audio.sfx;
+    if (n % E.bigHeadPokes === 0) {
+      this.bigHead = !this.bigHead;
+      this.model.bigHead(this.bigHead);
+      this.model.emote('wide', 1.5);
+      sfx?.quack(3);
+      return this.bigHead ? 'DICKKOPF-MODUS!' : 'WIEDER NORMAL';
+    }
+    const k = n % E.bigHeadPokes;
+    if (k === 9) {
+      this.model.emote('dizzy', 2.4);
+      sfx?.dizzy();
+      return 'GLEICH PASSIERT WAS …';
+    }
+    if (k === 3 || k === 7) this.titleFlip = 1;
+    else this.model.cast(CAST_KINDS[k % CAST_KINDS.length]);
+    this.model.emote(k > 6 ? 'wide' : 'happy', 1.4);
+    sfx?.uiClick();
+    return k === 1 ? 'HEY!' : k === 5 ? 'DAS KITZELT!' : null;
+  }
+
   private updateStrikes(dz: number, dt: number): void {
     const S = this.strikes;
     const p = this.player;
     S.advance(dz, dt, p.wall !== 0 ? -1 : p.occupiedLane);
     if (S.missed > 0) {
+      this.missRow += S.missed;
       S.missed = 0;
       if (this.boss.alive) this.boss.miss();
+      if (DEBUG.eggs && this.missRow >= TUNING.eggs.yawnMisses && this.boss.alive) {
+        this.missRow = 0;
+        this.bossRig.yawn();
+        this.audio.sfx?.yawn();
+        this.hud.popup('*GÄHN*', 'near');
+      }
     }
     if (S.passed > 0) {
-      S.passed = 0;
+      S.passed = this.missRow = 0;
       if (this.boss.alive) {
         this.boss.counter();
-        this.save.data.hintStrikes++;
-        S.launch(p.x, p.y + 1.4, this.boss.spear);
+        this.strike();
         this.collapse.gain(TUNING.boss.spearCollapse);
         this.style += TUNING.boss.spearStyle;
         if (this.mode === 'free') this.hud.gain(TUNING.boss.spearStyle);
-        this.hud.flashShift('#ffffff', true);
-        this.jets.burst(p.x, 1.4, -0.5, 26, this.speed);
-        this.rig.kick();
         this.audio.sfx?.counter(this.boss.streak);
-        if (this.boss.streak >= 3) this.hud.popup(`KONTER ×${this.boss.streak}`, 'counter');
+        if (this.boss.streak % 5 === 0) this.hud.popup(`KONTER ×${this.boss.streak}`, 'counter');
       }
     }
-    S.updateSpears(dt, this.bossRig.eye(this.tmpV));
-    for (const d of S.impacts) {
-      this.audio.sfx?.spearHit();
+    this.updateCounters(dt);
+  }
+
+  /** Die Figur führt den Konter aus: vier Arten im Wechsel, für den letzten Schlag der große Strahl. */
+  private strike(): void {
+    const last = this.boss.finale && this.boss.onBrink;
+    this.castAt = (this.castAt + 1 + Math.floor(Math.random() * 2)) % CAST_KINDS.length;
+    const kind = DEBUG.cast ?? (last ? 'beam' : CAST_KINDS[this.castAt]);
+    const S = TUNING.strike;
+    this.counters.start(kind, this.boss.spear, this.model.cast(kind), 1 + Math.min(S.growthMax, Math.max(0, this.boss.streak - 1)) * S.growth);
+    this.audio.sfx?.charge();
+  }
+
+  /** Fliegende Konter weiterführen: Loslassen und Einschlag mit Ruck, Licht und Ton. */
+  private updateCounters(dt: number): void {
+    const C = this.counters;
+    C.update(dt, this.model.handWorld(this.tmpH), this.bossRig.eye(this.tmpV));
+    for (const k of C.released) {
+      if (k === 'beam') this.hud.flashShift('#ffffff', true);
+      this.jets.burst(this.player.x, this.player.y + 1.4, -0.6, 22, this.speed);
       this.rig.kick();
-      this.hurtBoss(d, true);
+      if (k === 'fist') this.rig.land();
+      if (k === 'beam') this.bossSlow = TUNING.boss.slowmo;
+      this.audio.sfx?.cast(k);
     }
-    S.impacts.length = 0;
+    C.released.length = 0;
+    for (const h of C.impacts) {
+      this.audio.sfx?.spearHit(h.kind === 'fist' || h.kind === 'beam');
+      this.rig.kick();
+      if (h.kind === 'fist' || h.kind === 'beam') {
+        this.rig.land();
+        this.hud.flashShift('#ffffff', false);
+      }
+      this.bossRig.jolt(h.kind, h.side);
+      this.hurtBoss(h.damage, true);
+    }
+    C.impacts.length = 0;
   }
 
   /** Riesenarme, Strahlen, Besiegt-Szene: Optik weiterlaufen lassen und auf Einschläge reagieren. */
@@ -1365,10 +1471,11 @@ export class Game {
     b.pace = b.frenzy > 0 ? 1 : Math.min(1, Math.max(0, (this.clock.beat - roundStartBeat(this.round)) / (PORTAL_SLOT * TUNING.chunk.beats)));
     const last = b.finale && b.onBrink;
     this.strikes.setGold(last);
+    this.counters.setGold(last || b.hp <= 0);
     if (last && !this.finaleShown) {
       // Der nächste Speer entscheidet
       this.finaleShown = true;
-      this.hud.banner('EIN SPEER NOCH', 'JETZT!', 'gold');
+      this.hud.banner('EIN TREFFER NOCH', 'JETZT!', 'gold');
       this.audio.sfx?.roar();
       this.rig.land();
     }
@@ -1384,6 +1491,11 @@ export class Game {
       this.rig.land();
       this.rig.kick();
       this.audio.sfx?.shockwave();
+    }
+    if (e.claps > 0) {
+      e.claps = 0;
+      this.rig.kick();
+      this.audio.sfx?.maw();
     }
     if (e.throws > 0) {
       e.throws = 0;
@@ -1507,6 +1619,10 @@ export class Game {
     this.style += TUNING.nearMiss.style * this.combo;
     this.hud.gain(TUNING.nearMiss.style * this.combo);
     this.audio.sfx?.nearMiss(lane < from ? -1 : 1);
+    if (DEBUG.eggs && o.type === 'dancer') {
+      this.model.emote('happy', 1.4);
+      this.hud.popup('HIGH FIVE!', 'trick');
+    }
   }
 
   /** Splitter: kleine Punkte, etwas Boost, ein Ton aus dem Akkord der Musik. */
@@ -1578,11 +1694,6 @@ export class Game {
     pr.lift = this.boost.active || p.invulnerable > 0;
     pr.wall = p.wall;
     const r = interact(this.pickups.active, pr, this.dim.active, this.pickups.result);
-    if (p.wall === 0 && (r.wallL || r.wallR) && !this.wallHinted && this.wallHints < TUNING.boost.hintRuns) {
-      this.wallHinted = true;
-      this.wallHints++;
-      this.hud.popup(r.wallL ? '← AN DIE WAND' : 'AN DIE WAND →', 'boost');
-    }
     if (p.wall !== 0) {
       // Seitenwand: Punkte und Boost laden, Funken an der Wand; Wand zu Ende (oder weg in dieser Dimension) → runter
       if (!(p.wall < 0 ? r.wallL : r.wallR)) this.leaveWall(true);
@@ -1702,9 +1813,7 @@ export class Game {
     // Erste Runs: „TIPPEN!“ als Hinweis
     const tap = this.save.data.hintShifts < DT.hintShifts && th !== null && th < 0.8;
     const jump = !tap && this.save.data.hintJumps < TUNING.obstacles.trapHints && this.trapAhead();
-    const near = this.strikes.nearest;
-    const gate = !tap && !jump && this.boss.alive && this.save.data.hintStrikes < TUNING.strike.hints && near < TUNING.strike.hintAt && near > 6;
-    this.hud.setHint(tap || jump || gate, jump ? '#ffd36a' : gate ? '#ffffff' : target, jump ? 'SPRINGEN!' : gate ? 'DURCHS TOR!' : 'TIPPEN!');
+    this.hud.setHint(tap || jump, jump ? '#ffd36a' : target, jump ? 'SPRINGEN!' : 'TIPPEN!');
   }
 
   /** Steht direkt vor dem Board eine Stachelfalle (oder Feuerlinie/Schockwelle) und ist es schon in der Sprung-Spur? */
@@ -1723,8 +1832,8 @@ export class Game {
     const beatPulse = 0.5 + 0.5 * Math.cos((this.clock.beat % 1) * Math.PI * 2);
     for (const o of list) {
       if (!o.crack) continue;
-      const dist = -(o.z + o.length / 2) - hl;
-      const t = this.speed > 0 ? dist / this.speed : 99;
+      const dist = (-(o.z + o.length / 2) - hl) * (o.maw ? TUNING.obstacles.waveFactor : 1);
+      const t = this.speed > 0 ? dist / (this.speed * (o.maw ? TUNING.obstacles.waveFactor : 1)) : 99;
       const show = !o.ghost && t < DT.crackWarn && dist > 0;
       o.crack.visible = show;
       if (!show || o.smashT >= 0) {

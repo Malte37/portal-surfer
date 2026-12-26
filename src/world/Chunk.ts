@@ -29,6 +29,8 @@ export interface ChunkItem {
   to?: number[];
   /** mover: Beat, an dem er die Spur wechselt (vor `beat`). */
   moveBeat?: number;
+  /** riftwall, nur Bosskampf Phase 3: rast als Schlund (Geisterkopf des Endgegners) heran statt als Portal zu stehen. Regeln wie Riss-Wand. */
+  maw?: boolean;
 }
 
 export interface ChunkDef {
@@ -79,6 +81,7 @@ export function validateChunk(c: ChunkDef): string[] {
     } else if (it.type === 'riftwall') {
       if (it.lanes) e.push(`${p}: riftwall hat keine lanes`);
       if (it.dim === 'both') e.push(`${p}: riftwall braucht A oder B`);
+      if (it.maw && c.phase !== 3) e.push(`${p}: Schlund nur in Phase 3 des Bosskampfs`);
     } else if (!validLanes(it.lanes)) e.push(`${p}: lanes ungültig`);
     if (it.type === 'gap') {
       const L = it.length ?? 0;

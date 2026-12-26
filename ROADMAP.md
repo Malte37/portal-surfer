@@ -112,6 +112,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
   - [x] Ein Kampf in drei Phasen (≈ 3 Minuten) mit sichtbarer Wut, Panzerbruch, Raserei; Musik steigert sich über alle Phasen
   - [x] Neue Attacken: Augenstrahl auf Spuren, Feuerlinie, Schockwelle, Meteore (Debug `laser=0`, `cut=0`, `wave=0`, `meteor=0`)
   - [x] Konter-Tore mit Lichtspeer (Debug `strike=0`), 24 neue Kampf-Abschnitte
+  - [x] Konter führt die Figur selbst aus: vier Arten plus Finalstrahl (Debug `cast=`)
+  - [x] Neue Attacke in Phase 3: Schlund (Debug `maw=0`)
+  - [x] Figur „Split“ überarbeitet: Kapuze mit Portalgesicht, Riss, Mimik
+  - [x] Easter Eggs (Debug `eggs=0`)
   - [x] Sieg-Bildschirm mit Zeit, Note und Bestzeit; keine Punkte-Rekorde mehr im Nexus-Level
 - [x] Kamera: Figur im unteren Drittel, Spring-Hindernisse in allen Welten etwas größer gezeichnet
 - [x] Figur überarbeitet: „Sternenwanderer“ mit Gesicht, Schal, Umhang und kreisenden Splittern
@@ -287,6 +291,10 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 26.12.2026: Schaden folgt einer Tempo-Linie (`TUNING.boss.pace…`): Auch perfekte Fahrer brechen den Panzer erst im hinteren Teil der Phase, damit der Sieg mit dem Höhepunkt der Musik zusammenfällt.
 - 26.12.2026: Nexus-Punkte: fester Siegbonus, in der Raserei steht der Punktestand still, alter Punkte-Rekord des Nexus-Levels wird gelöscht (war durch Farmen entstanden). Der Rekord im Freien Spiel bleibt.
 - 26.12.2026: Alte Nexus-Abschnitte (außer der Atempause) und Waggons im Nexus entfernt: Im Kampf soll jede Gefahr vom Boss kommen.
+- 26.12.2026: Figur zurück zum früheren Entwurf (Wunsch des Nutzers): runde Kapuze mit Portalgesicht statt menschlichem Gesicht, dafür Mimik über die Augen.
+- 26.12.2026: Hinweise „DURCHS TOR!“ und „AN DIE WAND“ entfernt (Nutzer: selbsterklärend), KONTER-Text nur noch bei jeder fünften Serie.
+- 26.12.2026: Der Schlund ist technisch eine Riss-Wand: gleiche faire Regeln, neu sind Ansage, Tempo und Aussehen. Ersetzt die Riss-Wände in Phase 3, dazu zwei neue Abschnitte.
+- 26.12.2026: Easter Eggs geben bewusst nichts, damit niemand sie farmen muss.
 
 ## Offene Fragen
 

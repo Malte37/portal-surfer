@@ -51,6 +51,12 @@ export interface DebugFlags {
   wave: boolean;
   meteor: boolean;
   strike: boolean;
+  /** Nexus, Phase 3: Schlund (maw=0: stattdessen normale Riss-Wand). */
+  maw: boolean;
+  /** Easter Eggs (eggs=0 aus). */
+  eggs: boolean;
+  /** Konter immer in dieser Art (cast=spear|blade|swarm|fist|beam). */
+  cast: 'spear' | 'blade' | 'swarm' | 'fist' | 'beam' | null;
   /** Nexus: Endgegner mit Lebensleiste (boss=0 aus). */
   boss: boolean;
   /** Splitter-Spur (shards=0 aus) und Takt-Tore (gates=0 aus). */
@@ -98,6 +104,9 @@ export function parseDebugFlags(search: string): DebugFlags {
     wave: p.get('wave') !== '0',
     meteor: p.get('meteor') !== '0',
     strike: p.get('strike') !== '0',
+    maw: p.get('maw') !== '0',
+    eggs: p.get('eggs') !== '0',
+    cast: (['spear', 'blade', 'swarm', 'fist', 'beam'] as const).find((k) => k === p.get('cast')) ?? null,
     boss: p.get('boss') !== '0',
     shards: p.get('shards') !== '0',
     gates: p.get('gates') !== '0',

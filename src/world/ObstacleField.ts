@@ -10,12 +10,12 @@ import { skinGhostMaterial, skinMaterial, skinView } from '../render/skin';
 import { visibleDim } from '../render/materials';
 import { gapMaterial, riftMembraneMaterial } from '../render/hazards';
 import { bendMaterial, bendTree } from '../render/bend';
-import { crestGeo, fireMaterial, laserWarnMaterial, lineGeo, stripGeo, waveMaterialFx } from '../render/bossfx';
+import { crestGeo, fireMaterial, laserWarnMaterial, lineGeo, mawGeo, mawMaterial, stripGeo, waveMaterialFx } from '../render/bossfx';
 import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
 import type { ObstacleSkins, WorldConfig } from './worlds/WorldConfig';
 
-type PieceKind = Exclude<ObstacleType, 'laser' | 'cut'> | 'laserWarn' | 'laserFire' | 'cutFire' | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase' | 'trapBase' | 'trapMark';
+type PieceKind = Exclude<ObstacleType, 'laser' | 'cut'> | 'maw' | 'laserWarn' | 'laserFire' | 'cutFire' | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase' | 'trapBase' | 'trapMark';
 
 /** Hohe Hindernisse, die nach dem Vorbeifahren vor der Kamera versinken. */
 const SINKS = new Set<ObstacleType>(['wall', 'mover', 'marble', 'tentacle', 'gear', 'trap', 'claw', 'long', 'dancer', 'meteor']);
@@ -38,6 +38,8 @@ export interface Obstacle extends ObstacleData {
   crack: THREE.Mesh | null;
   /** Düsen-Flackern schon ausgelöst. */
   warned: boolean;
+  /** Riss-Wand als Schlund (Bosskampf). */
+  maw: boolean;
   /** mover: Zielspur, Abstand (m) der Vorderkante, ab dem er wechselt, Fortschritt. */
   moveTo: number;
   moveDist: number;
@@ -130,6 +132,7 @@ export class ObstacleField {
   /** Mover dieser Welt ist eine Kugel und rollt. */
   private moverRolls = false;
   /** Licht der Boss-Attacken (Zielspur, Feuer, Schockwelle). */
+  private readonly mawMats = { A: mawMaterial(false), B: mawMaterial(false), ghostA: mawMaterial(true), ghostB: mawMaterial(true) };
   private readonly fxMats = { warn: laserWarnMaterial(), fire: fireMaterial(), wave: waveMaterialFx() };
   /** Lange Hindernisse dieser Welt brennt der Augenstrahl in die Straße (sie wachsen erst dann hoch). */
   private beamLong = false;
@@ -320,6 +323,7 @@ export class ObstacleField {
       m.frustumCulled = false;
       return m;
     };
+    const maw = mawGeo();
     const tailGeo = stripGeo(1.7, 1.3).rotateX(Math.PI / 2).scale(1, 9, 1).translate(0, 5.6, 0);
     this.pools = {
       low: new Pool(mk(skins.low, this.skinMats.both, undefined, lowRift, [LANE_W * 1.05, O.lowDepth + 1.6]), 12),
@@ -361,6 +365,14 @@ export class ObstacleField {
       laserFire: new Pool(flat(stripGeo(LANE_W * 0.98, O.laserFlame), this.fxMats.fire, 2), 6),
       cutFire: new Pool(flat(lineGeo(LANE_W * 3 + 0.8, O.cutHeight, O.cutDepth), this.fxMats.fire, 2), 3),
       wave: new Pool(flat(crestGeo(LANE_W * 3 + 5, O.waveHeight, 1.6), this.fxMats.wave, 2), 3),
+      maw: new Pool(() => {
+        const m = flat(maw, this.mawMats.A, 6)();
+        const crack = new THREE.Mesh(crackGeo, new THREE.MeshBasicMaterial({ color: PALETTE.danger, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        crack.visible = false;
+        m.add(crack);
+        m.userData.crack = crack;
+        return m;
+      }, 3),
       marbleMark: new Pool(() => {
         const m = mk(hitGeo, this.targetMat)();
         m.renderOrder = 3;
@@ -450,6 +462,8 @@ export class ObstacleField {
     (this.skinGhost.B.uniforms.uColor.value as THREE.Color).setHex(B.ghost);
     this.riftBase.A.setHex(B.ghost);
     this.riftBase.B.setHex(A.ghost);
+    for (const m of [this.mawMats.A, this.mawMats.ghostB]) (m.uniforms.uColor.value as THREE.Color).setHex(B.ghost);
+    for (const m of [this.mawMats.B, this.mawMats.ghostA]) (m.uniforms.uColor.value as THREE.Color).setHex(A.ghost);
     this.gapWallMats.A.color.setHex(B.ghost);
     this.gapWallMats.B.color.setHex(A.ghost);
     (this.membraneMats.A.uniforms.uOther.value as THREE.Color).setHex(B.ghost);
@@ -457,9 +471,9 @@ export class ObstacleField {
   }
 
   /** gearLane: beim Zahnrad die offene Spur (lanes = alle anderen). */
-  spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0, gearLane = -1): void {
+  spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0, gearLane = -1, maw = false): void {
     const o: Obstacle = this.free.pop() ?? {
-      type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
+      type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false, maw: false,
       moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false, gearLane: -1, gearStep: 0, struck: false,
     };
     o.gearLane = type === 'gear' || type === 'marble' || type === 'seesaw' || type === 'trap' || type === 'claw' || type === 'dancer' || type === 'sweep' || type === 'cut' ? gearLane : -1;
@@ -477,6 +491,7 @@ export class ObstacleField {
     o.z = z;
     o.length = obstacleLength(type, length);
     o.hit = o.warned = false;
+    o.maw = maw;
     o.switchAt = -1;
     o.crack = null;
     o.pieces.length = o.kinds.length = 0;
@@ -513,8 +528,13 @@ export class ObstacleField {
       return m;
     };
     if (type === 'riftwall') {
-      const m = add('riftwall', 0, 0, 0);
+      const m = add(maw ? 'maw' : 'riftwall', 0, 0, 0);
       o.crack = m.userData.crack as THREE.Mesh;
+      if (maw && dim !== 'both') {
+        m.userData.solid = this.mawMats[dim];
+        m.userData.ghost = dim === 'A' ? this.mawMats.ghostA : this.mawMats.ghostB;
+        this.updateMaw(o);
+      }
     } else if (type === 'gear') {
       // Ein Riesenrad über alle Spuren, Achse hoch oben; Leuchtmarke in der offenen Spur
       add('gear', 0, O.gearAxle, 0);
@@ -624,7 +644,7 @@ export class ObstacleField {
   private setGhost(o: Obstacle, ghost: boolean): void {
     o.ghost = ghost;
     for (const m of o.pieces) {
-      const gm = o.dim === 'both' ? null : m.userData.skinned ? this.skinGhost[o.dim] : this.ghostMats[o.dim];
+      const gm = o.dim === 'both' ? null : m.userData.ghost ? (m.userData.ghost as THREE.Material) : m.userData.skinned ? this.skinGhost[o.dim] : this.ghostMats[o.dim];
       m.material = ghost && gm ? gm : (m.userData.solid as THREE.Material);
       const mem = m.userData.membrane as THREE.Mesh | undefined;
       if (mem) mem.visible = !ghost;
@@ -704,6 +724,7 @@ export class ObstacleField {
       if (o.type === 'dancer' && o.smashT < 0 && dt > 0) this.updateDancer(o, dz / dt);
       if (o.type === 'sweep' && o.smashT < 0) this.updateSweep(o);
       if (o.smashT < 0) {
+        if (o.maw) this.updateMaw(o);
         if (o.type === 'laser') this.updateLaser(o);
         else if (o.type === 'cut') this.updateCut(o);
         else if (o.type === 'wave') this.updateWave(o);
@@ -1045,6 +1066,18 @@ export class ObstacleField {
     m.scale.y = 0.2 + 0.8 * grow;
   }
 
+  /** Schlund: löst sich vom Endgegner, wächst und rast schneller als die Straße heran, trifft genau auf dem Beat ein. */
+  private updateMaw(o: Obstacle): void {
+    const m = o.pieces[0];
+    const seen = o.z < 0 ? o.z * O.waveFactor : o.z;
+    m.visible = seen > -O.mawFrom;
+    m.userData.offset = seen - o.z;
+    const k = Math.min(1, Math.max(0, (seen + O.mawFrom) / 46));
+    m.scale.setScalar(0.35 + 0.65 * k);
+    m.position.y = 17 * (1 - k) * (1 - k);
+    m.position.x = Math.sin(seen * 0.16) * 0.35;
+  }
+
   /** Meteor: Zielring auf der Spur, dann fliegt der Brocken vom Endgegner im Bogen heran und bleibt als Wand liegen. */
   private updateMeteor(o: Obstacle, dt: number): void {
     const d = -o.z;
@@ -1155,7 +1188,7 @@ export class ObstacleField {
     return [
       ...Object.values(this.ghostMats), ...Object.values(this.skinGhost), ...Object.values(this.skinMats),
       ...Object.values(this.riftMats), ...Object.values(this.gapWallMats), this.blinkMat, this.markMat,
-      this.targetMat, ...Object.values(this.fxMats),
+      this.targetMat, ...Object.values(this.fxMats), ...Object.values(this.mawMats),
       ...Object.values(this.gapMats), ...Object.values(this.membraneMats),
     ];
   }

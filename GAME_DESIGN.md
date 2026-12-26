@@ -177,7 +177,7 @@ Kombinationen, die Spaß machen: Riss-Wand A → Riss-Wand B direkt dahinter (Do
 |---|---|---|
 | 1 „Erwachen“ | 23–25 m/s | Krallenschlag, Meteore, einfacher Augenstrahl, Armschwung – gut zu lernen |
 | 2 „Der Zorn“ | 28–31 m/s | dazu Schockwelle und Feuerlinie |
-| 3 „Letzter Kampf“ | 33–36 m/s | alles dicht hintereinander, schwenkender Augenstrahl – fordernd, mit Übung schaffbar |
+| 3 „Letzter Kampf“ | 33–36 m/s | dazu der Schlund; alles dicht hintereinander, schwenkender Augenstrahl – fordernd, mit Übung schaffbar |
 
 Steht er danach noch, folgt **„Raserei“** (schneller, seine Treffer zählen mehr, keine Punkte mehr), bis einer fällt.
 
@@ -188,10 +188,11 @@ Steht er danach noch, folgt **„Raserei“** (schneller, seine Treffer zählen 
   - **Feuerlinie:** Der Strahl zieht eine brennende Linie quer über die Straße → springen.
   - **Schockwelle:** beide Fäuste gleichzeitig, eine Welle rollt schneller als die Straße an → springen.
   - **Meteore:** Er wirft glühende Weltentrümmer, ein Zielring zeigt die Spur → ausweichen.
-- **Konter-Tore:** Nach den Attacken steht auf einer Spur ein leuchtender Bogen (links Orange, rechts Türkis, Speer-Zeichen, Lichtsäule), oft auf der riskanteren Spur. Durchfahren = Split schleudert sofort einen **Lichtspeer** ins Auge. Verpassen kostet nichts, der Kampf dauert nur länger. Konter in Serie treffen härter. Alle Tore eines Abschnitts sind auf einem Weg erreichbar (geprüft).
+  - **Schlund (nur Phase 3):** Er klatscht die Hände zusammen, ein riesiger Geisterkopf mit offenem Maul rast über alle Spuren heran. Er existiert nur in einer Dimension → **tippen**. Der Wirbel im Rachen hat die Farbe der rettenden Dimension. Kommt auch als Doppelbiss (A, dann B).
+- **Konter-Tore:** Nach den Attacken steht auf einer Spur ein leuchtender Bogen (links Orange, rechts Türkis, Speer-Zeichen, Lichtsäule), oft auf der riskanteren Spur. Durchfahren = **Split greift selbst an**: Energie sammelt sich in der Hand, die Figur holt sichtbar aus und lässt los. Vier Angriffe im Wechsel: **Speerwurf**, **Klingenwirbel** (Drehung, Sichel im Bogen), **Splitterschwarm** (sieben Kometen), **Riesenfaust** (Haken; ein Riss läuft über die Straße, die Faust trifft ihn von unten). Je länger die Serie, desto größer. Verpassen kostet nichts, der Kampf dauert nur länger. Konter in Serie treffen härter. Alle Tore eines Abschnitts sind auf einem Weg erreichbar (geprüft).
 - Nur Konter schaden ihm richtig; Perfects, Ringe und Boost-Durchbrüche ein wenig. Crashs heilen ihn etwas.
 - **Panzer:** Lebensleiste mit drei Teilen, einer pro Phase. Ist ein Teil leer, bricht Panzer ab (Zeitlupe, Platten fliegen, glühende Wunden bleiben), der Kollaps weicht.
-- **Letzter Schlag:** Er fällt nur im Finale der dritten Phase (oder in der Raserei) durch einen Konter; vorher wankt er. Dann „JETZT!“ und die Tore leuchten golden.
+- **Letzter Schlag:** Er fällt nur im Finale der dritten Phase (oder in der Raserei) durch einen Konter; vorher wankt er. Dann „JETZT!“ und die Tore leuchten golden; der letzte Konter ist ein großer Strahl aus beiden Händen.
 - **Wut sichtbar:** Mit Phase und Schaden färben sich Figur und Himmel rot, Flammen lodern um den Kopf, Blitze zucken, er zittert, schlägt schneller zu und kommt näher.
 - **Besiegt:** Maske zerreißt, Arme fallen, alle Hindernisse zerbrechen. **Level:** Sieg-Bildschirm mit Kampfzeit, Kontern, Crashs, Note (S/A/B/C) und Bestzeit. **Freies Spiel:** Siegesrunde mit Ringen, dann durchs Portal weiter.
 - **Punkte:** Das Nexus-Level hat keinen Punkte-Rekord, sondern Bestzeit und Note. Der Sieg gibt feste 2.500 Punkte (ohne Kombo) – farmen lohnt sich nicht.
@@ -208,7 +209,7 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 - **Fern-Kulissen als gemalte 2D-Ebenen** (Riesenmonster, Burgen, Himmel) mit Parallax – hier kommen KI-Bilder des Nutzers zum Einsatz.
 - Partikel: Düsenstrahl, Funken beim Grinden, Glitch-Splitter beim Kollaps.
 - Speedlines, Radial-Blur beim Boost, Farbsaum beim Dimensionssprung.
-- **Figur „Split“, der Sternenwanderer:** schlanker Reisender zwischen den Dimensionen mit menschlichen Proportionen – eine Körperhälfte hell, die andere indigo. Mütze mit zwei langen Zipfeln, Spitzen in den Farben beider Dimensionen; darunter ein halb verschattetes Gesicht mit silbernem Haar, einem orangen und einem türkisen Leuchtauge und Leuchtzeichen auf der Haut. Langer Schal und geteilter Umhang (mit leuchtendem Sternbild) wehen im Fahrtwind, kleine Splitter kreisen um ihn. Beim Dimensionssprung tauschen die Hälften die Farben.
+- **Figur „Split“:** kompakte, bauschige Figur aus zwei Dimensionen – eine Körperhälfte hell, die andere indigo, dazwischen ein leuchtender Zickzack-Riss. Runde Kapuze mit zwei langen, geringelten Zipfeln und Kristallspitzen; statt eines Gesichts ein Portal voller Sterne mit einem türkisen und einem orangen Leuchtauge. Die Augen zeigen Stimmung (ruhig, grimmig, fröhlich, erschrocken, schwindlig). Steppjacke, Handschuhe, Knieflicken, wehender Schal, auf dem Rücken schwebt ein Riss-Kern. Beim Dimensionssprung tauschen die Hälften die Farben.
 
 **Stilregeln („Zwei Lichter, ein Comic“)** – gelten für jede Welt:
 
@@ -257,6 +258,16 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 - „Kamerazittern aus“ für Leute, denen schnell übel wird.
 - Gefahr ist nicht nur Farbe, sondern auch Form (Zacken, Pulsieren) – farbenblindfreundlich.
 
-## 15. Nicht in Version 1
+## 15. Easter Eggs
+
+Kleine Überraschungen ohne Einfluss auf Punkte, Fairness oder Fortschritt. Das Spiel erklärt sie nicht.
+
+- **Titelbild:** Figur antippen → sie reagiert (Angriffsposen, Salto, schwindlig), nach 10 Tipps Dickkopf-Modus (bleibt bis zum nächsten Mal). Logo 5× antippen → „SURFAL PORTER“.
+- **Enten:** Ab und zu surft eine Quietsche-Ente mit Sonnenbrille am Straßenrand. Auf der Randspur daneben vorbei → sie schließt sich an (bis zu drei, „ENTENGANG!“). Bei einem Crash stieben sie davon.
+- **Schwindlig:** sehr schnell hintereinander tippen → Spiralaugen.
+- **High Five:** im letzten Moment an einem Tänzer vorbei.
+- **Gähnen:** Wer drei Konter-Tore hintereinander verpasst, langweilt den Endgegner.
+
+## 16. Nicht in Version 1
 
 Multiplayer, Online-Bestenliste, Accounts, Werbung, In-App-Käufe, Story-Zwischensequenzen, freies Lenken, Controller-Support.

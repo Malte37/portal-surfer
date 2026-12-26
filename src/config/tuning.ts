@@ -136,6 +136,8 @@ export const TUNING = {
     waveHeight: 1.0,
     waveFactor: 1.7,
     waveFrom: 78,
+    /** Schlund (Riss-Wand der Phase 3): rast wie die Schockwelle heran, ab hier (sichtbarer Abstand) löst er sich vom Endgegner. */
+    mawFrom: 128,
     /** meteor: Zielring ab, fliegt ab, schlägt ein bei; Trümmer bleiben als Wand liegen. */
     meteorDepth: 1.4,
     meteorMarkAt: 96,
@@ -364,7 +366,23 @@ export const TUNING = {
   },
   /** Boss im Nexus: Schaden (Anteil der Lebensleiste) je Aktion, Belohnung für den Sieg. */
   /** Konter-Tor: Höhe, Pfeile davor (m), wächst zwischen diesen Abständen auf, Flugzeit des Speers (s), Hinweis in den ersten … Toren. */
-  strike: { height: 3.3, runway: 16, showFrom: 74, showTo: 56, flight: 0.42, hints: 4, hintAt: 34 },
+  strike: {
+    height: 3.3,
+    runway: 16,
+    showFrom: 74,
+    showTo: 56,
+    /** Angriffe der Figur: s bis zum Loslassen, Dauer der Bewegung, Flugzeit bis zum Einschlag. */
+    cast: {
+      spear: { release: 0.24, total: 0.6, flight: 0.4 },
+      blade: { release: 0.3, total: 0.62, flight: 0.55 },
+      swarm: { release: 0.26, total: 0.62, flight: 0.72 },
+      fist: { release: 0.25, total: 0.66, flight: 0.5 },
+      beam: { release: 0.34, total: 1.5, flight: 0.75 },
+    },
+    /** Serie: je Konter so viel größer, höchstens so oft. */
+    growth: 0.1,
+    growthMax: 5,
+  },
   boss: {
     /** Ein Kampf am Stück: drei Phasen zu je einer Runde (≈ 57 s). Tempo gehört dem Kampf, nicht der Rundenzahl. */
     phases: [
@@ -524,6 +542,31 @@ export const TUNING = {
     /** Tag-Dimension (B): Belichtung und Bloom-Anteil, damit Pastell nicht ausbrennt. */
     exposureDay: 0.78,
     bloomDay: 0.45,
+  },
+  /** Easter Eggs: nur Spaß, ohne Wirkung auf Punkte oder Fairness. */
+  eggs: {
+    duck: {
+      first: 22, // s im Lauf bis zur ersten Ente
+      every: [28, 50] as const, // s dazwischen
+      ahead: 95, // m
+      x: 4.55, // m neben der Mitte (über dem Straßenrand)
+      max: 3, // Küken im Gefolge
+      size: 0.6,
+      behind: 0.9, // m hinter dem Board
+      gap: 0.9, // m
+      follow: 7, // 1/s
+    },
+    /** So viele Tipps in so vielen Sekunden machen schwindlig. */
+    dizzyTaps: 8,
+    dizzyWindow: 2.4,
+    dizzyTime: 2.6, // s
+    /** So viele verpasste Konter-Tore hintereinander, und der Endgegner gähnt. */
+    yawnMisses: 3,
+    yawnTime: 1.9, // s
+    /** Titelbild: Tipps auf die Figur bis zum Dickkopf, Tipps aufs Logo bis zum Buchstabendreher. */
+    bigHeadPokes: 10,
+    bigHead: 1.75,
+    logoTaps: 5,
   },
   /** Splitter: seltene kleine Gruppen auf dem sicheren Weg, am liebsten im Sprungbogen (Währung für die Garage). */
   shards: {

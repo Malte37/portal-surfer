@@ -1,0 +1,18 @@
+{
+  "id": "nexus_p3_maw",
+  "world": "nexus",
+  "difficulty": 4,
+  "phase": 3,
+  "beats": 16,
+  "items": [
+    {"beat": 2.5, "type": "riftwall", "dim": "A", "maw": true},
+    {"beat": 4.5, "type": "riftwall", "dim": "B", "maw": true},
+    {"beat": 6, "type": "meteor", "dim": "both", "lanes": [1, 2]},
+    {"beat": 7, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 8.5, "type": "claw", "dim": "both", "lanes": [1]},
+    {"beat": 10, "type": "riftwall", "dim": "A", "maw": true},
+    {"beat": 12, "type": "meteor", "dim": "both", "lanes": [0, 2]},
+    {"beat": 13, "type": "strike", "dim": "both", "lanes": [0]},
+    {"beat": 14.5, "type": "meteor", "dim": "both", "lanes": [1]}
+  ]
+}

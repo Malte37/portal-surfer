@@ -1,4 +1,4 @@
-// Konter-Tore: leuchtender Bogen auf EINER Spur (links Orange, rechts Türkis, wie die Portale). Wer hindurchfährt, schleudert einen Lichtspeer ins Auge des Endgegners.
+// Konter-Tore: leuchtender Bogen auf EINER Spur (links Orange, rechts Türkis, wie die Portale). Wer hindurchfährt, löst einen Konterangriff der Figur aus (Counters.ts).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config/palette';
@@ -16,13 +16,6 @@ interface Gate {
   /** 0..1: durchfahren → platzt auf. */
   burst: number;
 }
-interface Spear {
-  mesh: THREE.Mesh;
-  t: number;
-  from: THREE.Vector3;
-  damage: number;
-}
-
 /** aK: 0 = Bogen, 1 = Fläche, 2 = Pfeile am Boden, 3 = Lichtsäule. aQ = Lage im Teil. */
 function tag(g: THREE.BufferGeometry, kind: number, q: (x: number, y: number, z: number) => [number, number]): THREE.BufferGeometry {
   const n = g.index ? g.toNonIndexed() : g;
@@ -66,18 +59,12 @@ const glow = { transparent: true, depthWrite: false, blending: THREE.CustomBlend
 
 export class StrikeGates {
   readonly root = new THREE.Group();
-  /** Seit dem letzten Bild durchfahren / verpasst / Speere eingeschlagen (Schaden je Speer in `impacts`). */
+  /** Seit dem letzten Bild durchfahren / verpasst. */
   passed = 0;
   missed = 0;
-  readonly impacts: number[] = [];
-  /** Abstand zum nächsten Tor (m), 999 = keins. */
-  nearest = 999;
   private readonly gates: Gate[] = [];
-  private readonly spears: Spear[] = [];
   /** 1 = nächster Treffer ist der letzte: Tore in Gold. */
   private readonly gold = { value: 0 };
-  private readonly head = new THREE.Vector3();
-  private readonly tail = new THREE.Vector3();
 
   constructor() {
     const geo = gateGeo();
@@ -127,35 +114,6 @@ export class StrikeGates {
       this.root.add(mesh);
       this.gates.push({ mesh, lane: 1, z: 0, on: false, burst: 0 });
     }
-    // Speer: gekreuzte Klingen entlang +z (0 = Ende, 1 = Spitze)
-    const blade = (): THREE.BufferGeometry => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0.82, 0, 0, 1, 0, 0, 0, 0, 0, 1, -1, 0, 0.82], 3));
-      return g;
-    };
-    const sg = mergeGeometries([blade(), blade().rotateZ(Math.PI / 2), blade().rotateZ(Math.PI / 4), blade().rotateZ(-Math.PI / 4)])!;
-    for (let i = 0; i < 4; i++) {
-      const mat = new THREE.ShaderMaterial({
-        ...glow,
-        uniforms: { ...bendUniforms, uGold: this.gold },
-        vertexShader: `${BEND_GLSL} varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * bendWorld(modelMatrix * vec4(position, 1.0)); }`,
-        fragmentShader: /* glsl */ `
-          uniform float uGold; varying vec3 vP;
-          void main() {
-            float w = clamp(length(vP.xy) * 1.2, 0.0, 1.0);
-            vec3 c = mix(mix(vec3(1.0, 0.55, 0.15), vec3(0.3, 0.95, 1.0), vP.z), vec3(1.0, 0.8, 0.2), uGold * 0.8);
-            float a = smoothstep(0.0, 0.7, vP.z) * (1.0 - w * 0.6);
-            gl_FragColor = vec4(mix(vec3(1.0), c, smoothstep(0.05, 0.6, w)) * a, a * 0.6);
-            #include <colorspace_fragment>
-          }`,
-      });
-      const mesh = new THREE.Mesh(sg, mat);
-      mesh.visible = false;
-      mesh.frustumCulled = false;
-      mesh.renderOrder = 13;
-      this.root.add(mesh);
-      this.spears.push({ mesh, t: -1, from: new THREE.Vector3(), damage: 0 });
-    }
   }
 
   spawn(lane: number, z: number): void {
@@ -174,7 +132,6 @@ export class StrikeGates {
 
   /** lane = Spur des Spielers (−1 = an der Wand). Zählt in jeder Höhe – auch im Sprung. */
   advance(dz: number, dt: number, lane: number): void {
-    this.nearest = 999;
     for (const g of this.gates) {
       if (!g.on) continue;
       const before = g.z;
@@ -195,7 +152,6 @@ export class StrikeGates {
         g.mesh.visible = false;
         continue;
       }
-      if (g.z < 0) this.nearest = Math.min(this.nearest, -g.z);
       const show = Math.min(1, Math.max(0, (S.showFrom + g.z) / (S.showFrom - S.showTo)));
       const m = g.mesh;
       m.visible = show > 0;
@@ -208,51 +164,11 @@ export class StrikeGates {
     }
   }
 
-  /** Lichtspeer los: vom Board zum Auge. */
-  launch(x: number, y: number, damage: number): void {
-    const s = this.spears.find((q) => q.t < 0) ?? this.spears[0];
-    s.t = 0;
-    s.damage = damage;
-    s.from.set(x, y, -1);
-  }
-
-  updateSpears(dt: number, eye: THREE.Vector3): void {
-    for (const s of this.spears) {
-      if (s.t < 0) continue;
-      s.t += dt / S.flight;
-      if (s.t >= 1) {
-        s.t = -1;
-        s.mesh.visible = false;
-        this.impacts.push(s.damage);
-        continue;
-      }
-      this.pointAt(s, Math.max(0, s.t - 0.24), eye, this.tail);
-      this.pointAt(s, s.t, eye, this.head);
-      s.mesh.visible = true;
-      s.mesh.position.copy(this.tail);
-      s.mesh.lookAt(this.head);
-      const w = 0.35 + 2.4 * s.t;
-      s.mesh.scale.set(w, w, Math.max(0.1, this.head.distanceTo(this.tail)));
-    }
-  }
-
-  /** Flugbahn: erst flach nach vorn, dann hinauf ins Auge. */
-  private pointAt(s: Spear, t: number, eye: THREE.Vector3, out: THREE.Vector3): void {
-    const k = Math.pow(t, 1.35);
-    out.lerpVectors(s.from, eye, k);
-    out.y += Math.sin(k * Math.PI) * 3;
-  }
-
   clear(): void {
     for (const g of this.gates) {
       g.on = false;
       g.mesh.visible = false;
     }
-    for (const s of this.spears) {
-      s.t = -1;
-      s.mesh.visible = false;
-    }
-    this.passed = this.missed = this.impacts.length = 0;
-    this.nearest = 999;
+    this.passed = this.missed = 0;
   }
 }

@@ -1,0 +1,19 @@
+{
+  "id": "nexus_p3_devour",
+  "world": "nexus",
+  "difficulty": 5,
+  "phase": 3,
+  "beats": 16,
+  "items": [
+    {"beat": 2, "type": "riftwall", "dim": "B", "maw": true},
+    {"beat": 3.5, "type": "riftwall", "dim": "A", "maw": true},
+    {"beat": 5, "type": "meteor", "dim": "both", "lanes": [0, 1]},
+    {"beat": 6, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 7, "type": "claw", "dim": "both", "lanes": [0]},
+    {"beat": 9, "type": "riftwall", "dim": "B", "maw": true},
+    {"beat": 10.5, "type": "riftwall", "dim": "A", "maw": true},
+    {"beat": 12, "type": "laser", "dim": "both", "lanes": [0, 1], "length": 1.0},
+    {"beat": 14, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 14.5, "type": "meteor", "dim": "both", "lanes": [2]}
+  ]
+}

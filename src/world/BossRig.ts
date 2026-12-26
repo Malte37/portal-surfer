@@ -6,6 +6,7 @@ import { TUNING } from '../config/tuning';
 import { BEND_GLSL, bendUniforms } from '../render/bend';
 import { visibleDim } from '../render/materials';
 import { skinMaterial, skinView } from '../render/skin';
+import type { CastKind } from '../player/PlayerModel';
 import type { Obstacle } from './ObstacleField';
 import { BOSS_BONE, BOSS_EYE_Y, buildBossParts } from './worlds/nexusArt';
 
@@ -20,6 +21,8 @@ const BEAMS = 4;
 
 /** Was im Bild passiert ist (Kamera, Ton, Anzeige) – das Spiel holt es ab. */
 export interface RigEvents {
+  /** Hände schlagen zusammen: der Schlund löst sich. */
+  claps: number;
   slams: number;
   /** Strahl zündet. */
   beams: number;
@@ -34,7 +37,7 @@ export interface RigEvents {
 }
 
 /** Was der Arm gerade tut: zuschlagen, mit beiden Fäusten die Welle auslösen, Trümmer werfen. */
-type ArmMove = 'slam' | 'wave' | 'throw';
+type ArmMove = 'slam' | 'wave' | 'throw' | 'clap';
 type ArmMode = 'idle' | 'windup' | 'slam' | 'hold' | 'back';
 
 interface Arm {
@@ -64,7 +67,7 @@ interface Loose {
 
 export class BossRig {
   readonly root = new THREE.Group();
-  readonly events: RigEvents = { slams: 0, beams: 0, aims: 0, waves: 0, throws: 0, exploded: false };
+  readonly events: RigEvents = { claps: 0, slams: 0, beams: 0, aims: 0, waves: 0, throws: 0, exploded: false };
   /** 0 = tot/weg, sonst Sekunden seit dem Todestreffer. */
   private deadT = -1;
   private introT = -1;
@@ -91,6 +94,8 @@ export class BossRig {
   private lastArm = 0;
   private time = 0;
   private recoil = 0;
+  /** Wucht des letzten Konters: seitlich (m), hoch (m), Kippen (rad). */
+  private readonly joltV = new THREE.Vector3();
   private hitGlow = 0;
   private charge = 0;
   private shudder = 0;
@@ -316,7 +321,7 @@ export class BossRig {
     this.prepare();
     this.resetPose();
     this.setArmor(broken);
-    this.deadT = -1;
+    this.deadT = this.yawnT = -1;
     this.introT = fresh ? 0 : R.intro;
     this.root.visible = true;
   }
@@ -363,6 +368,12 @@ export class BossRig {
     return this.deadT >= 0 && this.deadT < R.explodeAt;
   }
 
+  /** Kopf reagiert auf die Art des Konters: Klinge reißt ihn herum, Faust wirft ihn nach oben. side = Richtung. */
+  jolt(kind: CastKind, side: number): void {
+    const [x, y, r] = JOLT[kind];
+    this.joltV.set(x * side, y, r * side);
+  }
+
   hit(strong: boolean): void {
     this.hitGlow = 1;
     this.recoil = Math.min(1, this.recoil + (strong ? 1 : 0.4));
@@ -383,6 +394,7 @@ export class BossRig {
     const O = TUNING.obstacles;
     const v = Math.max(1, speed);
     switch (o.type) {
+      case 'riftwall': return o.maw ? (-o.z * O.waveFactor - O.mawFrom) / (v * O.waveFactor) : NaN;
       case 'claw': return (-o.z - O.clawRiseFrom) / v;
       case 'sweep': return (-o.z - O.sweepShowAt) / v;
       case 'long': return (-o.z - O.longRiseFrom) / v;
@@ -411,6 +423,8 @@ export class BossRig {
       if (o.type === 'cut') this.startBeam(LANES[1], o);
       else if (eye) {
         for (let l = 0; l < 3; l++) if (o.lanes & (1 << l)) this.startBeam(LANES[l], o);
+      } else if (o.maw) {
+        for (const arm of this.arms) this.strike(arm, 'clap', time, arm.s * 7, O.mawFrom - 6);
       } else if (o.type === 'wave') {
         for (const arm of this.arms) this.strike(arm, 'wave', time, arm.s * 11, O.waveFrom);
       } else {
@@ -431,7 +445,7 @@ export class BossRig {
     arm.t = 0;
     arm.wind = Math.max(0.12, time - R.slam);
     arm.from.copy(arm.pos);
-    arm.aim.set(x, move === 'throw' ? 36 : R.slamY, -dist - BASE_Z);
+    arm.aim.set(x, move === 'throw' ? 36 : move === 'clap' ? BOSS_EYE_Y - 8 : R.slamY, -dist - BASE_Z);
   }
 
   private readonly beamObs: (Obstacle | null)[] = Array.from({ length: BEAMS }, () => null);
@@ -522,7 +536,9 @@ export class BossRig {
       const t = clamp01(a.t / a.wind);
       const k = 1 - (1 - t) * (1 - t);
       // Hoch hinaus, Klauen gespreizt
-      this.w.set(a.aim.x + a.s * R.raise[0], R.raise[1] + (a.move === 'wave' ? 8 : 0), a.aim.z - (a.move === 'throw' ? 46 : 16));
+      // Klatschen: Arme weit auseinander statt nach oben
+      if (a.move === 'clap') this.w.set(a.s * 52, BOSS_EYE_Y + 6, a.aim.z - 4);
+      else this.w.set(a.aim.x + a.s * R.raise[0], R.raise[1] + (a.move === 'wave' ? 8 : 0), a.aim.z - (a.move === 'throw' ? 46 : 16));
       a.pos.lerpVectors(a.from, this.w, k);
       a.curl += (-0.45 - a.curl) * (1 - Math.exp(-14 * dt));
       if (t >= 1) {
@@ -541,6 +557,14 @@ export class BossRig {
         a.t = 0;
         if (a.move === 'throw') {
           this.events.throws++;
+          return;
+        }
+        if (a.move === 'clap') {
+          if (a.s > 0) {
+            this.events.claps++;
+            this.ringT = 0;
+            this.shudder = 1;
+          }
           return;
         }
         // Bei der Schockwelle meldet nur die rechte Hand
@@ -658,6 +682,11 @@ export class BossRig {
       -this.recoil * 12 + roar * 10 - stagger * 14 + rage * 5,
     );
     h.rotation.set(-this.recoil * 0.22 + this.charge * 0.08 - roar * 0.12 - stagger * 0.25 + this.kneel * 0.14, playerX * 0.045, Math.sin(beat * 0.393 + 0.8) * 0.035 + this.recoil * 0.08 * Math.sin(this.time * 30) + stagger * 0.2 * Math.sin(this.time * 7) + this.kneel * 0.1 * Math.sin(this.time * 3));
+    this.joltV.multiplyScalar(Math.exp(-4.5 * dt));
+    h.position.x += this.joltV.x;
+    h.position.y += this.joltV.y;
+    h.rotation.z += this.joltV.z;
+    h.rotation.x -= this.joltV.y * 0.018;
     h.scale.setScalar(1 + rage * R.grow);
     h.updateMatrix();
     for (const a of this.arms) {
@@ -665,10 +694,22 @@ export class BossRig {
       if (rise < 1) a.pos.y = Math.min(a.pos.y, a.pos.y + (rise - 1) * 20);
       this.poseArm(a);
     }
+    let sleepy = 0;
+    if (this.yawnT >= 0) {
+      this.yawnT += dt;
+      const t = this.yawnT / TUNING.eggs.yawnTime;
+      sleepy = smooth(clamp01(t / 0.35)) * (1 - smooth(clamp01((t - 0.75) / 0.25)));
+      h.rotation.x -= sleepy * 0.2;
+      h.rotation.z += sleepy * 0.16;
+      h.position.y += sleepy * 3;
+      h.updateMatrix();
+      if (t >= 1) this.yawnT = -1;
+    }
     this.updateBeams(dt);
     this.updateImpact(dt, speed);
     this.updateRing(dt);
     this.core.scale.setScalar(1 + this.charge * 0.1 + rage * 0.06 + this.kneel * 0.1 * Math.sin(this.time * 24));
+    this.core.scale.y *= 1 - sleepy * 0.88;
     auraK.value += (clamp01((rage - 0.18) / 0.72) + roar * 0.35 - auraK.value) * (1 - Math.exp(-3 * dt));
     this.aura.visible = auraK.value > 0.03;
     // Weißes Aufblitzen beim Treffer, Rot in der Wut – im Beat glüht er auf
@@ -683,6 +724,13 @@ export class BossRig {
   }
 
   private kneel = 0;
+  /** Gähnen (Easter Egg): Zeit, −1 = wach. */
+  private yawnT = -1;
+
+  yawn(): void {
+    if (this.deadT < 0 && this.introT >= R.intro) this.yawnT = 0;
+  }
+
 
   /** Druckwelle um das Auge (Treffer, Panzerbruch, Gebrüll). */
   private updateRing(dt: number): void {
@@ -832,6 +880,8 @@ export class BossRig {
   }
 }
 
+/** Seitlich, hoch, Kippen. */
+const JOLT: Record<CastKind, readonly [number, number, number]> = { spear: [0, 1, 0], blade: [-9, 0, 0.3], swarm: [3, 2, 0.12], fist: [2, 17, -0.2], beam: [0, 6, 0] };
 const free = (a: Arm): boolean => a.mode === 'idle' || a.mode === 'back' || a.mode === 'hold';
 const UP = new THREE.Vector3(0, 1, 0);
 const ORIGIN = new THREE.Vector3(0, 0, 0);

@@ -9,7 +9,7 @@
     {"beat": 4, "type": "laser", "dim": "both", "lanes": [1], "length": 1.0},
     {"beat": 6, "type": "laser", "dim": "both", "lanes": [2], "length": 1.0},
     {"beat": 7.5, "type": "strike", "dim": "both", "lanes": [2]},
-    {"beat": 8.5, "type": "riftwall", "dim": "A"},
+    {"beat": 8.5, "type": "riftwall", "dim": "A", "maw": true},
     {"beat": 10, "type": "wave", "dim": "both", "lanes": [0, 1, 2]},
     {"beat": 11.5, "type": "meteor", "dim": "both", "lanes": [0, 1]},
     {"beat": 12.5, "type": "strike", "dim": "both", "lanes": [0]},

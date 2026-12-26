@@ -1,5 +1,6 @@
 // HTML-Overlay-Screens über dem Canvas: Start, Verschlucken, Game Over.
 
+import { TUNING } from '../config/tuning';
 export interface RunResult {
   score: number;
   distance: number;
@@ -55,6 +56,7 @@ export class Screens {
   private readonly pauseEl: HTMLDivElement;
   private readonly pauseText: HTMLDivElement;
   private pauseCount = -1;
+  private readonly toast: HTMLDivElement;
 
   constructor(parent: HTMLElement) {
     this.title = document.createElement('div');
@@ -73,6 +75,9 @@ export class Screens {
         <div class="atlas-head"><button class="atlas-back" data-action="back">‹</button><h2>WELTEN</h2><div class="atlas-sub">Wähle ein Portal – eine Welt, endlos</div></div>
         <div class="atlas-grid"></div>
       </div>`;
+    this.toast = document.createElement('div');
+    this.toast.className = 'title-toast';
+    this.title.appendChild(this.toast);
     this.levelsEl = this.title.querySelector('.atlas-grid')!;
     this.atlasEl = this.title.querySelector('.atlas')!;
     this.atlasCount = this.title.querySelector('.atlas-count')!;
@@ -80,6 +85,7 @@ export class Screens {
       e.preventDefault();
       e.stopPropagation(); // Menü-Tipp nicht als Dimensionssprung werten
       const btn = (e.target as HTMLElement).closest('button');
+      if (!btn && this.onPoke && this.atlasEl.classList.contains('hidden')) this.poke((e.target as HTMLElement).closest('.logo') !== null);
       if (!btn || !this.onPick) return;
       // Welten-Menü auf- und zuklappen (kein Start)
       const action = btn.dataset.action;
@@ -108,6 +114,31 @@ export class Screens {
     parent.appendChild(this.title);
     parent.appendChild(this.swallow);
     parent.appendChild(this.over);
+  }
+
+  /** Easter Eggs im Titelbild: Tipps auf Logo oder Figur. Rückgabe = kurzer Text. */
+  onPoke: ((hero: number) => string | null) | null = null;
+  private pokes = 0;
+  private logoTaps = 0;
+
+  private poke(logo: boolean): void {
+    if (logo) {
+      const el = this.title.querySelector<HTMLElement>('.logo')!;
+      el.classList.remove('wobble');
+      void el.offsetWidth;
+      el.classList.add('wobble');
+      if (++this.logoTaps % TUNING.eggs.logoTaps === 0) {
+        const swapped = el.classList.toggle('swapped');
+        el.innerHTML = swapped ? 'SURFAL<br><span>PORTER</span>' : 'PORTAL<br><span>SURFER</span>';
+      }
+      return;
+    }
+    const text = this.onPoke!(++this.pokes);
+    if (!text) return;
+    this.toast.textContent = text;
+    this.toast.classList.remove('on');
+    void this.toast.offsetWidth;
+    this.toast.classList.add('on');
   }
 
   /** Startmenü: Freies Spiel (world = null) oder Level einer Welt. */
