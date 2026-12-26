@@ -106,14 +106,11 @@ describe('Welten', () => {
     expect(lib.chunks.some((c) => c.world === 'desert')).toBe(false);
   });
 
-  test('Nexus: 12 eigene Abschnitte mit Krallenschlag (Stufe 2–5), Waggon und Atempause', () => {
+  test('Nexus: je Phase mindestens 7 Abschnitte, dazu Atempause und Siegesrunde, nichts Geliehenes', () => {
     const lib = new ChunkLibrary('nexus', ALL_CHUNKS);
-    const own = lib.chunks.filter((c) => c.world === 'nexus' && !c.id.endsWith('_breather'));
-    expect(own.length).toBeGreaterThanOrEqual(12);
-    for (let d = 2; d <= 5; d++) expect(own.filter((c) => c.difficulty === d).length).toBeGreaterThanOrEqual(2);
-    expect(own.some((c) => c.difficulty <= 3 && c.items.some((i) => i.type === 'wagon'))).toBe(true);
-    expect(own.filter((c) => c.items.some((i) => i.type === 'claw')).length).toBeGreaterThanOrEqual(10);
+    for (const ph of [1, 2, 3]) expect(lib.chunks.filter((c) => c.phase === ph).length).toBeGreaterThanOrEqual(7);
     expect(lib.special('_breather')?.id).toBe('nexus_breather');
+    expect(lib.special('_victory')?.id).toBe('nexus_victory');
     expect(lib.chunks.some((c) => c.world === 'pumpkin')).toBe(false);
   });
 
@@ -129,12 +126,13 @@ describe('Welten', () => {
       };
       const plan = new WorldPlan('free', null, rnd);
       starts.add(plan.at(0).id);
-      const ids = Array.from({ length: WORLDS.length * 5 }, (_, r) => plan.at(r).id);
-      for (let i = 0; i < 5; i++) expect(new Set(ids.slice(i * WORLDS.length, (i + 1) * WORLDS.length)).size).toBe(WORLDS.length);
-      for (let i = 1; i < ids.length; i++) expect(ids[i]).not.toBe(ids[i - 1]);
-      ids.forEach((id, i) => expect(id === 'nexus').toBe(i % WORLDS.length === WORLDS.length - 1));
+      const ids = Array.from({ length: (WORLDS.length + 2) * 5 }, (_, r) => plan.at(r).id);
+      const N = WORLDS.length + 2; // Boss-Welt: drei Runden am Stück
+      for (let i = 0; i < 5; i++) expect(new Set(ids.slice(i * N, (i + 1) * N)).size).toBe(WORLDS.length);
+      for (let i = 1; i < ids.length; i++) if (ids[i] !== 'nexus') expect(ids[i]).not.toBe(ids[i - 1]);
+      ids.forEach((id, i) => expect(id === 'nexus').toBe(i % N >= WORLDS.length - 1));
       // Besuche zählen pro Welt hoch (→ andere Song-Variation)
-      const last = ids.length - 1;
+      const last = ids.length - 4;
       expect(plan.visit(last)).toBe(ids.slice(0, last).filter((id) => id === ids[last]).length);
     }
     // Der Nexus ist das Finale: nie Startwelt, immer als Letztes im Durchgang

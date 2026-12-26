@@ -1,0 +1,17 @@
+{
+  "id": "nexus_p1_rift",
+  "world": "nexus",
+  "difficulty": 2,
+  "phase": 1,
+  "beats": 16,
+  "items": [
+    {"beat": 2.5, "type": "claw", "dim": "both", "lanes": [0]},
+    {"beat": 4.5, "type": "meteor", "dim": "both", "lanes": [0]},
+    {"beat": 5.5, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 6.5, "type": "riftwall", "dim": "A"},
+    {"beat": 9, "type": "laser", "dim": "both", "lanes": [1, 2], "length": 1.5},
+    {"beat": 11.5, "type": "strike", "dim": "both", "lanes": [2]},
+    {"beat": 12.5, "type": "riftwall", "dim": "B"},
+    {"beat": 14.5, "type": "meteor", "dim": "both", "lanes": [0, 2]}
+  ]
+}

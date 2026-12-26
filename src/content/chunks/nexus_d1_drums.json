@@ -1,9 +1,0 @@
-{ "id": "nexus_d1_drums", "world": "nexus", "difficulty": 1, "beats": 16, "items": [
-  {"beat": 2, "type": "wall", "dim": "both", "lanes": [1]},
-  {"beat": 5, "type": "claw", "dim": "both", "lanes": [2]},
-  {"beat": 5, "type": "ring", "dim": "both", "lanes": [2]},
-  {"beat": 8, "type": "riftwall", "dim": "A"},
-  {"beat": 11.5, "type": "sweep", "dim": "both", "lanes": [0]},
-  {"beat": 11.5, "type": "ring", "dim": "both", "lanes": [1], "high": true},
-  {"beat": 14.5, "type": "low", "dim": "both", "lanes": [0,1]}
-] }

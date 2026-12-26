@@ -1,9 +1,16 @@
-{ "id": "nexus_breather", "world": "nexus", "difficulty": 1, "beats": 16, "items": [
-  {"beat": 3, "type": "ring", "dim": "both", "lanes": [1]},
-  {"beat": 6, "type": "claw", "dim": "both", "lanes": [1]},
-  {"beat": 6, "type": "ring", "dim": "both", "lanes": [1]},
-  {"beat": 9, "type": "ring", "dim": "both", "lanes": [2]},
-  {"beat": 12, "type": "sweep", "dim": "both", "lanes": [2]},
-  {"beat": 12, "type": "ring", "dim": "both", "lanes": [2], "high": true},
-  {"beat": 14, "type": "ring", "dim": "both", "lanes": [1]}
-] }
+{
+  "id": "nexus_breather",
+  "world": "nexus",
+  "difficulty": 1,
+  "beats": 16,
+  "items": [
+    {"beat": 3, "type": "ring", "dim": "both", "lanes": [1]},
+    {"beat": 6, "type": "claw", "dim": "both", "lanes": [1]},
+    {"beat": 6, "type": "ring", "dim": "both", "lanes": [1]},
+    {"beat": 8.5, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 10, "type": "ring", "dim": "both", "lanes": [2]},
+    {"beat": 12, "type": "sweep", "dim": "both", "lanes": [2]},
+    {"beat": 12, "type": "ring", "dim": "both", "lanes": [2], "high": true},
+    {"beat": 14, "type": "ring", "dim": "both", "lanes": [1]}
+  ]
+}

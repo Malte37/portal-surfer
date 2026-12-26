@@ -485,8 +485,25 @@ export function buildNexusObstacles(o: { width: number; lowHeight: number; wallH
     riftFrame: rift.build(),
     ...buildExtras('nexus'), sweep: buildSweepArm(), beamLong: true, tentacle: tent.build(),
     claw: clawGeo(),
+    meteor: meteorGeo(),
     moverRolls: true,
   };
+}
+
+/** Meteor: verkohlter Weltenbrocken mit glühenden Rissen, unten aufgeworfene Schollen. */
+function meteorGeo(): THREE.BufferGeometry {
+  const b = new SkinBuilder();
+  for (const dim of [0, 1] as const) {
+    const p = at(b, 0, 0, 0, 0, 1, dim, 0.05);
+    p.add(rockGeo(1.18), ROCK_L[dim], tf(0, 1.15, 0, 0.3, 0.5, 0.2, 0.92, 1, 0.8));
+    p.add(rockGeo(0.62), ROCK[dim], tf(-0.55, 1.75, 0.1, 0.8, 0.2, 0));
+    p.add(rockGeo(0.55), ROCK_D[dim], tf(0.6, 0.6, 0.35, 0.2, 0.9, 0));
+    // Glutrisse in Gefahren-Rot
+    for (const [x, y, a, l] of [[-0.1, 1.25, 0.5, 1.5], [0.25, 1.0, -0.7, 1.1], [-0.35, 0.75, 1.3, 0.8]] as const) p.add(box(0.15, l, 0.16), D, tf(x, y, 0.88, 0, 0, a), 1.3, 0, 0);
+    p.add(gem(0.26), HOT[dim], tf(0.05, 1.2, 0.95), 1.4, 0, 0);
+    for (const [x, z, s, t] of [[-0.85, 0.35, 0.9, 0.5], [0.85, 0.2, 0.8, -0.5], [0.1, 0.75, 0.55, 0], [-0.4, -0.5, 0.8, 0.3]] as const) p.add(cone(0.36, s, 4), D, tf(x, s * 0.4, z, 0, 0, t), 0.85, 0, 0.03);
+  }
+  return b.build();
 }
 
 /** Riesenkralle: drei Spitzen in Gefahren-Rot auf y = 0, darüber gepanzerte Glieder, die nach hinten in den Himmel steigen. */
@@ -619,6 +636,10 @@ export interface BossParts {
   crown: THREE.BufferGeometry;
   /** [links, rechts], Ursprung am Fuß in der Mitte. */
   mask: [THREE.BufferGeometry, THREE.BufferGeometry];
+  /** Panzerplatten, die beim Phasenwechsel abspringen: je Stufe [links, rechts]. */
+  armor: [THREE.BufferGeometry, THREE.BufferGeometry][];
+  /** Glühende Wunden unter den Platten, je Stufe. */
+  scars: THREE.BufferGeometry[];
   /** Auge und Schlund, Ursprung in der Augenmitte. */
   core: THREE.BufferGeometry;
   upper: THREE.BufferGeometry;
@@ -670,6 +691,36 @@ export function buildBossParts(): BossParts {
       for (const [x0, y0, x1, y1] of [[2.4, 47, 9, 39.5], [9, 39.5, 15.4, 35], [16.4, 27, 11, 19], [11, 19, 7, 15.4]]) {
         const l = Math.hypot(x1 - x0, y1 - y0);
         p.add(box(0.5, l, 0.3), GLOW[dim], tf((sx * (x0 + x1)) / 2, (y0 + y1) / 2, 1.7, 0, 0, Math.atan2(y1 - y0, sx * (x1 - x0)) - Math.PI / 2), 1);
+      }
+    }, BOSS);
+
+  // Stufe 0: Stirnpanzer, Stufe 1: Wangen und Kiefer – hell wie Knochen, damit man sieht, was fehlt
+  const bonec = [0xb9aef0, 0xd8a878] as const;
+  const boned = [0x7d70c8, 0x9a6844] as const;
+  const armorHalf = (stage: number, sx: 1 | -1): THREE.BufferGeometry =>
+    part((p, dim) => {
+      const side = (pts: [number, number][]): [number, number][] => (sx > 0 ? pts : mirror(pts));
+      if (stage === 0) {
+        p.add(plate(side([[0.3, 52], [5.6, 45], [12.6, 48.5], [20.5, 41.5], [17.5, 37.5], [6.8, 36.6], [0.3, 40.5]]), 2.6), bonec[dim], tf(0, 0, 4.6));
+        p.add(plate(side([[0.3, 58], [2.6, 50], [0.3, 43]]), 3.6), boned[dim], tf(0, 0, 5.4));
+        for (const [x, y, l, a] of [[8, 42.4, 7, -1.2], [14.5, 43, 5, -0.9]] as const) p.add(box(0.55, l, 0.4), GLOW[dim], tf(sx * x, y, 6.1, 0, 0, sx * a), 1);
+      } else {
+        p.add(plate(side([[8.4, 31], [17.6, 34], [18.4, 24], [13.4, 13.5], [8, 15.6], [9.6, 23]]), 2.4), bonec[dim], tf(0, 0, 4.4));
+        p.add(plate(side([[3.4, 1.4], [8.6, 5.6], [13.6, 15.4], [9.8, 14.4], [6.4, 8]]), 2.2), boned[dim], tf(0, 2, 4.2), 0, 8 + 3.6 / 16);
+        for (let i = 0; i < 3; i++) p.add(cone(0.9, 3.4, 4), boned[dim], tf(sx * (17.6 - i * 0.6), 31 - i * 4.4, 4.6, 0, 0, -sx * 1.3));
+        p.add(box(0.55, 9, 0.4), GLOW[dim], tf(sx * 13.8, 24, 5.8, 0, 0, sx * 0.3), 1);
+      }
+    }, BOSS);
+  const scar = (stage: number): THREE.BufferGeometry =>
+    part((p) => {
+      const paths: [number, number][][] = stage === 0
+        ? [[[1, 48], [4, 44], [3, 40], [8, 41], [12, 45]], [[8, 41], [11, 38], [16, 41]]]
+        : [[[9, 30], [12, 27], [10, 23], [14, 20], [12, 15]], [[12, 27], [16, 29]], [[4, 9], [8, 10], [10, 14]]];
+      for (const sx of [-1, 1]) for (const path of paths) for (let i = 1; i < path.length; i++) {
+        const [x0, y0] = path[i - 1];
+        const [x1, y1] = path[i];
+        const l = Math.hypot(x1 - x0, y1 - y0) + 0.5;
+        p.add(box(0.95, l, 0.6), i % 2 ? D : 0xff7a2a, tf((sx * (x0 + x1)) / 2, (y0 + y1) / 2, 4, 0, 0, Math.atan2(y1 - y0, sx * (x1 - x0)) - Math.PI / 2), 1.7);
       }
     }, BOSS);
 
@@ -729,5 +780,6 @@ export function buildBossParts(): BossParts {
     }
   }, 1, 0.3);
 
-  return { crown, mask: [maskHalf(-1), maskHalf(1)], core, upper: bone(6.2, 4.8, 8), fore: bone(4.8, 3.9, 6), palm, fingers };
+  const armor = [0, 1].map((s): [THREE.BufferGeometry, THREE.BufferGeometry] => [armorHalf(s, -1), armorHalf(s, 1)]);
+  return { crown, armor, scars: [scar(0), scar(1)], mask: [maskHalf(-1), maskHalf(1)], core, upper: bone(6.2, 4.8, 8), fore: bone(4.8, 3.9, 6), palm, fingers };
 }

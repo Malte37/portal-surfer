@@ -1,0 +1,19 @@
+{
+  "id": "nexus_p3_doom",
+  "world": "nexus",
+  "difficulty": 5,
+  "phase": 3,
+  "beats": 16,
+  "items": [
+    {"beat": 2, "type": "riftwall", "dim": "A"},
+    {"beat": 3.5, "type": "cut", "dim": "both", "lanes": [0]},
+    {"beat": 5, "type": "laser", "dim": "both", "lanes": [0, 1], "length": 1.5},
+    {"beat": 7, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 8, "type": "meteor", "dim": "both", "lanes": [1, 2]},
+    {"beat": 9, "type": "meteor", "dim": "both", "lanes": [0, 1]},
+    {"beat": 10, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 11, "type": "riftwall", "dim": "B"},
+    {"beat": 12.5, "type": "wave", "dim": "both", "lanes": [0, 1, 2]},
+    {"beat": 14, "type": "claw", "dim": "both", "lanes": [1]}
+  ]
+}

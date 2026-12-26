@@ -9,13 +9,35 @@ export interface RunResult {
   perfects: number;
   maxCombo: number;
   shards: number;
+  /** Boss-Level: Stand des Kampfes statt Punkten. */
+  fight?: { phase: string; left: number; hits: number; offered: number; time: number };
+}
+
+/** Sieg über den Endgegner im Boss-Level. */
+export interface VictoryResult {
+  boss: string;
+  time: number;
+  hits: number;
+  offered: number;
+  crashes: number;
+  grade: string;
+  record: boolean;
+  /** Bisherige Bestzeit (0 = erster Sieg). */
+  best: number;
+}
+
+/** 161.4 → „2:41,4“ */
+export function clockText(s: number): string {
+  const t = Math.floor(s * 10);
+  const sec = Math.floor(t / 10) % 60;
+  return `${Math.floor(t / 600)}:${String(sec).padStart(2, '0')},${t % 10}`;
 }
 
 export interface MenuInfo {
   freeBest: number;
   /** Gesammelte Splitter insgesamt. */
   shards: number;
-  worlds: { id: string; name: string; nameB: string; best: number; color: string; colorB: string }[];
+  worlds: { id: string; name: string; nameB: string; best: number; color: string; colorB: string; /** Statt des Punkte-Rekords (Boss-Level). */ note?: string }[];
   /** Kommende Welten (verschlossen). */
   upcoming: readonly string[];
 }
@@ -98,7 +120,7 @@ export class Screens {
         .map(
           (w, i) => `<button class="world-card" data-world="${w.id}" style="--wa:${w.color};--wb:${w.colorB};--d:${i * 0.06}s">
           <i class="wc-orb"></i><b>${w.name}</b><em>↔ ${w.nameB}</em>
-          <span>${w.best > 0 ? `Rekord ${w.best.toLocaleString('de-DE')}` : 'Neu'}</span></button>`,
+          <span>${w.note ?? (w.best > 0 ? `Rekord ${w.best.toLocaleString('de-DE')}` : 'Neu')}</span></button>`,
         )
         .join('') +
       info.upcoming.map((n, i) => `<div class="world-card locked" style="--d:${(info.worlds.length + i) * 0.06}s"><i class="wc-orb"></i><b>${n}</b><em>Portal noch verschlossen</em><span>Bald</span></div>`).join('');
@@ -144,7 +166,41 @@ export class Screens {
     this.swallow.classList.add('on');
   }
 
+  showVictory(r: VictoryResult, onAgain: () => void, onMenu: () => void): void {
+    this.over.innerHTML = `
+      <div class="win-head"><span>${r.boss}</span><b>BESIEGT</b></div>
+      <div class="win-grade g-${r.grade}"><i></i><b>${r.grade}</b></div>
+      <div class="win-time">${clockText(r.time)}</div>
+      ${r.record ? `<div class="over-record">${r.best > 0 ? 'NEUE BESTZEIT!' : 'ERSTER SIEG!'}</div>` : `<div class="over-best">Bestzeit ${clockText(r.best)}</div>`}
+      <div class="over-stats">
+        <div><b>${r.hits}/${r.offered}</b><span>Konter</span></div>
+        <div><b>${r.crashes}</b><span>Crashes</span></div>
+      </div>
+      <div class="over-buttons">
+        <button class="btn-again">NOCHMAL</button>
+        <button class="btn-menu">Menü</button>
+      </div>`;
+    this.openOver('win', onAgain, onMenu);
+  }
+
   showGameOver(r: RunResult, onAgain: () => void, onMenu: () => void): void {
+    const f = r.fight;
+    if (f) {
+      this.over.innerHTML = `
+      <div class="over-head"><div class="over-title">VERSCHLUCKT</div></div>
+      <div class="over-phase"><span>${f.phase}</span><b>Noch ${Math.max(1, Math.ceil(f.left * 100))} %</b></div>
+      <div class="over-bossbar"><div style="transform:scaleX(${f.left.toFixed(3)})"></div><i></i><i></i></div>
+      <div class="over-stats">
+        <div><b>${clockText(f.time)}</b><span>Kampfzeit</span></div>
+        <div><b>${f.hits}/${f.offered}</b><span>Konter</span></div>
+      </div>
+      <div class="over-buttons">
+        <button class="btn-again">NOCHMAL</button>
+        <button class="btn-menu">Menü</button>
+      </div>`;
+      this.openOver('', onAgain, onMenu);
+      return;
+    }
     this.over.innerHTML = `
       <div class="over-head">${r.record ? '<div class="over-record">NEUER REKORD!</div>' : '<div class="over-title">VERSCHLUCKT</div>'}</div>
       <div class="over-score">${Math.floor(r.score).toLocaleString('de-DE')}</div>
@@ -159,6 +215,11 @@ export class Screens {
         <button class="btn-again">NOCHMAL</button>
         <button class="btn-menu">Menü</button>
       </div>`;
+    this.openOver('', onAgain, onMenu);
+  }
+
+  private openOver(cls: string, onAgain: () => void, onMenu: () => void): void {
+    this.over.classList.toggle('win', cls === 'win');
     this.over.classList.remove('hidden');
     const again = this.over.querySelector('.btn-again')!;
     const menu = this.over.querySelector('.btn-menu')!;

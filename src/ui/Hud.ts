@@ -9,6 +9,7 @@ export class Hud {
   private readonly barFill: HTMLDivElement;
   private readonly comboEl: HTMLDivElement;
   private readonly popupEl: HTMLDivElement;
+  private readonly bannerEl: HTMLDivElement;
   private readonly flashEl: HTMLDivElement;
   private readonly cueEl: HTMLDivElement;
   private readonly hintEl: HTMLDivElement;
@@ -40,7 +41,7 @@ export class Hud {
         <div class="hud-row"><span class="hud-dist">0 m</span><span class="hud-shards"><i></i><b>0</b></span></div>
         <div class="hud-gain"></div>
       </div>
-      <div class="hud-boss"><div class="boss-name"></div><div class="boss-bar"><div class="boss-lag"></div><div class="boss-fill"></div></div></div>
+      <div class="hud-boss"><div class="boss-name"></div><div class="boss-bar"><div class="boss-lag"></div><div class="boss-fill"></div><i></i><i></i></div></div>
       <div class="hud-combo"></div>
       <div class="hud-power"><div class="power-name"></div><div class="power-bar"><div class="power-fill"></div></div></div>
       <button class="hud-pause" aria-label="Pause"><span></span><span></span></button>
@@ -71,13 +72,18 @@ export class Hud {
     this.hintEl = div('tap-hint-run');
     this.hintEl.textContent = 'TIPPEN!';
     this.popupEl = div('popup');
-    for (const e of [this.glitchEl, this.boostEdge, this.cueEl, this.flashEl, this.el, this.hintEl, this.popupEl]) parent.appendChild(e);
+    this.bannerEl = div('phase-banner');
+    for (const e of [this.glitchEl, this.boostEdge, this.cueEl, this.flashEl, this.el, this.hintEl, this.bannerEl, this.popupEl]) parent.appendChild(e);
   }
 
   show(visible: boolean): void {
     this.el.classList.toggle('hidden', !visible);
     this.glitchEl.classList.toggle('hidden', !visible);
-    if (!visible) this.boostEdge.classList.remove('on');
+    if (!visible) {
+      this.boostEdge.classList.remove('on');
+      this.bannerEl.className = 'phase-banner';
+      this.popupEl.className = 'popup';
+    }
     if (!visible) {
       this.setCue(0, '#fff');
       this.setHint(false, '#fff');
@@ -90,15 +96,17 @@ export class Hud {
     this.shardEl.classList.toggle('on', n > 0);
   }
 
-  setStats(score: number, distance: number, collapse: number): void {
+  /** clock: Boss-Level zeigt die Kampfzeit (s) statt Punkten. */
+  setStats(score: number, distance: number, collapse: number, clock = -1): void {
+    this.el.classList.toggle('clock', clock >= 0);
     // Zahlen nur 10× pro Sekunde: jede Änderung zeichnet den Text samt Leuchten neu
     const now = performance.now();
     const due = now - this.statsAt >= 100 || score < this.last.score;
     if (due) this.statsAt = now;
-    const s = Math.floor(score);
+    const s = Math.floor(clock >= 0 ? clock : score);
     if (due && s !== this.last.score) {
       this.last.score = s;
-      this.scoreEl.textContent = thousands(s);
+      this.scoreEl.textContent = clock >= 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : thousands(s);
     }
     const d = Math.floor(distance);
     if (due && d !== this.last.dist) {
@@ -240,6 +248,27 @@ export class Hud {
     void p.offsetWidth;
     p.classList.add('on', cls);
   }
+
+  /** Großer Auftritt quer übers Bild (Phasen des Bosskampfs, Sieg). */
+  banner(small: string, big: string, cls = ''): void {
+    const b = this.bannerEl;
+    this.popupEl.className = 'popup';
+    b.innerHTML = `<span>${small}</span><b>${big}</b>`;
+    b.className = 'phase-banner';
+    void b.offsetWidth;
+    b.classList.add('on');
+    if (cls) b.classList.add(cls);
+  }
+
+  /** Wut des Endgegners färbt seine Leiste (0..1, grob gerastert). */
+  setFury(k: number): void {
+    const v = Math.round(k * 10);
+    if (v === this.furyStep) return;
+    this.furyStep = v;
+    this.bossEl.classList.toggle('angry', v >= 4);
+    this.bossEl.classList.toggle('furious', v >= 8);
+  }
+  private furyStep = -1;
 
   flashCrash(): void {
     this.el.classList.remove('crash-flash');

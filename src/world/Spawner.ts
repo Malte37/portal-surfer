@@ -17,6 +17,8 @@ export type SpawnItemFn = (item: ChunkItem, beatsAhead: number, speed: number) =
 export { difficultyRange } from './RunPlan';
 /** In diesem Abschnitt jeder Runde kommt bevorzugt ein Waggon. */
 export const WAGON_SLOT = 2;
+/** So viele Abschnitte merkt er sich gegen Wiederholungen. */
+const RECENT = 5;
 
 export class Spawner {
   readonly scheduled: ScheduledChunk[] = [];
@@ -26,6 +28,8 @@ export class Spawner {
   private recent: string[] = [];
   /** Splitter-Spur legen (geht am Ende eines Abschnitts im nächsten weiter). */
   trail = false;
+  /** Bosskampf: wievielte Boss-Runde spielt dieser Abschnitt (−1 = keine, −2 = schon besiegt)? Dann kommen nur die Abschnitte dieser Phase. */
+  bossRound: ((round: number) => number) | null = null;
   /** Neuer Abschnitt eingeplant (für das Takt-Tor). */
   onChunk: ((sc: ScheduledChunk, beatsAhead: number) => void) | null = null;
   /** Abschnitte, deren Splitter noch gerechnet werden. */
@@ -101,6 +105,15 @@ export class Spawner {
       const intro = lib.special('_intro');
       if (intro) return intro;
     }
+    const boss = this.bossRound?.(round) ?? -1;
+    if (boss === -2) {
+      const lap = lib.special('_victory');
+      if (lap) return lap;
+    }
+    if (boss > 0 || (boss === 0 && slot > 0)) {
+      const c = this.pickFight(lib, boss, slot);
+      if (c) return c;
+    }
     // Nach dem Tunnel: Atempause in der neuen Runde/Welt
     if (slot === 0) {
       const breather = lib.special('_breather');
@@ -111,7 +124,7 @@ export class Spawner {
     // Nie zwei sehr schwere direkt hintereinander (Runde 1: ab Stufe 4, später ab Stufe 5)
     const hard = round === 0 ? 4 : 5;
     const prevHard = prev !== undefined && (lib.byId(prev)?.difficulty ?? 0) >= hard;
-    const usable = (a: number, b: number): ChunkDef[] => lib.withDifficulty(a, b).filter((c) => !c.id.endsWith('_intro') && !c.id.endsWith('_breather'));
+    const usable = (a: number, b: number): ChunkDef[] => lib.withDifficulty(a, b).filter((c) => !c.id.endsWith('_intro') && !c.id.endsWith('_breather') && !c.id.endsWith('_victory'));
     let pool = usable(min, max);
     // Fehlt die Stufe in dieser Welt: die nächstgelegene (lieber leichter) – nie irgendeine
     for (let k = 1; !pool.length && k <= 5; k++) {
@@ -127,9 +140,27 @@ export class Spawner {
       const wag = pool.filter((c) => c.items.some((it) => it.type === 'wagon'));
       if (wag.length) pool = wag;
     }
-    const fresh = pool.filter((c) => !this.recent.includes(c.id));
+    const fresh = pool.filter((c) => !this.recent.slice(-3).includes(c.id));
     if (fresh.length) pool = fresh;
     if (!pool.length) pool = lib.chunks;
+    return pool[Math.floor(this.rnd() * pool.length) % pool.length];
+  }
+
+  /** Abschnitt des Bosskampfs: Phase und Stufe aus tuning.boss.phases, nichts doppelt, was gerade erst war. */
+  private pickFight(lib: ChunkLibrary, boss: number, slot: number): ChunkDef | null {
+    const phases = TUNING.boss.phases;
+    const p = Math.min(phases.length - 1, boss);
+    const [min, max] = phases[p].slots[slot];
+    const own = lib.chunks.filter((c) => c.phase === p + 1);
+    if (!own.length) return null;
+    let pool = own.filter((c) => c.difficulty >= min && c.difficulty <= max);
+    if (!pool.length) pool = own;
+    for (const n of [RECENT, 2, 1]) {
+      const fresh = pool.filter((c) => !this.recent.slice(-n).includes(c.id));
+      if (!fresh.length) continue;
+      pool = fresh;
+      break;
+    }
     return pool[Math.floor(this.rnd() * pool.length) % pool.length];
   }
 
@@ -153,7 +184,7 @@ export class Spawner {
       this.onChunk?.(sc, sc.startBeat - nowBeat);
       this.pending.sort((a, b) => a.beat - b.beat);
       this.recent.push(def.id);
-      if (this.recent.length > 3) this.recent.shift();
+      if (this.recent.length > RECENT) this.recent.shift();
       this.nextIndex++;
       this.nextStart += def.beats;
     }

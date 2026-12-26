@@ -1,0 +1,15 @@
+{
+  "id": "nexus_p1_fists",
+  "world": "nexus",
+  "difficulty": 1,
+  "phase": 1,
+  "beats": 16,
+  "items": [
+    {"beat": 3, "type": "claw", "dim": "both", "lanes": [1]},
+    {"beat": 5.5, "type": "claw", "dim": "both", "lanes": [0]},
+    {"beat": 7, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 8.5, "type": "claw", "dim": "both", "lanes": [2]},
+    {"beat": 11, "type": "claw", "dim": "both", "lanes": [1]},
+    {"beat": 13, "type": "strike", "dim": "both", "lanes": [2]}
+  ]
+}

@@ -15,6 +15,11 @@ export interface SaveData {
   hintShifts: number;
   /** Geschaffte Stachelfallen (für den „SPRINGEN!“-Hinweis). */
   hintJumps: number;
+  /** Durchfahrene Konter-Tore (für den Hinweis). */
+  hintStrikes: number;
+  /** Bester Sieg im Boss-Level: Kampfzeit (s) und beste Note. */
+  bossBest: { time: number; grade: string } | null;
+  bossWins: number;
   settings: { music: number; sfx: number; reduceFlashes: boolean; noShake: boolean; quality: 'auto' | 'high' | 'low' };
 }
 
@@ -33,6 +38,9 @@ export function defaultSave(): SaveData {
     tutorialDone: false,
     hintShifts: 0,
     hintJumps: 0,
+    hintStrikes: 0,
+    bossBest: null,
+    bossWins: 0,
     settings: { music: 0.8, sfx: 0.8, reduceFlashes: false, noShake: false, quality: 'auto' },
   };
 }
@@ -44,7 +52,10 @@ export function parseSave(raw: string | null): SaveData {
   try {
     const o = JSON.parse(raw) as Partial<SaveData>;
     if (!o || o.version !== 1) return d;
-    return { ...d, ...o, bestByWorld: { ...(o.bestByWorld ?? {}) }, settings: { ...d.settings, ...(o.settings ?? {}) } };
+    const bestByWorld = { ...(o.bestByWorld ?? {}) };
+    // Der Nexus ist ein Boss-Level: dort zählt die Kampfzeit, alte Punkte-Rekorde sind hinfällig
+    delete bestByWorld.nexus;
+    return { ...d, ...o, bestByWorld, settings: { ...d.settings, ...(o.settings ?? {}) } };
   } catch {
     return d;
   }
@@ -86,6 +97,18 @@ export class Save {
     d.bestDistance = Math.max(d.bestDistance, Math.floor(distance));
     this.write();
     return score > prev;
+  }
+
+  /** Endgegner im Boss-Level besiegt: true bei neuer Bestzeit. */
+  submitBoss(time: number, grade: string): boolean {
+    const d = this.data;
+    const old = d.bossBest;
+    const record = !old || time < old.time;
+    const better = !old || 'SABC'.indexOf(grade) < 'SABC'.indexOf(old.grade);
+    d.bossBest = { time: record ? time : old.time, grade: better ? grade : old.grade };
+    d.bossWins++;
+    this.write();
+    return record;
   }
 
   /** Trägt einen Run ein, gibt true zurück bei neuem Score-Rekord. */

@@ -1,0 +1,16 @@
+{
+  "id": "nexus_p1_arms",
+  "world": "nexus",
+  "difficulty": 1,
+  "phase": 1,
+  "beats": 16,
+  "items": [
+    {"beat": 3, "type": "sweep", "dim": "both", "lanes": [0]},
+    {"beat": 4.5, "type": "strike", "dim": "both", "lanes": [0]},
+    {"beat": 6, "type": "claw", "dim": "both", "lanes": [1]},
+    {"beat": 8.5, "type": "sweep", "dim": "both", "lanes": [2]},
+    {"beat": 10, "type": "strike", "dim": "both", "lanes": [2]},
+    {"beat": 11.5, "type": "meteor", "dim": "both", "lanes": [0, 2]},
+    {"beat": 13.5, "type": "claw", "dim": "both", "lanes": [1]}
+  ]
+}

@@ -22,7 +22,8 @@ interface PreparedPart {
 }
 
 /** Welcher Song in welcher Runde läuft (visit = wievielter Besuch der Welt). */
-export type SongSelect = (round: number) => { id: string; visit: number };
+/** boss: wievielte Boss-Runde (0–2 = Phase, danach Raserei). */
+export type SongSelect = (round: number) => { id: string; visit: number; boss?: number };
 
 type T = typeof ToneNS;
 
@@ -1149,7 +1150,7 @@ export class Music {
     const partIdx = sel ? partForRound(sel.visit) : arr.part;
     // Bosskampf: eigener Spannungsbogen statt der üblichen Stufen
     const beatSrc = song.parts[partIdx % song.parts.length];
-    const nx = style === 'nexus' ? nexusAt(bar, beatSrc.kick, beatSrc.snare) : null;
+    const nx = style === 'nexus' ? nexusAt(bar, beatSrc.kick, beatSrc.snare, sel?.boss ?? 0) : null;
     if (nx) {
       arr.level = nx.level;
       arr.key += nx.lift;
@@ -1193,7 +1194,7 @@ export class Music {
     if (this.dropHit) this.crashCym.triggerAttackRelease('1n', time, 1);
     this.dropHit = false;
     // Boost: volle Stufe; Gefahr: ausgedünnt (keine Melodie/Arpeggien)
-    const L = B ? 4 : this.danger > 0.6 ? Math.min(this.level, 2) : this.level;
+    const L = B ? 4 : this.danger > 0.6 && !(nx && nx.stage >= 4) ? Math.min(this.level, 2) : this.level;
     const chord = P.chords[cb];
     const bass = P.bassNotes[cb];
     this.chordNow = P.chordsUp2[cb];
@@ -1256,7 +1257,9 @@ export class Music {
       return;
     }
     if (song.style === 'nexus') {
-      const verse = src.verse !== undefined && arr.phase !== 'drop';
+      // Das Thema gehört dem Kampf – ab Phase 2 also schon vom ersten Drittel an
+      const verse = src.verse !== undefined && (nx?.stage ?? 0) < 4;
+      arr.lead = Math.floor(bar / 8) % 2;
       this.stepNexus(time, step, verse ? this.part(song, partIdx, arr.key, true) : P, arr.lead, nx!, L, brk, cb, verse, bar);
       return;
     }

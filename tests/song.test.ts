@@ -125,20 +125,34 @@ describe('Run-Ablauf und Arrangement', () => {
 
 describe('Nexus: Spannungsbogen', () => {
   const bars = Array.from({ length: 36 }, (_, i) => nexusAt(2 + i, [0, 6, 10], [8]));
-  it('baut sich ohne Rückschritt bis zum Finale auf', () => {
-    expect(bars.map((b) => b.stage).filter((_, i) => i % 4 === 0)).toEqual([0, 1, 2, 3, 4, 4, 5, 5, 6]);
+  const phase = (p: number): (typeof bars)[number][] => Array.from({ length: 36 }, (_, i) => nexusAt(2 + i, [0, 6, 10], [8], p));
+  const stages = (p: number): number[] => phase(p).map((b) => b.stage).filter((_, i) => i % 4 === 0);
+  it('steigert sich über alle drei Phasen, ohne innerhalb einer Phase nachzulassen', () => {
+    const mean = (p: number): number => stages(p).reduce((a, b) => a + b, 0) / 9;
+    expect(mean(1)).toBeGreaterThan(mean(0) + 0.8);
+    expect(mean(2)).toBeGreaterThan(mean(1) + 0.4);
+    expect(mean(3)).toBeGreaterThan(mean(2));
+    for (const p of [0, 1, 2, 3]) {
+      const s = stages(p);
+      expect(s[8]).toBe(6);
+      for (let i = 1; i < 9; i++) expect(s[i]).toBeGreaterThanOrEqual(s[i - 1]);
+    }
     for (let i = 1; i < 32; i++) expect(bars[i].level, `Takt ${i}`).toBeGreaterThanOrEqual(bars[i - 1].level);
     expect(bars[0].kick).toHaveLength(0);
     expect(bars[0].snare).toHaveLength(0);
   });
-  it('vor Kampf, Finale und Portal-Ende wirbelt es, danach kommt der Einschlag', () => {
-    expect(bars.flatMap((b, i) => (b.riser ? [i] : []))).toEqual([15, 23, 35]);
-    expect(bars[16].crash && bars[24].crash).toBe(true);
+  it('vor jedem großen Einschlag wirbelt es', () => {
+    for (const p of [0, 1, 2]) {
+      const b = phase(p);
+      expect(b[35].riser, `Phase ${p + 1}`).toBe(true);
+      expect(b.some((q, i) => i > 0 && q.crash && b[i - 1].riser)).toBe(true);
+    }
   });
-  it('das Finale ist dichter und einen Ganzton höher als der Kampf', () => {
+  it('das Finale der letzten Phase ist dichter und einen Ganzton höher als der Kampf', () => {
     const hits = (b: (typeof bars)[number]): number => b.kick.length + b.snare.length + b.ghost.length;
-    expect(hits(bars[24])).toBeGreaterThan(hits(bars[16]) * 1.5);
-    expect(bars[24].lift).toBe(2);
-    expect(bars[16].lift).toBe(0);
+    const b = phase(2);
+    expect(hits(b[24])).toBeGreaterThan(hits(b[4]) * 1.5);
+    expect(b[24].lift).toBe(2);
+    expect(b[4].lift).toBe(0);
   });
 });

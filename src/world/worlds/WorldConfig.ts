@@ -52,6 +52,8 @@ export interface ObstacleSkins {
   dancer?: THREE.BufferGeometry;
   /** Armschwung (nur Nexus): Arm liegt entlang +x, Drehpunkt (Ellbogen) im Ursprung. */
   sweep?: THREE.BufferGeometry;
+  /** Meteor (nur Nexus): Trümmerbrocken, steht auf y = 0. */
+  meteor?: THREE.BufferGeometry;
   /** Das lange Hindernis ist ein Augenstrahl (Nexus). */
   beamLong?: boolean;
   /** Mover ist eine Kugel und rollt. */

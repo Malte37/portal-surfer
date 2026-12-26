@@ -81,10 +81,10 @@ export const TUNING = {
     shakeFromSpeed: 35, // m/s
     shakeMax: 0.07, // m bei Höchsttempo
     crashShake: 0.25, // m
-    height: 3.0, // m
-    distance: 5.2, // m hinter dem Board
-    lookAhead: 14, // m
-    lookHeight: 0.2, // m
+    height: 3.95, // m – hoch genug, um über die Figur hinweg auf die Strecke zu schauen
+    distance: 5.1, // m hinter dem Board
+    lookAhead: 20, // m
+    lookHeight: 1.0, // m – Blick eher geradeaus: Figur sitzt im unteren Bilddrittel
     followX: 0.55, // Anteil der Spieler-X, dem die Kamera folgt
     followRate: 8, // 1/s
     floorRate: 5, // 1/s: Kamera folgt der Bodenhöhe (Waggondach)
@@ -100,6 +100,8 @@ export const TUNING = {
   obstacles: {
     shadowOpacity: 0.6, // weicher Bodenschatten unter Hindernissen
     width: 1.9, // m pro Spur
+    /** Spring-Hindernisse etwas größer zeichnen als ihre Trefferzone (besser zu sehen, nicht schwerer): Breite, Höhe, Tiefe. */
+    hurdleLook: [1.05, 1.3, 1.2],
     /** Vorbei an der Figur versinken hohe Hindernisse vor der Kamera: ab/bis (m hinter dem Board), Tiefe (m), Breite um die Kamera (m). */
     sinkFrom: 0.5,
     sinkTo: 3.2,
@@ -119,6 +121,27 @@ export const TUNING = {
     tentacleShadowAt: 75,
     tentacleFallAt: 42,
     tentacleLandAt: 26,
+    /** Boss-Attacken (Abstand in m vor dem Board). laser: Zielspur ab, Feuer ab, so schnell frisst es sich durch. */
+    laserAimAt: 92,
+    laserFireAt: 56,
+    laserFlame: 0.7,
+    /** cut: Strahl zieht zwischen diesen Abständen eine Feuerlinie quer über die Straße. */
+    cutDepth: 0.6,
+    cutHeight: 0.85,
+    cutAimAt: 84,
+    cutFrom: 64,
+    cutTo: 48,
+    /** wave: läuft so viel schneller als die Straße auf dich zu; ab hier (sichtbarer Abstand) rollt sie los. */
+    waveDepth: 0.7,
+    waveHeight: 1.0,
+    waveFactor: 1.7,
+    waveFrom: 78,
+    /** meteor: Zielring ab, fliegt ab, schlägt ein bei; Trümmer bleiben als Wand liegen. */
+    meteorDepth: 1.4,
+    meteorMarkAt: 96,
+    meteorFrom: 80,
+    meteorLandAt: 36,
+    meteorHeight: 2.3,
     /** Zahnrad (Uhrwerk): Tiefe der Hitbox (m), Radius, Achshöhe, Abstand Öffnung–Achse (m). */
     gearDepth: 0.7,
     gearRadius: 9.6,
@@ -340,21 +363,48 @@ export const TUNING = {
     minForcedShiftGap: 0.35, // s
   },
   /** Boss im Nexus: Schaden (Anteil der Lebensleiste) je Aktion, Belohnung für den Sieg. */
+  /** Konter-Tor: Höhe, Pfeile davor (m), wächst zwischen diesen Abständen auf, Flugzeit des Speers (s), Hinweis in den ersten … Toren. */
+  strike: { height: 3.3, runway: 16, showFrom: 74, showTo: 56, flight: 0.42, hints: 4, hintAt: 34 },
   boss: {
-    claw: 0.07, // Krallenschlag überstanden
-    sweep: 0.06, // Armschwung übersprungen
-    long: 0.05, // Augenstrahl ausgewichen
-    perfect: 0.035,
-    smash: 0.03, // Hindernis im Boost durchbrochen
-    ring: 0.006,
-    armored: 0.45, // Schadensfaktor bis zum Finale
-    exposed: 2.4, // Schadensfaktor im Finale
-    healOnCrash: 0.05,
-    winStyle: 2500, // × Kombo
+    /** Ein Kampf am Stück: drei Phasen zu je einer Runde (≈ 57 s). Tempo gehört dem Kampf, nicht der Rundenzahl. */
+    phases: [
+      { name: 'ERWACHEN', speed: 23, perSlot: 0.35, slots: [[1, 1], [1, 1], [1, 1], [1, 2], [1, 2], [2, 2], [2, 2], [2, 2]] },
+      { name: 'DER ZORN', speed: 28, perSlot: 0.4, slots: [[3, 3], [3, 3], [3, 3], [3, 4], [3, 4], [3, 4], [4, 4], [4, 4]] },
+      { name: 'LETZTER KAMPF', speed: 33, perSlot: 0.45, slots: [[4, 4], [4, 4], [4, 5], [4, 5], [4, 5], [5, 5], [5, 5], [5, 5]] },
+    ],
+    frenzyName: 'RASEREI',
+    frenzySpeed: 2, // m/s dazu je Runde Raserei
+    frenzyDamage: 1.5,
+    /** Konter-Tor: Schaden des Lichtspeers (ganzes Leben = 1). */
+    spear: 0.036,
+    streakBonus: 0.1, // Schaden je Konter in Serie ab dem dritten
+    streakMax: 4,
+    spill: 0.25, // Anteil, der nach dem Panzerbruch noch durchgeht
+    spillMax: 0.05, // so viel der nächsten Phase darf höchstens schon fehlen
+    /** Tempo-Linie: Anteil des Drittels, der zu Beginn / je Phasen-Fortschritt voll durchgeht; darüber hinaus nur dieser Anteil. */
+    paceFrom: 0.15,
+    paceRate: 1.15,
+    paceSoft: 0.3,
+    brink: 0.03, // Rest, der nur im Finale der dritten Phase fällt
+    /** Kleinkram neben den Kontern. */
+    perfect: 0.006,
+    smash: 0.008, // Hindernis im Boost durchbrochen
+    ring: 0.002,
+    healOnCrash: 0.03,
+    spearCollapse: 2, // Kollaps weicht bei jedem Konter ein wenig
+    breakCollapse: 30, // Panzer gebrochen: Luft holen
+    spearStyle: 40, // Punkte je Konter (fest – im Nexus zählt die Zeit, nicht die Punkte)
+    winStyle: 2500, // fest, ohne Kombo
     winCollapse: 40,
     winBoost: 1,
-    /** Nach dem Sieg erwacht er in der nächsten Nexus-Runde zäher (Schaden geteilt durch 1 + Runde × Faktor). */
+    /** Wird er in einem Run ein zweites Mal geweckt, ist er zäher (Schaden geteilt durch 1 + Siege × Faktor). */
     tougher: 0.15,
+    /** Note: Trefferquote der Konter-Tore mindestens, Crashes höchstens. */
+    grades: [['S', 0.85, 1], ['A', 0.7, 3], ['B', 0.5, 6]] as const,
+    /** Wut 0..1: je Phase, je verlorenem Leben, in der Raserei; rate = wie schnell sie steigt. */
+    fury: { phase: 0.34, hurt: 0.3, frenzy: 0.2, rate: 0.8 },
+    /** Sieg-Bildschirm (Level) so viele Sekunden nach der Explosion. */
+    victoryAfter: 3.4,
     /** Nach dem Todestreffer: kurze Zeitlupe (s in echt, Tempo). */
     slowmo: 0.5,
     slowmoScale: 0.45,
@@ -375,7 +425,9 @@ export const TUNING = {
       charge: 0.55, // s: Zielstrahl, bevor der Augenstrahl brennt
       intro: 2.2, // s: steigt auf und brüllt
       sink: 75, // m: so tief beginnt er
-      rageAt: 0.35, // ab diesem Lebensrest wütend (rot, schneller)
+      roar: 2.4, // s: Gebrüll beim Phasenwechsel
+      stagger: 1.7, // s: taumelt nach dem Panzerbruch
+      grow: 0.1, // voller Wut etwas größer (näher)
       explodeAt: 1.7, // s nach dem Todestreffer
       fall: 3.8, // s: Trümmer versinken
       gravity: 26,

@@ -612,6 +612,82 @@ export class Sfx {
     });
   }
 
+  /** Strahl lädt: Ton steigt. */
+  aim(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const t = this.at(this.bell, now);
+      ['D5', 'F5', 'A5'].forEach((n, i) => this.bell.triggerAttackRelease(n, '32n', this.at(this.bell, t + i * 0.09), 0.3 + i * 0.1));
+    });
+  }
+
+  /** Beide Fäuste: Schockwelle. */
+  shockwave(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.boom.triggerAttackRelease('C1', '2n', this.at(this.boom, now), 1);
+      this.crunch.triggerAttackRelease(0.45, this.at(this.crunch, now + 0.02), 0.4);
+    });
+  }
+
+  /** Trümmer fliegen. */
+  hurl(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const f = this.boostFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(1800, now);
+      f.exponentialRampToValueAtTime(300, now + 0.5);
+      this.boostNoise.triggerAttackRelease(0.5, this.at(this.boostNoise, now), 0.45);
+    });
+  }
+
+  /** Konter-Tor: heller Akkord, je länger die Serie, desto höher. */
+  counter(streak: number): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const set = [['D5', 'A5'], ['F5', 'C6'], ['A5', 'D6'], ['C6', 'F6'], ['D6', 'A6']][Math.min(4, Math.max(0, streak - 1))];
+      this.boostChord.triggerAttackRelease(set, 0.3, this.at(this.boostChord, now), 0.7);
+      set.forEach((n, i) => this.bell.triggerAttackRelease(n, '8n', this.at(this.bell, now + i * 0.05), 0.8));
+      const f = this.boostFilter.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(700, now);
+      f.exponentialRampToValueAtTime(9000, now + 0.35);
+      this.boostNoise.triggerAttackRelease(0.35, this.at(this.boostNoise, now), 0.55);
+    });
+  }
+
+  /** Lichtspeer trifft das Auge. */
+  spearHit(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.boom.triggerAttackRelease('G1', '8n', this.at(this.boom, now), 0.75);
+      this.shards.triggerAttackRelease(0.2, this.at(this.shards, now));
+    });
+  }
+
+  /** Panzer bricht: Knall und Scherbenregen. */
+  armorBreak(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.boom.triggerAttackRelease('D1', '2n', this.at(this.boom, now), 1);
+      this.crunch.triggerAttackRelease(0.6, this.at(this.crunch, now), 0.5);
+      for (let i = 0; i < 3; i++) this.shards.triggerAttackRelease(0.25, this.at(this.shards, now + 0.05 + i * 0.13));
+      ['D6', 'A5', 'F5', 'D5'].forEach((n, i) => this.bell.triggerAttackRelease(n, '8n', this.at(this.bell, now + 0.1 + i * 0.07), 0.6));
+    });
+  }
+
+  /** Sieg: Fanfare in D-Dur. */
+  victory(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      const seq: [string[], number, number][] = [[['D4', 'A4', 'D5'], 0, 0.22], [['D4', 'A4', 'D5'], 0.26, 0.12], [['D4', 'A4', 'D5'], 0.4, 0.12], [['G4', 'B4', 'D5', 'G5'], 0.56, 0.4], [['A4', 'C#5', 'E5', 'A5'], 1.04, 0.4], [['D5', 'F#5', 'A5', 'D6'], 1.52, 1.6]];
+      for (const [ch, t, d] of seq) this.boostChord.triggerAttackRelease(ch, d, this.at(this.boostChord, now + t), 0.75);
+      ['D6', 'F#6', 'A6', 'D7'].forEach((n, i) => this.bell.triggerAttackRelease(n, '4n', this.at(this.bell, now + 1.6 + i * 0.09), 0.6));
+      this.boom.triggerAttackRelease('D1', '2n', this.at(this.boom, now + 1.52), 0.9);
+    });
+  }
+
   /** Endgegner brüllt: tiefer, fallender Ton mit Knirschen. */
   roar(): void {
     this.safe(() => {

@@ -310,3 +310,49 @@ html, body {
 .hud-boss.dead { opacity: 0; transition: opacity 0.8s 1.2s; }
 .has-boss .hud-power { top: calc(env(safe-area-inset-top) + 142px); }
 .has-boss .hud-gain { position: absolute; top: 100%; margin-top: 62px; }
+
+/* ---------- Bosskampf: Phasen, Sieg ---------- */
+.boss-bar i { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #12061f; box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.55); }
+.boss-bar i:nth-of-type(1) { left: 33.33%; }
+.boss-bar i:nth-of-type(2) { left: 66.66%; }
+.hud-boss.angry .boss-name { color: #ffd0c0; text-shadow: 0 0 10px #ff2e2e, 0 0 22px #ff5a1e, 2px 2px 0 #12061f; }
+.hud-boss.furious .boss-name { animation: furyShake 0.16s linear infinite; color: #ffb09a; }
+.hud-boss.angry .boss-fill { background: linear-gradient(90deg, #ff2e2e, #ff6a1e 70%, #ffd23a); }
+@keyframes furyShake { 0% { transform: translate(-1px, 0.5px); } 50% { transform: translate(1px, -0.5px); } 100% { transform: translate(-1px, 0.5px); } }
+.phase-banner { position: absolute; left: 0; right: 0; top: 24%; padding: 12px 0 14px; text-align: center; pointer-events: none; opacity: 0; font-style: italic; font-weight: 900; color: #fff; background: linear-gradient(90deg, transparent, rgba(20, 2, 14, 0.82) 22%, rgba(20, 2, 14, 0.82) 78%, transparent); }
+.phase-banner::before, .phase-banner::after { content: ''; position: absolute; left: 8%; right: 8%; height: 2px; background: linear-gradient(90deg, transparent, #ff3b4e 30%, #ffb03a 70%, transparent); }
+.phase-banner::before { top: 0; }
+.phase-banner::after { bottom: 0; }
+.phase-banner span { display: block; font-size: 14px; letter-spacing: 0.42em; margin-right: -0.42em; color: #ffc2a0; }
+.phase-banner b { display: block; font-size: clamp(30px, 9.6vw, 46px); letter-spacing: 0.04em; line-height: 1.1; text-shadow: 0 0 20px #ff2e3e, 3px 3px 0 #3a0418; }
+.phase-banner.gold::before, .phase-banner.gold::after { background: linear-gradient(90deg, transparent, #ffe600 50%, transparent); }
+.phase-banner.gold b { color: #ffe98a; text-shadow: 0 0 22px #ffb000, 3px 3px 0 #4a2000; }
+.phase-banner.gold span { color: #fff3c0; }
+.phase-banner.on { animation: bannerIn 1.9s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+.phase-banner.on b { animation: bannerText 1.9s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+@keyframes bannerIn { 0% { opacity: 0; transform: scaleY(0.05); } 10% { opacity: 1; transform: scaleY(1); } 82% { opacity: 1; transform: scaleY(1); } 100% { opacity: 0; transform: scaleY(0.6); } }
+@keyframes bannerText { 0% { transform: translateX(-60px) scale(1.5); } 14% { transform: translateX(-4px) scale(1); } 82% { transform: translateX(6px) scale(1.03); } 100% { transform: translateX(50px) scale(1); } }
+.popup.counter { top: 38%; color: #fff; font-size: 30px; text-shadow: 0 0 14px #ff7b00, 0 0 26px #3fe8ff, 3px 3px 0 #2a0f4a; }
+.popup.jump { color: #ffd36a; font-size: 36px; text-shadow: 0 0 16px #ff3b4e, 3px 3px 0 #2a0f4a; }
+.over-phase { text-align: center; }
+.over-phase span { display: block; font-size: 15px; font-weight: 900; letter-spacing: 0.24em; color: #ffc2a0; }
+.over-phase b { font-size: 46px; font-weight: 900; font-style: italic; text-shadow: 0 0 18px rgba(255, 46, 99, 0.9), 4px 4px 0 #2a0f4a; }
+.over-bossbar { position: relative; width: min(70vw, 320px); height: 14px; background: rgba(10, 2, 20, 0.75); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); overflow: hidden; }
+.over-bossbar div { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(90deg, #8a3cff, #ff2e63 70%, #ffb03a); }
+.over-bossbar i { position: absolute; top: 0; bottom: 0; left: 33.33%; width: 3px; background: #12061f; }
+.over-bossbar i + i { left: 66.66%; }
+.win-head { text-align: center; animation: winDrop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+.win-head span { display: block; font-size: 15px; font-weight: 900; letter-spacing: 0.24em; color: #ffc2a0; }
+.win-head b { font-size: 52px; font-weight: 900; font-style: italic; color: #ffe98a; text-shadow: 0 0 24px #ffb000, 4px 4px 0 #4a2000; }
+.win-grade { position: relative; width: 150px; height: 150px; display: grid; place-items: center; animation: winGrade 0.55s 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; --g: #ffe600; }
+.win-grade i { position: absolute; inset: 0; border-radius: 50%; border: 6px solid; border-color: #ff7b00 #3fe8ff #3fe8ff #ff7b00; box-shadow: 0 0 30px var(--g), inset 0 0 30px var(--g); animation: winSpin 7s linear infinite; }
+.win-grade b { font-size: 96px; font-weight: 900; font-style: italic; line-height: 1; color: #fff; text-shadow: 0 0 22px var(--g), 4px 4px 0 #2a0f4a; }
+.win-grade.g-A { --g: #b6ff00; }
+.win-grade.g-B { --g: #3fe8ff; }
+.win-grade.g-C { --g: #b07cff; }
+.win-time { font-size: 46px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; text-shadow: 0 0 18px rgba(138, 60, 255, 0.9), 3px 3px 0 #2a0f4a; }
+@keyframes winDrop { from { opacity: 0; transform: translateY(-40px) scale(1.4); } }
+@keyframes winGrade { from { opacity: 0; transform: scale(3) rotate(-30deg); } }
+@keyframes winSpin { to { transform: rotate(360deg); } }
+.hud.clock .hud-row, .hud.clock .hud-gain { display: none; }
+.hud.clock .hud-score { font-variant-numeric: tabular-nums; }

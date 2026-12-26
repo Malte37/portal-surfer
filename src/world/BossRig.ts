@@ -15,14 +15,26 @@ const LANES = TUNING.lanes.x;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 const clamp01 = (t: number): number => Math.min(1, Math.max(0, t));
 
+/** So viele Augenstrahlen gleichzeitig (Zielen und Brennen auf bis zu zwei Spuren). */
+const BEAMS = 4;
+
 /** Was im Bild passiert ist (Kamera, Ton, Anzeige) – das Spiel holt es ab. */
 export interface RigEvents {
   slams: number;
+  /** Strahl zündet. */
   beams: number;
+  /** Strahl zielt. */
+  aims: number;
+  /** Beide Fäuste gleichzeitig: Schockwelle rollt los. */
+  waves: number;
+  /** Trümmer geworfen. */
+  throws: number;
   /** Beim Besiegen: die große Explosion. */
   exploded: boolean;
 }
 
+/** Was der Arm gerade tut: zuschlagen, mit beiden Fäusten die Welle auslösen, Trümmer werfen. */
+type ArmMove = 'slam' | 'wave' | 'throw';
 type ArmMode = 'idle' | 'windup' | 'slam' | 'hold' | 'back';
 
 interface Arm {
@@ -37,6 +49,7 @@ interface Arm {
   from: THREE.Vector3;
   aim: THREE.Vector3;
   mode: ArmMode;
+  move: ArmMove;
   t: number;
   /** Dauer des Ausholens (s). */
   wind: number;
@@ -51,7 +64,7 @@ interface Loose {
 
 export class BossRig {
   readonly root = new THREE.Group();
-  readonly events: RigEvents = { slams: 0, beams: 0, exploded: false };
+  readonly events: RigEvents = { slams: 0, beams: 0, aims: 0, waves: 0, throws: 0, exploded: false };
   /** 0 = tot/weg, sonst Sekunden seit dem Todestreffer. */
   private deadT = -1;
   private introT = -1;
@@ -64,6 +77,16 @@ export class BossRig {
   private core!: THREE.Mesh;
   private crown!: THREE.Mesh;
   private arms: Arm[] = [];
+  private armor: [THREE.Mesh, THREE.Mesh][] = [];
+  private scars: THREE.Mesh[] = [];
+  /** Abgesprungene Panzerplatten im Flug. */
+  private plates: Loose[] = [];
+  /** Sekunden seit dem Panzerbruch / seit dem Brüllen (−1 = nein). */
+  private staggerT = -1;
+  private roarT = -1;
+  private ringT = -1;
+  /** Flammen um den Kopf: wachsen mit der Wut. */
+  private readonly aura: THREE.Mesh;
   private loose: Loose[] = [];
   private lastArm = 0;
   private time = 0;
@@ -71,7 +94,9 @@ export class BossRig {
   private hitGlow = 0;
   private charge = 0;
   private shudder = 0;
-  private readonly beamT: number[] = [-1, -1];
+  private readonly beamT: number[] = Array.from({ length: BEAMS }, () => -1);
+  private readonly beamLit: boolean[] = Array.from({ length: BEAMS }, () => false);
+  private readonly beamLane: number[] = Array.from({ length: BEAMS }, () => 0);
   private readonly beams: THREE.Mesh[] = [];
   private readonly rays: THREE.Mesh;
   private readonly ring: THREE.Mesh;
@@ -98,7 +123,7 @@ export class BossRig {
       });
     // Augenstrahl: zwei Dreiecke zwischen zwei Weltpunkten, immer zur Kamera gedreht
     const bg = new THREE.PlaneGeometry(2, 1, 1, 6).translate(0, 0.5, 0);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < BEAMS; i++) {
       const m = new THREE.Mesh(bg, add(`
         varying vec2 vP; uniform float uK; uniform float uTime;
         void main() {
@@ -163,6 +188,29 @@ export class BossRig {
       m.position.set(0, BOSS_EYE_Y, 8);
       this.root.add(m);
     }
+    // Flammenkranz: Zungen lodern vom Kopf nach außen und oben
+    this.aura = new THREE.Mesh(new THREE.PlaneGeometry(190, 170), add(`
+        varying vec2 vP; uniform float uK; uniform float uTime;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+        void main() {
+          vec2 q = vec2(vP.x, vP.y * 1.05 + 4.0);
+          float r = length(q);
+          float a = atan(q.x, q.y);
+          float up = 0.62 + 0.38 * cos(a);
+          float n = noise(vec2(a * 5.0, r * 0.09 - uTime * 3.4)) * 0.6 + noise(vec2(a * 11.0, r * 0.2 - uTime * 6.0)) * 0.4;
+          float len = 25.0 + 52.0 * uK * up * (0.35 + n);
+          float f = smoothstep(len, len * 0.55, r) * smoothstep(0.02, 0.4, uK);
+          vec3 c = mix(vec3(1.0, 0.62, 0.22), vec3(1.0, 0.05, 0.16), smoothstep(26.0, 60.0, r));
+          gl_FragColor = vec4(c * f * (0.45 + 0.75 * n) * min(1.0, uK * 1.3), 1.0);
+        }`, `varying vec2 vP;
+        void main() { vP = position.xy; gl_Position = projectionMatrix * viewMatrix * bendWorld(modelMatrix * vec4(position, 1.0)); }`, { uK: { value: 0 } }));
+    this.aura.frustumCulled = false;
+    this.aura.visible = false;
+    this.aura.renderOrder = 11;
+    this.aura.position.set(0, BOSS_EYE_Y, -11);
+    this.head.add(this.aura);
     this.impact = new THREE.Mesh(ringGeo.clone().rotateX(-Math.PI / 2), add(`varying float vT; uniform float uK;
         void main() { gl_FragColor = vec4(mix(vec3(1.0, 0.75, 0.6), vec3(1.0, 0.1, 0.3), vT) * (1.0 - vT) * uK, 1.0); }`, flat, { uK: { value: 0 } }));
     this.impact.frustumCulled = false;
@@ -201,6 +249,8 @@ export class BossRig {
       this.crown = mk(k.crown, this.headMat, this.head);
       this.core = mk(k.core, this.headMat, this.head);
       this.mask = k.mask.map((g) => mk(g, this.headMat, this.head));
+      this.armor = k.armor.map(([l, r]): [THREE.Mesh, THREE.Mesh] => [mk(l, this.headMat, this.head), mk(r, this.headMat, this.head)]);
+      this.scars = k.scars.map((g) => mk(g, this.headMat, this.head));
       for (const s of [-1, 1] as const) {
         const hand = new THREE.Group();
         this.root.add(hand);
@@ -208,19 +258,19 @@ export class BossRig {
           s, hand,
           upper: mk(k.upper, this.armMat, this.root, 4), fore: mk(k.fore, this.armMat, this.root, 4),
           palm: mk(k.palm, this.armMat, hand, 4), fingers: mk(k.fingers, this.armMat, hand, 4),
-          pos: new THREE.Vector3(), from: new THREE.Vector3(), aim: new THREE.Vector3(), mode: 'idle', t: 0, wind: 0.5, curl: 0.3,
+          pos: new THREE.Vector3(), from: new THREE.Vector3(), aim: new THREE.Vector3(), mode: 'idle', move: 'slam', t: 0, wind: 0.5, curl: 0.3,
         });
       }
       this.resetPose();
     }
     const skins = [...new Set(this.meshes.map((x) => x.g))];
-    return { skins, mats: [this.headMat, this.armMat], extra: [...this.beams, this.rays, this.ring, this.impact, this.bits] };
+    return { skins, mats: [this.headMat, this.armMat], extra: [...this.beams, this.rays, this.ring, this.impact, this.bits, this.aura] };
   }
 
   private resetPose(): void {
     this.head.position.set(0, 0, 0);
     this.head.rotation.set(0, 0, 0);
-    for (const o of [...this.mask, this.crown, this.core]) {
+    for (const o of [...this.mask, ...this.armor.flat(), this.crown, this.core]) {
       o.position.set(0, 0, 0);
       o.rotation.set(0, 0, 0);
       o.scale.setScalar(1);
@@ -238,28 +288,72 @@ export class BossRig {
       }
       a.hand.scale.set(a.s * R.handScale, R.handScale, R.handScale);
     }
-    this.loose.length = 0;
+    this.loose.length = this.plates.length = 0;
+    this.staggerT = this.roarT = this.ringT = -1;
+    this.setArmor(0);
     this.rays.visible = this.ring.visible = this.bits.visible = this.impact.visible = false;
     this.impactT = -1;
-    for (let i = 0; i < 2; i++) {
+    this.stopBeams();
+  }
+
+  private stopBeams(): void {
+    for (let i = 0; i < BEAMS; i++) {
       this.beamT[i] = -1;
+      this.beamObs[i] = null;
       this.beams[i].visible = false;
+      (this.beams[i].material as THREE.ShaderMaterial).uniforms.uK.value = 0;
     }
   }
 
-  /** Rundenbeginn: fresh = steigt aus der Tiefe auf und brüllt, sonst steht er einfach da. */
-  wake(fresh: boolean): void {
+  /** So viele Panzerstufen sind weg (Platten verschwunden, Wunden glühen). */
+  private setArmor(broken: number): void {
+    this.armor.forEach((a, i) => a.forEach((m) => (m.visible = i >= broken)));
+    this.scars.forEach((m, i) => (m.visible = i < broken));
+  }
+
+  /** Kampfbeginn: fresh = steigt aus der Tiefe auf und brüllt, sonst steht er einfach da. broken = schon verlorene Panzerstufen. */
+  wake(fresh: boolean, broken = 0): void {
     this.prepare();
     this.resetPose();
+    this.setArmor(broken);
     this.deadT = -1;
     this.introT = fresh ? 0 : R.intro;
     this.root.visible = true;
   }
 
+  /** Phasenwechsel: Arme breit, Gebrüll, Druckwelle. */
+  roar(): void {
+    this.roarT = 0;
+    this.ringT = 0;
+    this.shudder = 1;
+  }
+
+  /** Panzer einer Phase bricht: Platten fliegen ab, er taumelt, Licht schießt aus den Wunden. */
+  breakArmor(stage: number): void {
+    const a = this.armor[stage];
+    if (!a || !a[0].visible) return;
+    this.scars[stage].visible = true;
+    a.forEach((m, i) => {
+      const s = i ? 1 : -1;
+      this.plates.push({ o: m, v: new THREE.Vector3(s * 26, 34 - stage * 10, 34), spin: new THREE.Vector3(1.6, s * 1.9, -s * 2.4) });
+    });
+    this.staggerT = 0;
+    this.ringT = 0;
+    this.hitGlow = 1.5;
+    this.recoil = 1.4;
+  }
+
+  /** Weltlage des Auges (Ziel der Lichtspeere). */
+  eye(out: THREE.Vector3): THREE.Vector3 {
+    this.core.getWorldPosition(out);
+    out.z += 8;
+    return out;
+  }
+
   hide(): void {
     this.root.visible = false;
     this.deadT = -1;
-    for (const b of this.beams) b.visible = false;
+    this.stopBeams();
   }
 
   /** Läuft gerade die Besiegt-Szene? */
@@ -270,6 +364,7 @@ export class BossRig {
   hit(strong: boolean): void {
     this.hitGlow = 1;
     this.recoil = Math.min(1, this.recoil + (strong ? 1 : 0.4));
+    if (strong) this.ringT = 0;
   }
 
   /** Letzter Treffer: Krämpfe, Licht bricht aus den Rissen, dann reißt es ihn auseinander. */
@@ -277,66 +372,120 @@ export class BossRig {
     if (this.deadT >= 0) return;
     this.deadT = 0;
     this.hitGlow = 1;
-    for (const b of this.beams) b.visible = false;
-    this.beamT[0] = this.beamT[1] = -1;
+    this.stopBeams();
+    this.staggerT = this.roarT = -1;
   }
 
-  /** Hindernisse des Endgegners ankündigen: rechtzeitig ausholen, damit der Einschlag auf ihr Erscheinen fällt. */
-  private watch(list: readonly Obstacle[], speed: number, rage: number): void {
-    const wind = R.windup * (1 - 0.25 * rage);
-    for (let i = 0; i < list.length; i++) {
-      const o = list[i];
-      if (o.struck || (o.type !== 'claw' && o.type !== 'sweep' && o.type !== 'long')) continue;
-      const O = TUNING.obstacles;
-      const at = o.type === 'claw' ? O.clawRiseFrom : o.type === 'sweep' ? O.sweepShowAt : O.longRiseFrom;
-      const time = (-o.z - at) / Math.max(1, speed);
-      if (time > (o.type === 'long' ? R.charge : wind + R.slam)) continue;
-      o.struck = true;
-      if (time < -0.2) continue; // zu spät (Rundenbeginn)
-      if (o.type === 'long') {
-        let n = 0;
-        for (let l = 0; l < 3 && n < 2; l++) if (o.lanes & (1 << l)) this.startBeam(n++, LANES[l], o);
-        continue;
-      }
-      let a = o.type === 'sweep' ? (o.gearLane === 0 ? 0 : 1) : (this.lastArm ^= 1);
-      if (this.arms[a].mode !== 'idle' && this.arms[a].mode !== 'back') a ^= 1;
-      const arm = this.arms[a];
-      if (arm.mode !== 'idle' && arm.mode !== 'back') continue;
-      arm.mode = 'windup';
-      arm.t = 0;
-      arm.wind = Math.max(0.12, time - R.slam);
-      arm.from.copy(arm.pos);
-      arm.aim.set(o.type === 'sweep' ? arm.s * (O.sweepPivot + 3) : arm.s * 3.5, R.slamY, -at - BASE_Z);
+  /** Sekunden, bis die Attacke sichtbar losgeht (Einschlag, Zündung, Abwurf); NaN = keine Attacke des Endgegners. */
+  private cue(o: Obstacle, speed: number): number {
+    const O = TUNING.obstacles;
+    const v = Math.max(1, speed);
+    switch (o.type) {
+      case 'claw': return (-o.z - O.clawRiseFrom) / v;
+      case 'sweep': return (-o.z - O.sweepShowAt) / v;
+      case 'long': return (-o.z - O.longRiseFrom) / v;
+      case 'laser': return (-o.z - o.length / 2 - O.laserFireAt) / v;
+      case 'cut': return (-o.z - O.cutFrom) / v;
+      case 'meteor': return (-o.z - O.meteorFrom) / v;
+      case 'wave': return (-o.z * O.waveFactor - O.waveFrom) / (v * O.waveFactor);
+      default: return NaN;
     }
   }
 
-  private readonly beamObs: (Obstacle | null)[] = [null, null];
-
-  private startBeam(i: number, x: number, o: Obstacle): void {
-    this.beamT[i] = 0;
-    this.beamObs[i] = o;
-    const u = (this.beams[i].material as THREE.ShaderMaterial).uniforms;
-    (u.uB.value as THREE.Vector3).set(x, 0, -TUNING.obstacles.longRiseFrom);
+  /** Attacken ankündigen: rechtzeitig ausholen oder zielen, damit der Schlag auf ihr Erscheinen fällt. */
+  private watch(list: readonly Obstacle[], speed: number, rage: number): void {
+    const O = TUNING.obstacles;
+    const wind = R.windup * (1 - 0.25 * rage);
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (o.struck || o.smashT >= 0) continue;
+      const time = this.cue(o, speed);
+      if (Number.isNaN(time)) continue;
+      const eye = o.type === 'long' || o.type === 'laser' || o.type === 'cut';
+      const lead = o.type === 'long' ? R.charge : o.type === 'laser' ? (O.laserAimAt - O.laserFireAt) / Math.max(1, speed) : o.type === 'cut' ? (O.cutAimAt - O.cutFrom) / Math.max(1, speed) : wind + R.slam;
+      if (time > lead) continue;
+      o.struck = true;
+      if (time < -0.2) continue; // zu spät (Rundenbeginn)
+      if (o.type === 'cut') this.startBeam(LANES[1], o);
+      else if (eye) {
+        for (let l = 0; l < 3; l++) if (o.lanes & (1 << l)) this.startBeam(LANES[l], o);
+      } else if (o.type === 'wave') {
+        for (const arm of this.arms) this.strike(arm, 'wave', time, arm.s * 11, O.waveFrom);
+      } else {
+        let a = o.type === 'sweep' ? (o.gearLane === 0 ? 0 : 1) : (this.lastArm ^= 1);
+        if (!free(this.arms[a])) a ^= 1;
+        const arm = this.arms[a];
+        if (!free(arm)) continue;
+        if (o.type === 'meteor') this.strike(arm, 'throw', time, arm.s * 14, O.meteorFrom - 12);
+        else this.strike(arm, 'slam', time, o.type === 'sweep' ? arm.s * (O.sweepPivot + 3) : arm.s * 3.5, o.type === 'claw' ? O.clawRiseFrom : O.sweepShowAt);
+      }
+    }
   }
 
+  /** Arm holt aus und schlägt nach `time` Sekunden bei (x, dist m vor dem Board) zu. */
+  private strike(arm: Arm, move: ArmMove, time: number, x: number, dist: number): void {
+    arm.mode = 'windup';
+    arm.move = move;
+    arm.t = 0;
+    arm.wind = Math.max(0.12, time - R.slam);
+    arm.from.copy(arm.pos);
+    arm.aim.set(x, move === 'throw' ? 36 : R.slamY, -dist - BASE_Z);
+  }
+
+  private readonly beamObs: (Obstacle | null)[] = Array.from({ length: BEAMS }, () => null);
+
+  private startBeam(x: number, o: Obstacle): void {
+    const i = this.beamT.indexOf(-1);
+    if (i < 0) return;
+    this.beamT[i] = 0;
+    this.beamLit[i] = false;
+    this.beamLane[i] = x;
+    this.beamObs[i] = o;
+    this.events.aims++;
+  }
+
+  /** Strahlen führen: erst dünn zielen, dann brennen – auf der Spur mit dem Feuer mit, quer über die Straße oder hinter der Kristallwand her. */
   private updateBeams(dt: number): void {
     const O = TUNING.obstacles;
     let on = 0;
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < BEAMS; i++) {
       const b = this.beams[i];
       const o = this.beamObs[i];
       if (this.beamT[i] < 0 || !o) continue;
+      const u = (b.material as THREE.ShaderMaterial).uniforms;
       const was = this.beamT[i];
       this.beamT[i] += dt;
-      const u = (b.material as THREE.ShaderMaterial).uniforms;
-      // Erst dünner Zielstrahl, dann brennt er hinter dem Hindernis die Spur entlang
-      const fire = clamp01((o.z + O.longRiseFrom) / (O.longRiseTo - O.longRiseFrom) * -1);
-      const burning = o.z > -O.longRiseFrom;
-      if (burning && u.uK.value < 0.6) {
+      const B = u.uB.value as THREE.Vector3;
+      const front = o.z + o.length / 2;
+      let burning: boolean;
+      let end: boolean;
+      let x = this.beamLane[i];
+      let z: number;
+      let wide = 3.4;
+      if (o.type === 'laser') {
+        burning = front > -O.laserFireAt;
+        end = o.z - o.length / 2 > -0.5;
+        // Fährt mit dem Feuer bis zum Board und brennt dort, solange die Spur glüht
+        z = Math.min(front, 0.4);
+        wide = 1.05;
+      } else if (o.type === 'cut') {
+        burning = -o.z < O.cutFrom;
+        end = -o.z < O.cutTo;
+        const k = clamp01((O.cutFrom + o.z) / (O.cutFrom - O.cutTo));
+        x = (o.gearLane === 0 ? -1 : 1) * 3.7 * (1 - 2 * k);
+        z = o.z;
+        wide = 1.6;
+      } else {
+        const fire = clamp01((O.longRiseFrom + o.z) / (O.longRiseFrom - O.longRiseTo));
+        burning = o.z > -O.longRiseFrom;
+        end = o.type !== 'long' || o.z > -O.longRiseTo;
+        z = burning ? o.z + O.longLength * (0.5 - fire) : -O.longRiseFrom;
+      }
+      if (burning && !this.beamLit[i]) {
+        this.beamLit[i] = true;
         this.events.beams++;
       }
-      const end = o.type !== 'long' || o.z > -O.longRiseTo;
-      if (end) {
+      if (end || o.smashT >= 0) {
         u.uK.value = Math.max(0, u.uK.value - dt * 5);
         if (u.uK.value <= 0) {
           this.beamT[i] = -1;
@@ -344,14 +493,14 @@ export class BossRig {
           b.visible = false;
           continue;
         }
-      } else u.uK.value = burning ? 1 : 0.25 * Math.min(1, was * 6);
+      } else {
+        u.uK.value = burning ? 1 : 0.25 * Math.min(1, was * 6);
+        B.set(x, 0.2, z);
+      }
       b.visible = true;
       on = Math.max(on, u.uK.value as number);
-      (u.uW.value as THREE.Vector2).set(burning ? 6 : 1.1, burning ? 3.4 : 0.8);
+      (u.uW.value as THREE.Vector2).set(burning ? 6 : 1.1, burning ? wide : Math.min(0.8, wide * 0.5));
       this.core.getWorldPosition(u.uA.value as THREE.Vector3).z += 5;
-      const B = u.uB.value as THREE.Vector3;
-      B.y = 0.2;
-      B.z = burning ? o.z + O.longLength * (0.5 - fire) : -O.longRiseFrom;
     }
     this.charge += (on - this.charge) * (1 - Math.exp(-14 * dt));
   }
@@ -371,7 +520,7 @@ export class BossRig {
       const t = clamp01(a.t / a.wind);
       const k = 1 - (1 - t) * (1 - t);
       // Hoch hinaus, Klauen gespreizt
-      this.w.set(a.aim.x + a.s * R.raise[0], R.raise[1], a.aim.z - 16);
+      this.w.set(a.aim.x + a.s * R.raise[0], R.raise[1] + (a.move === 'wave' ? 8 : 0), a.aim.z - (a.move === 'throw' ? 46 : 16));
       a.pos.lerpVectors(a.from, this.w, k);
       a.curl += (-0.45 - a.curl) * (1 - Math.exp(-14 * dt));
       if (t >= 1) {
@@ -388,10 +537,16 @@ export class BossRig {
       if (t >= 1) {
         a.mode = 'hold';
         a.t = 0;
-        this.events.slams++;
+        if (a.move === 'throw') {
+          this.events.throws++;
+          return;
+        }
+        // Bei der Schockwelle meldet nur die rechte Hand
+        if (a.move === 'slam') this.events.slams++;
+        else if (a.s > 0) this.events.waves++;
         this.shudder = 1;
         this.impactT = 0;
-        this.impact.position.set(a.aim.x, 2.5, a.aim.z + 4);
+        this.impact.position.set(a.move === 'wave' ? 0 : a.aim.x, 2.5, a.aim.z + 4);
       }
       return;
     }
@@ -399,8 +554,8 @@ export class BossRig {
       // Krallt sich fest: kurzes Nachzittern
       a.pos.copy(a.aim);
       a.pos.y += Math.sin(a.t * 40) * 1.2 * Math.max(0, 1 - a.t * 6);
-      a.curl = 0.55;
-      if (a.t > R.hold) {
+      a.curl = a.move === 'throw' ? -0.5 : 0.55;
+      if (a.t > (a.move === 'throw' ? R.hold * 0.5 : R.hold)) {
         a.mode = 'back';
         a.t = 0;
       }
@@ -447,14 +602,19 @@ export class BossRig {
     return this.arms.map((a) => a.mode);
   }
 
-  update(dt: number, beat: number, list: readonly Obstacle[], speed: number, alive: boolean, hp: number, playerX: number): void {
+  /** fury 0..1 = Wut (Farbe, Flammen, Zittern, Tempo); brink = am Boden, wartet auf den letzten Schlag. */
+  update(dt: number, beat: number, list: readonly Obstacle[], speed: number, alive: boolean, fury: number, playerX: number, brink = false): void {
     if (!this.root.visible) return;
     this.time += dt;
     this.recoil *= Math.exp(-4 * dt);
     this.hitGlow = Math.max(0, this.hitGlow - dt * 3.2);
     this.shudder = Math.max(0, this.shudder - dt * 3);
-    const rage = alive ? clamp01((R.rageAt - hp) / 0.12) : 0;
+    const rage = alive ? fury : 0;
+    const auraK = (this.aura.material as THREE.ShaderMaterial).uniforms.uK;
+    this.updatePlates(dt);
     if (this.deadT >= 0) {
+      auraK.value = Math.max(0, auraK.value - dt * 0.8);
+      this.aura.visible = auraK.value > 0.02;
       this.updateDeath(dt, beat);
       this.view();
       return;
@@ -468,10 +628,35 @@ export class BossRig {
       // Arme breit, Gebrüll
       wide = smooth(clamp01(t / 0.35)) * (1 - smooth(clamp01((t - 0.72) / 0.28)));
     } else if (alive) this.watch(list, speed, rage);
+    let roar = 0;
+    if (this.roarT >= 0) {
+      this.roarT += dt;
+      const t = clamp01(this.roarT / R.roar);
+      roar = smooth(clamp01(t / 0.18)) * (1 - smooth(clamp01((t - 0.75) / 0.25)));
+      wide = Math.max(wide, roar);
+      if (t >= 1) this.roarT = -1;
+    }
+    // Panzerbruch: Kopf fliegt zurück, er taumelt
+    let stagger = 0;
+    if (this.staggerT >= 0) {
+      this.staggerT += dt;
+      const t = clamp01(this.staggerT / R.stagger);
+      stagger = Math.pow(1 - t, 1.5);
+      wide = Math.max(wide, stagger * 0.8);
+      if (t >= 1) this.staggerT = -1;
+    }
     const h = this.head;
     const hit = Math.exp(-3.5 * (beat % 1));
-    h.position.set(Math.sin(beat * 0.393) * 2.5 + Math.sin(this.time * 70) * (this.shudder * 0.6 + rage * 0.3 + this.hitGlow), (rise - 1) * R.sink + Math.sin(beat * 0.785) * 1.4 - hit * 0.8, -this.recoil * 12);
-    h.rotation.set(-this.recoil * 0.22 + this.charge * 0.08, playerX * 0.045, Math.sin(beat * 0.393 + 0.8) * 0.035 + this.recoil * 0.08 * Math.sin(this.time * 30));
+    const low = brink && alive ? 1 : 0;
+    this.kneel += (low - this.kneel) * (1 - Math.exp(-3 * dt));
+    const shake = this.shudder * 0.6 + rage * 0.45 + this.hitGlow + roar * 1.2 + stagger * 1.6 + this.kneel * 0.7;
+    h.position.set(
+      Math.sin(beat * 0.393) * (2.5 + rage * 2) + Math.sin(this.time * 70) * shake,
+      (rise - 1) * R.sink + Math.sin(beat * 0.785) * 1.4 - hit * (0.8 + rage * 1.2) + Math.cos(this.time * 61) * roar * 0.8 + roar * 5 - this.kneel * 8,
+      -this.recoil * 12 + roar * 10 - stagger * 14 + rage * 5,
+    );
+    h.rotation.set(-this.recoil * 0.22 + this.charge * 0.08 - roar * 0.12 - stagger * 0.25 + this.kneel * 0.14, playerX * 0.045, Math.sin(beat * 0.393 + 0.8) * 0.035 + this.recoil * 0.08 * Math.sin(this.time * 30) + stagger * 0.2 * Math.sin(this.time * 7) + this.kneel * 0.1 * Math.sin(this.time * 3));
+    h.scale.setScalar(1 + rage * R.grow);
     h.updateMatrix();
     for (const a of this.arms) {
       this.updateArm(a, dt, beat, rage, wide);
@@ -480,15 +665,46 @@ export class BossRig {
     }
     this.updateBeams(dt);
     this.updateImpact(dt, speed);
-    this.core.scale.setScalar(1 + this.charge * 0.1);
-    // Weißes Aufblitzen beim Treffer, Rot in der Wut
+    this.updateRing(dt);
+    this.core.scale.setScalar(1 + this.charge * 0.1 + rage * 0.06 + this.kneel * 0.1 * Math.sin(this.time * 24));
+    auraK.value += (clamp01((rage - 0.18) / 0.72) + roar * 0.35 - auraK.value) * (1 - Math.exp(-3 * dt));
+    this.aura.visible = auraK.value > 0.03;
+    // Weißes Aufblitzen beim Treffer, Rot in der Wut – im Beat glüht er auf
     const g = this.hitGlow * 1.6;
-    this.tint.setRGB(1 + g + rage * 0.45, 1 + g - rage * 0.45, 1 + g - rage * 0.35);
+    const throb = rage * 0.22 * hit;
+    this.tint.setRGB(1 + g + rage * 0.75 + throb, Math.max(0.2, 1 + g - rage * 0.62), Math.max(0.2, 1 + g - rage * 0.55));
     this.headMat.color.copy(this.tint);
     // Arme heller als die Kulisse, damit sie sich vom Gewimmel abheben
     const b = R.armLight + g * 0.6;
-    this.armMat.color.setRGB(b + rage * 0.35, b - rage * 0.3, b - rage * 0.25);
+    this.armMat.color.setRGB(b + rage * 0.6 + throb, Math.max(0.3, b - rage * 0.75), Math.max(0.3, b - rage * 0.65));
     this.view();
+  }
+
+  private kneel = 0;
+
+  /** Druckwelle um das Auge (Treffer, Panzerbruch, Gebrüll). */
+  private updateRing(dt: number): void {
+    if (this.ringT < 0) return;
+    this.ringT += dt;
+    const t = this.ringT / 0.6;
+    this.ring.visible = t < 1;
+    if (t >= 1) this.ringT = -1;
+    this.ring.scale.setScalar(12 + 70 * (1 - (1 - t) * (1 - t)));
+    (this.ring.material as THREE.ShaderMaterial).uniforms.uK.value = Math.max(0, 1 - t) * 1.6;
+  }
+
+  private updatePlates(dt: number): void {
+    for (let i = this.plates.length - 1; i >= 0; i--) {
+      const l = this.plates[i];
+      l.v.y -= R.gravity * 1.6 * dt;
+      l.o.position.addScaledVector(l.v, dt);
+      l.o.rotation.x += l.spin.x * dt;
+      l.o.rotation.z += l.spin.z * dt;
+      if (l.o.position.y < -90) {
+        l.o.visible = false;
+        this.plates.splice(i, 1);
+      }
+    }
   }
 
   private updateImpact(dt: number, speed: number): void {
@@ -537,6 +753,7 @@ export class BossRig {
     }
     if (before < R.explodeAt) this.explode();
     const f = t - R.explodeAt;
+    h.scale.setScalar(1);
     if (f > R.fall) {
       this.root.visible = false;
       return;
@@ -613,6 +830,7 @@ export class BossRig {
   }
 }
 
+const free = (a: Arm): boolean => a.mode === 'idle' || a.mode === 'back' || a.mode === 'hold';
 const UP = new THREE.Vector3(0, 1, 0);
 const ORIGIN = new THREE.Vector3(0, 0, 0);
 const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0.6, 0.8, 0), new THREE.Vector3(0, 0.6, 0.8)] as const;

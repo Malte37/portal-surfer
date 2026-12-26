@@ -45,6 +45,12 @@ export interface DebugFlags {
   dancer: boolean;
   /** Nexus: Armschwung (sweep=0: stattdessen Hürden). */
   sweep: boolean;
+  /** Nexus: Augenstrahl auf Spuren, Feuerlinie, Schockwelle, Meteore (=0: einfache Hindernisse), Konter-Tore (=0 aus). */
+  laser: boolean;
+  cut: boolean;
+  wave: boolean;
+  meteor: boolean;
+  strike: boolean;
   /** Nexus: Endgegner mit Lebensleiste (boss=0 aus). */
   boss: boolean;
   /** Splitter-Spur (shards=0 aus) und Takt-Tore (gates=0 aus). */
@@ -87,6 +93,11 @@ export function parseDebugFlags(search: string): DebugFlags {
     long: p.get('long') !== '0',
     dancer: p.get('dancer') !== '0',
     sweep: p.get('sweep') !== '0',
+    laser: p.get('laser') !== '0',
+    cut: p.get('cut') !== '0',
+    wave: p.get('wave') !== '0',
+    meteor: p.get('meteor') !== '0',
+    strike: p.get('strike') !== '0',
     boss: p.get('boss') !== '0',
     shards: p.get('shards') !== '0',
     gates: p.get('gates') !== '0',

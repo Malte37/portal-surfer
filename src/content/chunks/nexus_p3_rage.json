@@ -1,0 +1,20 @@
+{
+  "id": "nexus_p3_rage",
+  "world": "nexus",
+  "difficulty": 5,
+  "phase": 3,
+  "beats": 16,
+  "items": [
+    {"beat": 2, "type": "claw", "dim": "both", "lanes": [0]},
+    {"beat": 3, "type": "claw", "dim": "both", "lanes": [1]},
+    {"beat": 4, "type": "strike", "dim": "both", "lanes": [2]},
+    {"beat": 5, "type": "wave", "dim": "both", "lanes": [0, 1, 2]},
+    {"beat": 6.5, "type": "cut", "dim": "both", "lanes": [0]},
+    {"beat": 7.5, "type": "strike", "dim": "both", "lanes": [0]},
+    {"beat": 8.5, "type": "riftwall", "dim": "B"},
+    {"beat": 10, "type": "laser", "dim": "both", "lanes": [0, 2], "length": 1.0},
+    {"beat": 11.5, "type": "strike", "dim": "both", "lanes": [2]},
+    {"beat": 12.5, "type": "riftwall", "dim": "A"},
+    {"beat": 14, "type": "claw", "dim": "both", "lanes": [2]}
+  ]
+}

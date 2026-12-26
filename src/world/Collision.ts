@@ -3,7 +3,7 @@ import { TUNING } from '../config/tuning';
 
 export type Dim = 'A' | 'B';
 export type DimTag = Dim | 'both';
-export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw' | 'long' | 'dancer' | 'sweep';
+export type ObstacleType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw' | 'long' | 'dancer' | 'sweep' | 'laser' | 'cut' | 'wave' | 'meteor';
 
 export interface ObstacleData {
   type: ObstacleType;
@@ -39,6 +39,10 @@ export function obstacleLength(type: ObstacleType, gapLength = 0): number {
   if (type === 'long') return TUNING.obstacles.longLength;
   if (type === 'dancer') return TUNING.obstacles.dancerDepth;
   if (type === 'sweep') return TUNING.obstacles.sweepDepth;
+  if (type === 'cut') return TUNING.obstacles.cutDepth;
+  if (type === 'wave') return TUNING.obstacles.waveDepth;
+  if (type === 'meteor') return TUNING.obstacles.meteorDepth;
+  // gap, laser: so lang wie im Abschnitt angegeben
   return gapLength;
 }
 
@@ -55,7 +59,7 @@ export function collides(p: PlayerProbe, o: ObstacleData, d: Dim): boolean {
   const hl = TUNING.player.halfLength;
   if (o.z - half >= hl || o.z + half <= -hl) return false;
   // Armschwung: der Arm liegt flach über allen Spuren
-  if (o.type === 'low' || o.type === 'tentacle' || o.type === 'sweep') return p.y < TUNING.obstacles.lowHeight;
+  if (o.type === 'low' || o.type === 'tentacle' || o.type === 'sweep' || o.type === 'cut' || o.type === 'wave') return p.y < TUNING.obstacles.lowHeight;
   // Riesenrad: reicht bis in den Himmel (lanes = alle Spuren außer der Öffnung)
   if (o.type === 'gear') return true;
   // Flummi: springt höher als jeder Sprung – in seiner Spur nie überspringbar
@@ -66,6 +70,8 @@ export function collides(p: PlayerProbe, o: ObstacleData, d: Dim): boolean {
   if (o.type === 'trap') return p.y < (p.lane === o.gearLane ? TUNING.obstacles.lowHeight : TUNING.obstacles.wallHeight);
   // Krallenschlag: reicht bis in den Himmel, nur die freie Spur ist offen (in beiden Dimensionen dieselbe)
   if (o.type === 'claw') return p.lane !== o.gearLane;
+  // Augenstrahl: in seiner Spur hilft kein Sprung
+  if (o.type === 'laser') return true;
   // Rampensprung trägt über Wände hinweg
   if (o.type === 'riftwall') return p.y < TUNING.obstacles.riftHeight;
   return p.y < TUNING.obstacles.wallHeight;

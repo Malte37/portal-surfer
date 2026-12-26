@@ -10,16 +10,19 @@ import { skinGhostMaterial, skinMaterial, skinView } from '../render/skin';
 import { visibleDim } from '../render/materials';
 import { gapMaterial, riftMembraneMaterial } from '../render/hazards';
 import { bendMaterial, bendTree } from '../render/bend';
+import { crestGeo, fireMaterial, laserWarnMaterial, lineGeo, stripGeo, waveMaterialFx } from '../render/bossfx';
 import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
 import type { ObstacleSkins, WorldConfig } from './worlds/WorldConfig';
 
-type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase' | 'trapBase' | 'trapMark';
+type PieceKind = Exclude<ObstacleType, 'laser' | 'cut'> | 'laserWarn' | 'laserFire' | 'cutFire' | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase' | 'trapBase' | 'trapMark';
 
 /** Hohe Hindernisse, die nach dem Vorbeifahren vor der Kamera versinken. */
-const SINKS = new Set<ObstacleType>(['wall', 'mover', 'marble', 'tentacle', 'gear', 'trap', 'claw', 'long', 'dancer']);
+const SINKS = new Set<ObstacleType>(['wall', 'mover', 'marble', 'tentacle', 'gear', 'trap', 'claw', 'long', 'dancer', 'meteor']);
 /** Teile mit Comic-Skin (beide Dimensionen in einer Geometrie). */
-const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear', 'marble', 'seesaw', 'seesawBase', 'trap', 'trapBase', 'claw', 'long', 'dancer', 'sweep']);
+const SKINNED: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'wall', 'mover', 'riftwall', 'tentacle', 'gear', 'marble', 'seesaw', 'seesawBase', 'trap', 'trapBase', 'claw', 'long', 'dancer', 'sweep', 'meteor']);
+/** Zum Drüberspringen: etwas größer gezeichnet, Trefferzone unverändert. */
+const HURDLES: ReadonlySet<PieceKind> = new Set<PieceKind>(['low', 'tentacle', 'sweep']);
 /** Zahnrad: Spurfolge der Öffnung im Beat (links, Mitte, rechts, Mitte). */
 const GEAR_SEQ = [0, 1, 2, 1] as const;
 
@@ -126,6 +129,8 @@ export class ObstacleField {
   private dimNow: Dim = 'A';
   /** Mover dieser Welt ist eine Kugel und rollt. */
   private moverRolls = false;
+  /** Licht der Boss-Attacken (Zielspur, Feuer, Schockwelle). */
+  private readonly fxMats = { warn: laserWarnMaterial(), fire: fireMaterial(), wave: waveMaterialFx() };
   /** Lange Hindernisse dieser Welt brennt der Augenstrahl in die Straße (sie wachsen erst dann hoch). */
   private beamLong = false;
 
@@ -309,6 +314,13 @@ export class ObstacleField {
       this.root.add(m);
       return m;
     };
+    const flat = (geo: THREE.BufferGeometry, mat: THREE.Material, order: number) => () => {
+      const m = mk(geo, mat)();
+      m.renderOrder = order;
+      m.frustumCulled = false;
+      return m;
+    };
+    const tailGeo = stripGeo(1.7, 1.3).rotateX(Math.PI / 2).scale(1, 9, 1).translate(0, 5.6, 0);
     this.pools = {
       low: new Pool(mk(skins.low, this.skinMats.both, undefined, lowRift, [LANE_W * 1.05, O.lowDepth + 1.6]), 12),
       tentacle: new Pool(mk(skins.tentacle, this.skinMats.both), 6),
@@ -335,6 +347,20 @@ export class ObstacleField {
       long: new Pool(mk(skins.long ?? skins.wall, this.skinMats.both, undefined, longRift, [LANE_W * 1.1, O.longLength + 1.6]), 6),
       dancer: new Pool(mk(skins.dancer ?? skins.wall, this.skinMats.both, undefined, wallRift, [LANE_W * 0.95, 2.2]), 4),
       sweep: new Pool(mk(skins.sweep ?? skins.wall, this.skinMats.both), 3),
+      meteor: new Pool(() => {
+        const m = mk(skins.meteor ?? skins.wall, this.skinMats.both, undefined, undefined, [LANE_W * 1.1, 2.6])();
+        // Feuerschweif, solange er fliegt
+        const tail = new THREE.Mesh(tailGeo, this.fxMats.fire);
+        tail.frustumCulled = false;
+        tail.renderOrder = 4;
+        m.add(tail);
+        m.userData.tail = tail;
+        return m;
+      }, 6),
+      laserWarn: new Pool(flat(stripGeo(LANE_W * 0.96, 0), this.fxMats.warn, 1), 6),
+      laserFire: new Pool(flat(stripGeo(LANE_W * 0.98, O.laserFlame), this.fxMats.fire, 2), 6),
+      cutFire: new Pool(flat(lineGeo(LANE_W * 3 + 0.8, O.cutHeight, O.cutDepth), this.fxMats.fire, 2), 3),
+      wave: new Pool(flat(crestGeo(LANE_W * 3 + 5, O.waveHeight, 1.6), this.fxMats.wave, 2), 3),
       marbleMark: new Pool(() => {
         const m = mk(hitGeo, this.targetMat)();
         m.renderOrder = 3;
@@ -401,7 +427,7 @@ export class ObstacleField {
       mover: sk.mover, riftwall: sk.riftFrame, tentacle: sk.tentacle,
       gear: sk.gear ?? sk.wall, marble: sk.marble ?? sk.wall, seesaw: sk.seesaw ?? sk.wall, seesawBase: sk.seesawBase ?? sk.wall,
       trap: sk.trap ?? sk.wall, trapBase: sk.trapBase ?? sk.wall, claw: sk.claw ?? sk.wall,
-      long: sk.long ?? sk.wall, dancer: sk.dancer ?? sk.wall, sweep: sk.sweep ?? sk.wall,
+      long: sk.long ?? sk.wall, dancer: sk.dancer ?? sk.wall, sweep: sk.sweep ?? sk.wall, meteor: sk.meteor ?? sk.wall,
     };
   }
 
@@ -436,7 +462,7 @@ export class ObstacleField {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
       moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false, gearLane: -1, gearStep: 0, struck: false,
     };
-    o.gearLane = type === 'gear' || type === 'marble' || type === 'seesaw' || type === 'trap' || type === 'claw' || type === 'dancer' || type === 'sweep' ? gearLane : -1;
+    o.gearLane = type === 'gear' || type === 'marble' || type === 'seesaw' || type === 'trap' || type === 'claw' || type === 'dancer' || type === 'sweep' || type === 'cut' ? gearLane : -1;
     // Mitte erreicht man von links oder rechts kommend – zufällig
     o.gearStep = gearLane === 0 ? 0 : gearLane === 2 ? 2 : Math.random() < 0.5 ? 1 : 3;
     o.landed = o.struck = false;
@@ -461,8 +487,10 @@ export class ObstacleField {
       m.userData.sink = false;
       m.position.set(x, y, 0);
       m.rotation.set(0, 0, 0);
-      m.scale.set(1, 1, sz);
+      if (HURDLES.has(kind)) m.scale.set(O.hurdleLook[0], O.hurdleLook[1], O.hurdleLook[2]);
+      else m.scale.set(1, 1, sz);
       m.userData.offset = offset;
+      m.userData.laneX = undefined;
       const base = this.bases[kind];
       if (base) m.userData.base = base;
       if (kind === 'gapWall') m.userData.solid = this.gapWallMats[dim];
@@ -526,10 +554,30 @@ export class ObstacleField {
       m.scale.x = gearLane === 0 ? 1 : -1;
       add('trapMark', LANES[1], 0, O.trapMarkAhead);
       this.updateSweep(o);
+    } else if (type === 'cut') {
+      // Feuerlinie quer über alle Spuren, der Strahl zieht sie von einer Seite zur anderen
+      add('cutFire', 0, 0, 0);
+      add('trapMark', LANES[1], 0, O.trapMarkAhead);
+      this.updateCut(o);
+    } else if (type === 'wave') {
+      add('wave', 0, 0, 0);
+      this.updateWave(o);
     } else {
       for (let l = 0; l < 3; l++) {
         if ((o.lanes & (1 << l)) === 0) continue;
         const x = LANES[l];
+        if (type === 'laser') {
+          add('laserWarn', x, 0, 0, o.length);
+          add('laserFire', x, 0, 0, o.length);
+          continue;
+        }
+        if (type === 'meteor') {
+          const m = add('meteor', x, 0, 0);
+          m.userData.side = l === 0 ? -1 : l === 2 ? 1 : Math.random() < 0.5 ? -1 : 1;
+          (m.userData.tail as THREE.Mesh).visible = true;
+          add('marbleMark', x, 0, O.marbleMarkAhead);
+          continue;
+        }
         if (type === 'gap') {
           const half = o.length / 2;
           // Eine Grube über zusammenhängende Spuren (keine Wände dazwischen)
@@ -549,7 +597,7 @@ export class ObstacleField {
           // Kommt von der Seite des Abgrunds: linke Spur von links, rechte von rechts, Mitte zufällig
           const fromRight = l === 2 || (l === 1 && Math.random() < 0.5);
           const m = add('tentacle', x, 0, 0);
-          m.scale.x = fromRight ? -1 : 1;
+          m.scale.x *= fromRight ? -1 : 1;
           m.userData.side = fromRight ? -1 : 1;
           m.visible = false;
           const sh = add('tentShadow', x, 0, 0);
@@ -567,6 +615,8 @@ export class ObstacleField {
       }
     }
     this.setGhost(o, !inDim(o, active));
+    if (type === 'laser') this.updateLaser(o);
+    if (type === 'meteor') this.updateMeteor(o, 0);
     this.place(o);
     this.active.push(o);
   }
@@ -653,6 +703,12 @@ export class ObstacleField {
       if (o.type === 'trap' && o.smashT < 0 && dt > 0) this.updateTrap(o, dz / dt);
       if (o.type === 'dancer' && o.smashT < 0 && dt > 0) this.updateDancer(o, dz / dt);
       if (o.type === 'sweep' && o.smashT < 0) this.updateSweep(o);
+      if (o.smashT < 0) {
+        if (o.type === 'laser') this.updateLaser(o);
+        else if (o.type === 'cut') this.updateCut(o);
+        else if (o.type === 'wave') this.updateWave(o);
+        else if (o.type === 'meteor') this.updateMeteor(o, dt);
+      }
       if (o.type === 'long' && this.beamLong && o.smashT < 0) this.updateBeam(o);
       if (o.type === 'claw' && o.smashT < 0 && dt > 0) this.updateClaw(o, dz / dt, dt);
       if (o.smashT >= 0) this.updateSmash(o, dt);
@@ -950,6 +1006,75 @@ export class ObstacleField {
     }
   }
 
+  /** Augenstrahl auf einer Spur: erst rote Zielspur, dann frisst sich das Feuer vom nahen Ende nach hinten durch. */
+  private updateLaser(o: Obstacle): void {
+    const front = -(o.z + o.length / 2);
+    const k = Math.min(1, Math.max(0, (O.laserFireAt - front) / 16));
+    for (let i = 0; i < o.pieces.length; i++) {
+      const m = o.pieces[i];
+      if (o.kinds[i] === 'laserWarn') {
+        m.visible = front < O.laserAimAt && k < 1;
+        continue;
+      }
+      m.visible = k > 0;
+      const len = Math.max(0.02, o.length * k);
+      m.scale.z = len;
+      m.userData.offset = (o.length - len) / 2;
+    }
+  }
+
+  /** Feuerlinie: wächst mit dem Strahl von einer Seite über die Straße. */
+  private updateCut(o: Obstacle): void {
+    const d = -o.z;
+    const k = Math.min(1, Math.max(0, (O.cutFrom - d) / (O.cutFrom - O.cutTo)));
+    const m = o.pieces[0];
+    m.visible = k > 0;
+    m.scale.x = Math.max(0.01, k);
+    const half = (LANE_W * 3 + 0.8) / 2;
+    m.position.x = (o.gearLane === 0 ? -1 : 1) * half * (1 - k);
+    o.pieces[1].visible = d < O.clawMarkFrom && d > 0;
+  }
+
+  /** Schockwelle: rollt schneller als die Straße heran, trifft aber genau auf dem Beat ein. */
+  private updateWave(o: Obstacle): void {
+    const m = o.pieces[0];
+    const seen = o.z * O.waveFactor;
+    m.visible = seen > -O.waveFrom && o.z < 5;
+    m.userData.offset = seen - o.z;
+    const grow = Math.min(1, Math.max(0, (seen + O.waveFrom) / 12));
+    m.scale.y = 0.2 + 0.8 * grow;
+  }
+
+  /** Meteor: Zielring auf der Spur, dann fliegt der Brocken vom Endgegner im Bogen heran und bleibt als Wand liegen. */
+  private updateMeteor(o: Obstacle, dt: number): void {
+    const d = -o.z;
+    const t = Math.min(1, Math.max(0, (O.meteorFrom - d) / (O.meteorFrom - O.meteorLandAt)));
+    for (let i = 0; i < o.pieces.length; i++) {
+      const m = o.pieces[i];
+      if (o.kinds[i] === 'marbleMark') {
+        m.visible = d < O.meteorMarkAt && t < 1;
+        continue;
+      }
+      m.visible = t > 0;
+      const lane = m.userData.laneX as number | undefined;
+      const x = lane ?? (m.userData.laneX = m.position.x);
+      const u = 1 - t;
+      m.position.x = x + (m.userData.side as number) * 15 * u;
+      m.position.y = 26 * u + 42 * t * u;
+      m.userData.offset = -34 * u;
+      m.rotation.x += dt * 7 * (t < 1 ? 1 : 0);
+      if (t >= 1) m.rotation.x = 0;
+      (m.userData.tail as THREE.Mesh).visible = t < 1;
+      // Aufprall: kurz gestaucht
+      const sq = o.landed ? Math.max(0, 1 - (O.meteorLandAt - d) / 5) * 0.25 : 0;
+      m.scale.set(1 + sq, 1 - sq, 1 + sq);
+    }
+    if (t >= 1 && !o.landed) {
+      o.landed = true;
+      this.slams++;
+    }
+  }
+
   /** Augenstrahl: die Kristallwand bricht hinter dem Strahl aus der Straße. */
   private updateBeam(o: Obstacle): void {
     const t = Math.min(1, Math.max(0, (O.longRiseFrom + o.z) / (O.longRiseFrom - O.longRiseTo)));
@@ -994,7 +1119,7 @@ export class ObstacleField {
       m.rotation.x += dt * 9;
       m.rotation.z += dt * (i % 2 ? 7 : -7);
       const sc = Math.max(0.01, 1 - k * 2.2);
-      m.scale.set(sc, sc, sc * (o.kinds[i] === 'gap' || o.kinds[i] === 'gapSide' ? o.length : 1));
+      m.scale.set(sc, sc, sc * (o.kinds[i] === 'gap' || o.kinds[i] === 'gapSide' || o.type === 'laser' ? o.length : 1));
       m.visible = k < 0.45;
     }
   }
@@ -1030,7 +1155,7 @@ export class ObstacleField {
     return [
       ...Object.values(this.ghostMats), ...Object.values(this.skinGhost), ...Object.values(this.skinMats),
       ...Object.values(this.riftMats), ...Object.values(this.gapWallMats), this.blinkMat, this.markMat,
-      this.targetMat,
+      this.targetMat, ...Object.values(this.fxMats),
       ...Object.values(this.gapMats), ...Object.values(this.membraneMats),
     ];
   }

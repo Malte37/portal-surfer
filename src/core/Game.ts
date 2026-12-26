@@ -26,10 +26,11 @@ import { PickupField, interact, type PickupProbe } from '../world/PickupField';
 import { Boost } from '../player/Boost';
 import { Spawner } from '../world/Spawner';
 import { ChunkLibrary } from '../world/ChunkLibrary';
-import { isFinale, roleOf, roundAtBeat, roundStartBeat, CHUNKS_PER_ROUND } from '../world/RunPlan';
+import { isFinale, roleOf, roundAtBeat, roundStartBeat, CHUNKS_PER_ROUND, PORTAL_SLOT } from '../world/RunPlan';
 import type { ChunkItem } from '../world/Chunk';
 import { ShardField } from '../world/ShardField';
 import { Gates } from '../world/Gates';
+import { StrikeGates } from '../world/StrikeGates';
 import { BeatClock } from '../audio/BeatClock';
 import { AudioEngine } from '../audio/AudioEngine';
 import { collides, inDim, isFree, obstacleLength, otherDim, type PlayerProbe } from '../world/Collision';
@@ -41,14 +42,14 @@ import { Gestures, type Gesture } from '../input/Gestures';
 import { Loop } from './Loop';
 import { Events } from './Events';
 import { DEBUG, DebugOverlay } from '../debug/Debug';
-import { Screens } from '../ui/Screens';
+import { clockText, Screens } from '../ui/Screens';
 import { Hud } from '../ui/Hud';
 import { Save } from '../save/Save';
 import { BossRig } from '../world/BossRig';
-import { Boss } from '../world/Boss';
+import { Boss, BOSS_PHASES } from '../world/Boss';
 import { Collapse } from '../world/Collapse';
 
-export type GameState = 'boot' | 'title' | 'run' | 'dying' | 'gameover';
+export type GameState = 'boot' | 'title' | 'run' | 'dying' | 'gameover' | 'victory';
 
 const RAD = Math.PI / 180;
 const DT = TUNING.dimension;
@@ -146,6 +147,16 @@ export class Game {
   private bossSlow = 0;
   /** „BOSS BESIEGT!“ erst, wenn man die Explosion gesehen hat (s). */
   private bossPopup = 0;
+  /** Konter-Tore und Lichtspeere. */
+  private readonly strikes = new StrikeGates();
+  /** Sieg im Boss-Level: Bildschirm in … s (0 = nein). */
+  private victoryIn = 0;
+  /** Abgesprungene Panzerstufen, die schon zu sehen waren. */
+  private brokenShown = 0;
+  /** Finale / „Jetzt!“ in diesem Kampf schon angesagt. */
+  private finaleShown = false;
+  /** Portal am Rundenende, das wegfällt, weil er noch lebt (Beat, Tempo). */
+  private readonly heldPortal: { item: ChunkItem | null; beat: number; speed: number } = { item: null, beat: 0, speed: 0 };
   private readonly bend = new BendDriver();
   private ambient!: Ambient;
   private readonly groundFog = new GroundFog();
@@ -202,6 +213,7 @@ export class Game {
     );
 
     this.spawner.trail = DEBUG.shards;
+    if (DEBUG.boss) this.spawner.bossRound = (round) => (this.plan.at(round) === this.world && this.boss.active && !this.boss.alive ? -2 : this.plan.bossRound(round));
     this.gates = new Gates(this.world, this.obstacles.skinMaterialBoth);
     this.spawner.onChunk = (sc, ahead) => {
       if (DEBUG.gates && !sc.def.id.endsWith('_portal')) this.gates.spawn(-ahead * SECONDS_PER_BEAT * sc.speed);
@@ -240,7 +252,7 @@ export class Game {
 
     this.sparks.setColor(0xffc23a);
     scene.add(this.sparks.mesh);
-    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shards.mesh, this.gates.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh, this.trail.mesh);
+    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shards.mesh, this.gates.root, this.strikes.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh, this.trail.mesh);
     scene.add(this.backdrop.sky, this.backdrop.skyline, this.scenery.root, this.bossRig.root, ...this.bossRig.worldParts);
     this.ambient = new Ambient(this.world.A.edge, this.world.B.edge);
     scene.add(this.ambient.points, this.groundFog.mesh);
@@ -290,7 +302,7 @@ export class Game {
     this.audio.onReady = () => {
       this.audio.music!.syncSource = () => this.clock.time;
       // Jede Welt hat ihren Song; Teil richtet sich nach dem wievielten Besuch
-      this.audio.music!.songFor = (round) => ({ id: this.plan.at(round).id, visit: this.plan.visit(round) });
+      this.audio.music!.songFor = (round) => ({ id: this.plan.at(round).id, visit: this.plan.visit(round), boss: Math.max(0, this.plan.bossRound(round)) });
       // Erster Run: Musik setzt an der aktuellen Stelle ein
       if (this.state === 'run') this.audio.music!.start(this.dim.active, this.clock.time);
     };
@@ -398,6 +410,7 @@ export class Game {
       this.pickups.clear();
       this.shards.clear();
       this.gates.clear();
+      this.strikes.clear();
       this.loop.timeScale = 1;
       this.dim.reset('A');
       // Titel zeigt schon die (zufällige) Startwelt des nächsten freien Spiels
@@ -408,7 +421,7 @@ export class Game {
       this.audio.sfx?.setCollapse(100, false);
       const hexCss = (n: number): string => '#' + n.toString(16).padStart(6, '0');
       this.screens.showTitle(
-        { freeBest: this.save.data.bestScore, shards: this.save.data.shards, upcoming: UPCOMING_WORLDS, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, nameB: w.nameB, best: this.save.best(w.id), color: hexCss(w.A.edge), colorB: hexCss(w.B.edge) })) },
+        { freeBest: this.save.data.bestScore, shards: this.save.data.shards, upcoming: UPCOMING_WORLDS, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, nameB: w.nameB, best: this.save.best(w.id), color: hexCss(w.A.edge), colorB: hexCss(w.B.edge), note: w.boss ? this.bossNote() : undefined })) },
         (world) => {
           this.audio.sfx?.uiClick();
           this.mode = world ? 'level' : 'free';
@@ -434,27 +447,63 @@ export class Game {
       this.boost.time = 0;
       this.hud.setCue(0, '#fff');
       this.hud.setHint(false, '#fff');
+    } else if (s === 'victory') {
+      this.loop.timeScale = 1;
+      this.hud.setCue(0, '#fff');
+      this.hud.setHint(false, '#fff');
+      this.hud.show(false);
+      this.audio.sfx?.stopRiser();
+      this.audio.sfx?.setJet(0, false);
+      this.audio.sfx?.setGrind(false);
+      this.audio.sfx?.setCollapse(100, false);
+      this.audio.music?.setBoost(false);
+      this.audio.music?.stop(1.6);
+      this.audio.sfx?.victory();
+      this.boost.time = 0;
+      const b = this.boss;
+      const best = this.save.data.bossBest?.time ?? 0;
+      const record = this.save.submitBoss(b.time, b.grade);
+      this.screens.showVictory({ boss: this.world.boss ?? '', time: b.time, hits: b.hits, offered: b.offered, crashes: b.crashes, grade: b.grade, record, best }, ...this.overButtons());
     } else if (s === 'gameover') {
       this.loop.timeScale = 1;
       this.audio.sfx?.setCollapse(100, false);
       this.hud.show(false);
       const score = this.score;
       const prevBest = this.save.best(this.levelWorld);
-      const record = this.mode === 'level' && this.levelWorld ? this.save.submitLevel(this.levelWorld, score, this.distance) : this.save.submitRun(score, this.distance, 0);
+      // Boss-Level: keine Punkte-Rekorde, sondern wie weit der Kampf war
+      const fight = this.mode === 'level' && DEBUG.boss && this.world.boss ? { phase: this.phaseTitle(), left: this.boss.hp, hits: this.boss.hits, offered: this.boss.offered, time: this.boss.time } : undefined;
+      const record = fight ? false : this.mode === 'level' && this.levelWorld ? this.save.submitLevel(this.levelWorld, score, this.distance) : this.save.submitRun(score, this.distance, 0);
       this.screens.showGameOver(
-        { score, distance: this.distance, world: `${this.mode === 'level' ? 'Level ' : ''}${this.world.name} · Runde ${this.round + 1}`, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo, shards: this.shardCount },
-        () => {
-          this.audio.sfx?.uiClick();
-          // Nochmal: gleicher Modus, im freien Spiel neue zufällige Reihenfolge
-          this.plan = this.mode === 'level' ? new WorldPlan('level', this.levelWorld) : new WorldPlan('free', DEBUG.world);
-          this.setState('run');
-        },
-        () => {
-          this.audio.sfx?.uiClick();
-          this.setState('title');
-        },
+        { score, distance: this.distance, world: `${this.mode === 'level' ? 'Level ' : ''}${this.world.name} · Runde ${this.round + 1}`, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo, shards: this.shardCount, fight },
+        ...this.overButtons(),
       );
     }
+  }
+
+  /** Nochmal (gleicher Modus, im freien Spiel neue zufällige Reihenfolge) / Menü. */
+  private overButtons(): [() => void, () => void] {
+    return [
+      () => {
+        this.audio.sfx?.uiClick();
+        this.plan = this.mode === 'level' ? new WorldPlan('level', this.levelWorld) : new WorldPlan('free', DEBUG.world);
+        this.setState('run');
+      },
+      () => {
+        this.audio.sfx?.uiClick();
+        this.setState('title');
+      },
+    ];
+  }
+
+  /** Karte des Boss-Levels: Bestzeit und Note statt Punkten. */
+  private bossNote(): string {
+    const b = this.save.data.bossBest;
+    return b ? `Besiegt ${clockText(b.time)} · Note ${b.grade}` : 'Endgegner';
+  }
+
+  private phaseTitle(): string {
+    const B = TUNING.boss;
+    return this.boss.frenzy > 0 ? B.frenzyName : `PHASE ${this.boss.phase + 1} · ${B.phases[this.boss.phase].name}`;
   }
 
   private startRun(): void {
@@ -470,14 +519,17 @@ export class Game {
     this.pickups.clear();
     this.shards.clear();
     this.gates.clear();
+    this.strikes.clear();
+    this.heldPortal.item = null;
+    this.victoryIn = this.bossSlow = 0;
     this.shardCount = 0;
     this.hud.setShards(0);
     this.boost.reset(DEBUG.boost);
     this.boss.reset();
     this.bossPopup = 0;
-    this.wakeBoss();
-    this.round = 0;
+    this.round = DEBUG.round;
     this.hue = 0;
+    this.wakeBoss();
     this.gateZ = 999;
     this.gate.visible = false;
     this.tunnel.hide();
@@ -709,7 +761,7 @@ export class Game {
       add(() => void this.obstacles.prepare(w));
       add(() => {
         const k = this.obstacles.prepare(w);
-        const all = [...k.lowVariants, ...k.wallVariants, k.mover, k.riftFrame, k.tentacle, k.gear, k.marble, k.seesaw, k.seesawBase, k.trap, k.trapBase, k.claw, k.long, k.dancer, k.sweep];
+        const all = [...k.lowVariants, ...k.wallVariants, k.mover, k.riftFrame, k.tentacle, k.gear, k.marble, k.seesaw, k.seesawBase, k.trap, k.trapBase, k.claw, k.meteor, k.long, k.dancer, k.sweep];
         warm(all.filter((g): g is THREE.BufferGeometry => g !== undefined), this.obstacles.skinMaterialBoth);
       });
       add(() => {
@@ -779,6 +831,13 @@ export class Game {
     const comboBonus = 1 + ((this.combo - 1) / (TUNING.combo.max - 1)) * TUNING.combo.maxSpeedBonus;
     // Jede Runde schneller, innerhalb der Runde steigt es pro Abschnitt
     const { round, slot } = roleOf(index);
+    // Bosskampf: eigenes Tempo je Phase, unabhängig von Runde und Kombo
+    const br = DEBUG.boss ? this.plan.bossRound(round) : -1;
+    if (br >= 0) {
+      const B = TUNING.boss;
+      const p = B.phases[Math.min(br, B.phases.length - 1)];
+      return p.speed + slot * p.perSlot + Math.max(0, br - BOSS_PHASES + 1) * B.frenzySpeed;
+    }
     return Math.min(s.max, s.start + round * TUNING.run.speedPerRound + slot * s.perChunk) * comboBonus;
   }
 
@@ -791,7 +850,21 @@ export class Game {
   /** Chunk-Item in die Welt setzen: Vorderkante erreicht das Board genau auf dem Beat. */
   private spawnItem(item: ChunkItem, beatsAhead: number, speed: number): void {
     const m = SECONDS_PER_BEAT * speed;
+    // Endgegner schon besiegt: freie Bahn, nur noch Belohnungen und das Portal
+    const fight = DEBUG.boss && this.world.boss !== undefined;
+    if (fight && !this.boss.alive && item.type !== 'portal' && item.type !== 'shard' && item.type !== 'power' && item.type !== 'ring' && item.type !== 'ramp') return;
+    if (item.type === 'strike') {
+      if (fight && DEBUG.strike) this.strikes.spawn(item.lanes![0], -beatsAhead * m);
+      return;
+    }
     if (item.type === 'portal') {
+      if (fight && this.boss.alive) {
+        // Er steht noch: kein Portal, der Kampf geht in die nächste Phase (nach der dritten: Raserei)
+        Object.assign(this.heldPortal, { item, beat: this.clock.beat + beatsAhead, speed });
+        if (this.plan.bossRound(this.round) >= BOSS_PHASES - 1) this.plan.prolong(this.round);
+        return;
+      }
+      if (fight && this.mode === 'level') return;
       // Tor erreicht das Board auf seinem Beat, dahinter der Tunnel bis zum Rundenwechsel (Abschnittsende)
       this.gateZ = -beatsAhead * m;
       this.gate.visible = true;
@@ -872,13 +945,12 @@ export class Game {
       this.spawnItem({ ...item, type: 'wall', lanes: [0, 1, 2].filter((l) => l !== item.lanes![0]) }, beatsAhead, speed);
       return;
     }
-    // Endgegner schon besiegt: seine Attacken fallen weg, dafür normale Hindernisse an denselben Stellen
-    const beaten = DEBUG.boss && this.world.boss !== undefined && !this.boss.alive;
-    if (beaten && item.type === 'claw') {
-      this.spawnItem({ ...item, type: 'wall', lanes: [0, 1, 2].filter((l) => l !== item.lanes![0]) }, beatsAhead, speed);
+    // Debug aus: einfache Hindernisse an denselben Stellen
+    if ((item.type === 'laser' && !DEBUG.laser) || (item.type === 'meteor' && !DEBUG.meteor)) {
+      this.spawnItem({ ...item, type: 'wall' }, beatsAhead, speed);
       return;
     }
-    if (beaten && item.type === 'sweep') {
+    if ((item.type === 'cut' && !DEBUG.cut) || (item.type === 'wave' && !DEBUG.wave)) {
       this.spawnItem({ ...item, type: 'low', lanes: [0, 1, 2] }, beatsAhead, speed);
       return;
     }
@@ -892,9 +964,9 @@ export class Game {
       this.spawnItem({ ...item, type: 'low', lanes: [0, 1, 2] }, beatsAhead, speed);
       return;
     }
-    const gearLane = item.type === 'dancer' || item.type === 'sweep' || item.type === 'claw' || item.type === 'gear' || item.type === 'marble' || item.type === 'seesaw' || item.type === 'trap' ? item.lanes![0] : -1;
-    const lanes = item.type === 'riftwall' || item.type === 'trap' || item.type === 'claw' || item.type === 'sweep' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : item.type === 'seesaw' ? (1 << gearLane) | 2 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
-    const len = item.type === 'gap' ? (item.length ?? 1) * m : obstacleLength(item.type);
+    const gearLane = item.type === 'dancer' || item.type === 'cut' || item.type === 'sweep' || item.type === 'claw' || item.type === 'gear' || item.type === 'marble' || item.type === 'seesaw' || item.type === 'trap' ? item.lanes![0] : -1;
+    const lanes = item.type === 'riftwall' || item.type === 'trap' || item.type === 'claw' || item.type === 'sweep' || item.type === 'cut' || item.type === 'wave' ? 7 : item.type === 'gear' ? 7 & ~(1 << gearLane) : item.type === 'seesaw' ? (1 << gearLane) | 2 : (item.lanes ?? []).reduce((acc, l) => acc | (1 << l), 0);
+    const len = item.type === 'gap' || item.type === 'laser' ? (item.length ?? 1) * m : obstacleLength(item.type);
     const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;
     const moveTo = item.type === 'mover' ? item.to![0] : -1;
     const moveDist = item.type === 'mover' ? (item.beat - item.moveBeat!) * m : 0;
@@ -921,6 +993,7 @@ export class Game {
       this.prepNext(dt);
     }
     else if (this.state === 'dying') this.updateDying(dt, realDt);
+    else if (this.state === 'victory') this.updateVictory(dt);
     else if (this.state === 'title') {
       this.updateTitle(dt);
       this.prepQueue.shift()?.run();
@@ -1008,7 +1081,7 @@ export class Game {
     this.rig.crash();
     this.hud.flashCrash();
     this.collapse.crash();
-    this.boss.heal();
+    this.boss.crash();
     if (this.boss.alive) this.hud.setBoss(this.world.boss ?? null, this.boss.hp);
     this.combo = 1;
     this.hud.setCombo(1);
@@ -1022,6 +1095,27 @@ export class Game {
   private updateDying(dt: number, realDt: number): void {
     this.loop.timeScale = 0.35;
     this.dying -= realDt;
+    this.glide(dt);
+    if (this.dying <= 0) {
+      this.save.write();
+      this.setState('gameover');
+    }
+  }
+
+  /** Hinter dem Sieg-Bildschirm gleitet der Surfer weiter durch die Trümmer. */
+  private updateVictory(dt: number): void {
+    this.speed += (TUNING.boss.phases[0].speed - this.speed) * Math.min(1, dt);
+    this.player.update(dt);
+    this.glide(dt);
+    this.boss.update(dt);
+    skinUniforms.uBoss.value = this.boss.presence;
+    this.backdrop.setHit(this.boss.flash);
+    this.backdrop.setFury(this.boss.fury);
+    this.bossRig.update(dt, this.t / SECONDS_PER_BEAT, this.obstacles.active, this.speed, false, 0, this.player.x);
+  }
+
+  /** Welt weiterlaufen lassen, ohne Spiel. */
+  private glide(dt: number): void {
     const dz = this.speed * dt;
     this.track.advance(dz);
     this.ambientZ += dz;
@@ -1031,13 +1125,11 @@ export class Game {
     this.pickups.advance(dz);
     this.shards.advance(dz, dt, 0, 0, false);
     this.gates.advance(dz);
+    this.strikes.advance(dz, dt, -1);
+    this.strikes.missed = 0;
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
     this.rig.update(dt, this.player.x, this.player.y, this.speed);
-    if (this.dying <= 0) {
-      this.save.write();
-      this.setState('gameover');
-    }
   }
 
   private updateRun(dt: number, realDt: number): void {
@@ -1061,6 +1153,7 @@ export class Game {
     this.speed = this.baseSpeed() * p.speedFactor * this.boost.speedFactor * grindBonus;
     const dz = this.speed * dt;
     this.distance += dz;
+    const scoreBefore = this.score - dz;
 
     this.track.advance(dz);
     this.ambientZ += dz;
@@ -1079,6 +1172,7 @@ export class Game {
     this.updatePickups(dt);
     this.gates.advance(dz);
     this.collectShards(this.shards.advance(dz, dt, p.x, p.y, p.wall === 0));
+    this.updateStrikes(dz, dt);
     this.updateGate(dz);
     this.tunnel.update(dz, dt);
     this.shiftFx.update(dt, dz);
@@ -1104,7 +1198,7 @@ export class Game {
         o.passed = true;
         this.checkNearMiss(o);
         if (o.type === 'trap' && !o.hit && o.smashT < 0) this.save.data.hintJumps++;
-        if ((o.type === 'claw' || o.type === 'sweep' || (o.type === 'long' && this.world.boss)) && !o.hit && o.smashT < 0) this.hurtBoss(TUNING.boss[o.type]);
+        if ((o.type === 'cut' || o.type === 'wave') && !o.hit && o.smashT < 0) this.save.data.hintJumps++;
       }
       if (o.hit || !collides(this.probe, o, this.dim.active)) continue;
       // An der Seitenwand: über allem – nur die Riss-Wand reicht bis dorthin
@@ -1129,14 +1223,18 @@ export class Game {
     this.boss.update(dt);
     skinUniforms.uBoss.value = this.boss.presence;
     this.backdrop.setHit(this.boss.flash);
+    this.backdrop.setFury(this.boss.fury);
+    this.hud.setFury(this.boss.fury);
     this.updateBossRig(dt);
+    // Raserei: hier lässt sich nichts mehr sammeln – nur noch der Sieg zählt
+    if (this.boss.alive && this.boss.frenzy > 0) this.style -= Math.max(0, this.score - scoreBefore);
     this.updateWarnings(list);
     this.updateCue();
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
     this.rig.wall = this.wallSide * p.wallT * p.wallT * (3 - 2 * p.wallT);
     this.rig.update(dt, p.x, p.y, this.speed, p.groundY + (p.wall !== 0 ? TUNING.wallride.rideY : 0));
-    this.hud.setStats(this.score, this.distance, this.collapse.value);
+    this.hud.setStats(this.score, this.distance, this.collapse.value, this.mode === 'level' && DEBUG.boss && this.world.boss ? this.boss.time : -1);
     const best = this.save.best(this.levelWorld);
     if (!this.recordShown && best > 0 && this.score > best) {
       this.recordShown = true;
@@ -1153,6 +1251,7 @@ export class Game {
       this.audio.music?.setDanger(Math.max(0, (35 - this.collapse.value) / 35));
     }
     if (this.collapse.swallowed) this.setState('dying');
+    else if (this.victoryIn > 0 && (this.victoryIn -= dt) <= 0) this.setState('victory');
   }
 
   // ---------- Runden ----------
@@ -1173,11 +1272,16 @@ export class Game {
     this.worldShown = this.world.id;
     this.round = r;
     // Himmelsfarbe dreht sich erst weiter, wenn eine Welt erneut drankommt
-    this.hue = this.plan.visit(r) * TUNING.run.hueShift;
+    this.hue = this.world.boss ? 0 : this.plan.visit(r) * TUNING.run.hueShift;
     this.startColorBlend(this.dim.active, this.dim.active);
     this.blendColors(1);
     this.collapse.portal();
     this.rig.kick();
+    this.heldPortal.item = null;
+    if (DEBUG.boss && this.world.boss && !fresh) {
+      if (this.boss.alive) this.nextPhase();
+      return;
+    }
     this.hud.flashShift('#ffffff', true);
     this.hud.popup(fresh ? this.world.name.toUpperCase() : `RUNDE ${r + 1}`, 'round');
     this.audio.sfx?.portal();
@@ -1186,70 +1290,166 @@ export class Game {
 
   // ---------- Endgegner (Nexus) ----------
 
-  /** Rundenbeginn: Lebensleiste zeigen oder verstecken. */
+  /** Welt betreten: Lebensleiste und Figur zeigen oder verstecken. */
   private wakeBoss(): void {
     const name = DEBUG.boss ? this.world.boss : undefined;
-    const fresh = this.boss.enter(name !== undefined);
+    const fresh = this.boss.enter(name !== undefined ? Math.max(0, this.plan.bossRound(this.round)) : -1);
     this.hud.setBoss(name ?? null, this.boss.hp);
-    if (name) this.bossRig.wake(fresh);
+    this.brokenShown = this.boss.broken;
+    this.finaleShown = false;
+    if (name) this.bossRig.wake(fresh, this.brokenShown);
     else this.bossRig.hide();
-    if (fresh) this.audio.sfx?.roar();
+    if (fresh) {
+      this.audio.sfx?.roar();
+      this.hud.banner(`PHASE ${this.boss.phase + 1}`, TUNING.boss.phases[this.boss.phase].name);
+    }
   }
 
-  /** Riesenarme, Augenstrahl, Besiegt-Szene: Optik weiterlaufen lassen und auf Einschläge reagieren. */
+  /** Runde vorbei, er steht noch: nächste Phase (oder Raserei) – Gebrüll, Druckwelle, Banner. */
+  private nextPhase(): void {
+    this.boss.enter(Math.max(0, this.plan.bossRound(this.round)));
+    const B = TUNING.boss;
+    this.hud.banner(this.boss.frenzy > 0 ? 'ER GIBT NICHT AUF' : `PHASE ${this.boss.phase + 1}`, this.boss.frenzy > 0 ? B.frenzyName : B.phases[this.boss.phase].name);
+    this.hud.flashShift(hex(PALETTE.danger), true);
+    this.bossRig.roar();
+    this.audio.music?.impact();
+    this.audio.sfx?.roar();
+    this.audio.sfx?.shockwave();
+    this.rig.land();
+  }
+
+  /** Konter-Tore: durchfahren = Lichtspeer ins Auge. */
+  private updateStrikes(dz: number, dt: number): void {
+    const S = this.strikes;
+    const p = this.player;
+    S.advance(dz, dt, p.wall !== 0 ? -1 : p.occupiedLane);
+    if (S.missed > 0) {
+      S.missed = 0;
+      if (this.boss.alive) this.boss.miss();
+    }
+    if (S.passed > 0) {
+      S.passed = 0;
+      if (this.boss.alive) {
+        this.boss.counter();
+        this.save.data.hintStrikes++;
+        S.launch(p.x, p.y + 1.4, this.boss.spear);
+        this.collapse.gain(TUNING.boss.spearCollapse);
+        this.style += TUNING.boss.spearStyle;
+        if (this.mode === 'free') this.hud.gain(TUNING.boss.spearStyle);
+        this.hud.flashShift('#ffffff', true);
+        this.jets.burst(p.x, 1.4, -0.5, 26, this.speed);
+        this.rig.kick();
+        this.audio.sfx?.counter(this.boss.streak);
+        if (this.boss.streak >= 3) this.hud.popup(`KONTER ×${this.boss.streak}`, 'counter');
+      }
+    }
+    S.updateSpears(dt, this.bossRig.eye(this.tmpV));
+    for (const d of S.impacts) {
+      this.audio.sfx?.spearHit();
+      this.rig.kick();
+      this.hurtBoss(d, true);
+    }
+    S.impacts.length = 0;
+  }
+
+  /** Riesenarme, Strahlen, Besiegt-Szene: Optik weiterlaufen lassen und auf Einschläge reagieren. */
   private updateBossRig(dt: number): void {
     const r = this.bossRig;
-    const finale = this.boss.alive && isFinale(this.clock.beat);
-    if (finale && !this.boss.exposed) {
-      // Musik kippt ins Finale: er rast, und jeder Treffer zählt jetzt richtig
-      this.hud.popup('SEIN PANZER BRICHT!', 'round');
+    const b = this.boss;
+    b.finale = b.alive && (b.frenzy > 0 || (b.phase === BOSS_PHASES - 1 && isFinale(this.clock.beat)));
+    b.pace = b.frenzy > 0 ? 1 : Math.min(1, Math.max(0, (this.clock.beat - roundStartBeat(this.round)) / (PORTAL_SLOT * TUNING.chunk.beats)));
+    const last = b.finale && b.onBrink;
+    this.strikes.setGold(last);
+    if (last && !this.finaleShown) {
+      // Der nächste Speer entscheidet
+      this.finaleShown = true;
+      this.hud.banner('EIN SPEER NOCH', 'JETZT!', 'gold');
       this.audio.sfx?.roar();
       this.rig.land();
     }
-    this.boss.exposed = finale;
-    r.update(dt, this.clock.beat, this.obstacles.active, this.speed, this.boss.alive, finale ? Math.min(this.boss.hp, 0.2) : this.boss.hp, this.player.x);
+    r.update(dt, this.clock.beat, this.obstacles.active, this.speed, b.alive, b.fury, this.player.x, b.onBrink);
     const e = r.events;
     if (e.slams > 0) {
       e.slams = 0;
       this.rig.land();
       this.audio.sfx?.slam();
     }
+    if (e.waves > 0) {
+      e.waves = 0;
+      this.rig.land();
+      this.rig.kick();
+      this.audio.sfx?.shockwave();
+    }
+    if (e.throws > 0) {
+      e.throws = 0;
+      this.audio.sfx?.hurl();
+    }
+    if (e.aims > 0) {
+      e.aims = 0;
+      this.audio.sfx?.aim();
+    }
     if (e.beams > 0) {
       e.beams = 0;
       this.audio.sfx?.beam();
     }
-    if (this.bossPopup > 0 && (this.bossPopup -= dt) <= 0) this.hud.popup('BOSS BESIEGT!', 'record');
+    if (this.bossPopup > 0 && (this.bossPopup -= dt) <= 0) this.hud.banner(this.world.boss ?? '', 'BESIEGT!', 'gold');
     if (e.exploded) {
       e.exploded = false;
       this.bossDefeated();
       this.bossPopup = TUNING.boss.popupAfter;
+      if (this.mode === 'level') this.victoryIn = TUNING.boss.victoryAfter;
     }
   }
 
-  private hurtBoss(amount: number): void {
-    const r = this.boss.strike(amount);
+  /** spear: Treffer durch einen Konter (nur der kann ihn im Finale fällen). */
+  private hurtBoss(amount: number, spear = false): void {
+    const r = this.boss.damage(amount, spear);
     if (r === 'none') return;
-    this.hud.setBoss(this.world.boss ?? null, this.boss.hp, true);
-    this.bossRig.hit(amount >= TUNING.boss.long);
-    if (r === 'hit') return;
+    this.hud.setBoss(this.world.boss ?? null, this.boss.hp, spear);
+    if (spear) this.bossRig.hit(true);
+    if (r !== 'dead') {
+      if (this.boss.broken > this.brokenShown) this.breakArmor();
+      else if (r === 'brink' && !this.boss.finale) this.hud.popup('ER WANKT!', 'round');
+      return;
+    }
     // Todestreffer: Zeitlupe, alle Hindernisse zerbrechen – Zeit zum Zuschauen
-    if (!this.gate.visible) this.bossSlow = TUNING.boss.slowmo;
+    this.bossSlow = TUNING.boss.slowmo;
     this.bossRig.die();
     // Musik taucht ab und kommt mit der Explosion zurück
     this.audio.music?.dip();
     this.obstacles.smashAll();
+    this.strikes.clear();
     this.hud.flashShift('#ffffff', true);
     this.rig.kick();
     this.audio.sfx?.roar();
     this.audio.sfx?.smash();
+    // Das Portal war schon abgesagt: doch noch aufstellen, wenn es sich ausgeht
+    const h = this.heldPortal;
+    if (h.item && this.mode === 'free' && h.beat - this.clock.beat > 3) {
+      this.plan.shorten(this.round);
+      this.spawnItem(h.item, h.beat - this.clock.beat, h.speed);
+    }
+    h.item = null;
+  }
+
+  /** Ein Drittel ist weg: Panzer bricht, kurze Zeitlupe, der Kollaps weicht. */
+  private breakArmor(): void {
+    while (this.brokenShown < this.boss.broken) this.bossRig.breakArmor(this.brokenShown++);
+    this.bossSlow = TUNING.boss.slowmo;
+    this.collapse.gain(TUNING.boss.breakCollapse);
+    this.hud.banner('TREFFER', 'PANZER BRICHT!', 'gold');
+    this.hud.flashShift('#ffffff', true);
+    this.rig.kick();
+    this.rig.land();
+    this.audio.sfx?.armorBreak();
+    this.audio.music?.impact();
   }
 
   /** Die große Explosion: Punkteregen, Kollaps weit weg, Boost voll. */
   private bossDefeated(): void {
     const W = TUNING.boss;
-    const pts = W.winStyle * this.combo;
-    this.style += pts;
-    this.hud.gain(pts);
+    this.style += W.winStyle;
+    if (this.mode === 'free') this.hud.gain(W.winStyle);
     this.collapse.bossDown();
     this.audio.music?.impact();
     this.boost.add(W.winBoost);
@@ -1291,7 +1491,7 @@ export class Game {
 
   /** Knapp vorbei: kurz vorher aus der Spur des Hindernisses gewechselt. */
   private checkNearMiss(o: Obstacle): void {
-    if (o.hit || o.smashT >= 0 || (o.type !== 'wall' && o.type !== 'mover' && o.type !== 'long' && o.type !== 'dancer')) return;
+    if (o.hit || o.smashT >= 0 || (o.type !== 'wall' && o.type !== 'meteor' && o.type !== 'mover' && o.type !== 'long' && o.type !== 'dancer')) return;
     if (!inDim(o, this.dim.active) || this.state !== 'run') return;
     const lane = this.player.occupiedLane;
     const from = this.lastLaneFrom;
@@ -1497,13 +1697,15 @@ export class Game {
     // Erste Runs: „TIPPEN!“ als Hinweis
     const tap = this.save.data.hintShifts < DT.hintShifts && th !== null && th < 0.8;
     const jump = !tap && this.save.data.hintJumps < TUNING.obstacles.trapHints && this.trapAhead();
-    this.hud.setHint(tap || jump, jump ? '#ffd36a' : target, jump ? 'SPRINGEN!' : 'TIPPEN!');
+    const near = this.strikes.nearest;
+    const gate = !tap && !jump && this.boss.alive && this.save.data.hintStrikes < TUNING.strike.hints && near < TUNING.strike.hintAt && near > 6;
+    this.hud.setHint(tap || jump || gate, jump ? '#ffd36a' : gate ? '#ffffff' : target, jump ? 'SPRINGEN!' : gate ? 'DURCHS TOR!' : 'TIPPEN!');
   }
 
-  /** Steht direkt vor dem Board eine Stachelfalle und ist es schon in der Sprung-Spur? */
+  /** Steht direkt vor dem Board eine Stachelfalle (oder Feuerlinie/Schockwelle) und ist es schon in der Sprung-Spur? */
   private trapAhead(): boolean {
     for (const o of this.obstacles.active) {
-      if (o.type !== 'trap' || o.ghost || o.smashT >= 0 || o.gearLane !== this.player.occupiedLane) continue;
+      if (o.ghost || o.smashT >= 0 || (o.type !== 'cut' && o.type !== 'wave' && (o.type !== 'trap' || o.gearLane !== this.player.occupiedLane))) continue;
       const t = -(o.z + o.length / 2 + TUNING.player.halfLength) / Math.max(1, this.speed);
       if (t > 0.05 && t < 0.5) return this.player.y < 0.1;
     }

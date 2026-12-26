@@ -28,6 +28,7 @@ export class Backdrop {
     /** Nexus: Beat (Wirbel pulsiert) und Aufblitzen nach einem Boss-Treffer. */
     uBeat: skinUniforms.uBeat,
     uHit: { value: 0 },
+    uFury: { value: 0 },
   };
   private readonly sun = new THREE.Vector3();
   private sunX = 24;
@@ -48,7 +49,7 @@ export class Backdrop {
           void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
         fragmentShader: `
           uniform vec3 uTop; uniform vec3 uHorizon; uniform float uNight; uniform float uTime; uniform float uAspect; uniform float uStyle; uniform float uSkyRoll;
-          uniform vec2 uSun; uniform vec3 uGlow; uniform float uGlowK; uniform float uRaster; uniform float uBeat; uniform float uHit;
+          uniform vec2 uSun; uniform vec3 uGlow; uniform float uGlowK; uniform float uRaster; uniform float uBeat; uniform float uHit; uniform float uFury;
           varying vec2 vUv;
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           void main() {
@@ -76,6 +77,16 @@ export class Backdrop {
               vec2 si = floor(sp);
               float st = step(0.86, hash(si)) * smoothstep(0.16, 0.0, length((fract(sp) - 0.5) * vec2(r * 1.6 + 0.35, 1.0))) * smoothstep(0.12, 0.35, r);
               colN += vec3(0.9, 0.95, 1.0) * st * (0.5 + 0.5 * sin(uTime * 4.0 + hash(si + 2.0) * 30.0)) * mix(0.5, 1.0, uNight);
+              // Wut: der Wirbel färbt sich blutrot, Glut frisst sich hinein, Blitze zucken
+              if (uFury > 0.01) {
+                float lum = dot(colN, vec3(0.35, 0.4, 0.25));
+                vec3 red = vec3(1.0, 0.13, 0.1) * lum * 1.35 + vec3(1.0, 0.42, 0.08) * arm * exp(-r * 2.2) * 0.45 + vec3(0.1, 0.0, 0.025);
+                colN = mix(colN, red, smoothstep(0.1, 0.9, uFury) * 0.82);
+                float cell = floor(uTime * 5.0);
+                float bolt = smoothstep(0.022, 0.0, abs(fract(a * 0.955 + hash(vec2(cell, 1.0)) + 0.045 * sin(lr * 17.0 + cell) + 0.02 * sin(lr * 41.0)) - 0.5));
+                bolt *= step(1.0 - 0.34 * uFury, hash(vec2(cell, 7.0))) * smoothstep(0.14, 0.3, r) * (1.0 - fract(uTime * 5.0));
+                colN += vec3(1.0, 0.7, 0.75) * bolt * 0.8;
+              }
               colN = mix(colN, vec3(1.0), uHit * (0.06 + 0.4 * core));
               gl_FragColor = vec4(colN, 1.0);
               #include <colorspace_fragment>
@@ -202,6 +213,10 @@ export class Backdrop {
   }
 
   /** Endgegner getroffen: Himmel blitzt (0..1). */
+  setFury(v: number): void {
+    this.uni.uFury.value = v;
+  }
+
   setHit(v: number): void {
     this.uni.uHit.value = v;
   }

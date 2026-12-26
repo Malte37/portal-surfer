@@ -1,0 +1,15 @@
+{
+  "id": "nexus_p1_eye",
+  "world": "nexus",
+  "difficulty": 1,
+  "phase": 1,
+  "beats": 16,
+  "items": [
+    {"beat": 3, "type": "laser", "dim": "both", "lanes": [1], "length": 1.5},
+    {"beat": 5.5, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 7, "type": "laser", "dim": "both", "lanes": [0, 2], "length": 2.0},
+    {"beat": 10, "type": "strike", "dim": "both", "lanes": [0]},
+    {"beat": 11.5, "type": "meteor", "dim": "both", "lanes": [1]},
+    {"beat": 13.5, "type": "strike", "dim": "both", "lanes": [1]}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "nexus_p2_tide",
+  "world": "nexus",
+  "difficulty": 3,
+  "phase": 2,
+  "beats": 16,
+  "items": [
+    {"beat": 2.5, "type": "wave", "dim": "both", "lanes": [0, 1, 2]},
+    {"beat": 4.5, "type": "meteor", "dim": "both", "lanes": [0, 2]},
+    {"beat": 6, "type": "strike", "dim": "both", "lanes": [0]},
+    {"beat": 7, "type": "riftwall", "dim": "A"},
+    {"beat": 9, "type": "wave", "dim": "both", "lanes": [0, 1, 2]},
+    {"beat": 11, "type": "laser", "dim": "both", "lanes": [1], "length": 1.5},
+    {"beat": 13.5, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 14.5, "type": "claw", "dim": "both", "lanes": [0]}
+  ]
+}

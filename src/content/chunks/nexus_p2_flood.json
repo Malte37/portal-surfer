@@ -1,0 +1,18 @@
+{
+  "id": "nexus_p2_flood",
+  "world": "nexus",
+  "difficulty": 4,
+  "phase": 2,
+  "beats": 16,
+  "items": [
+    {"beat": 2.5, "type": "wave", "dim": "both", "lanes": [0, 1, 2]},
+    {"beat": 4, "type": "wave", "dim": "both", "lanes": [0, 1, 2]},
+    {"beat": 5.5, "type": "claw", "dim": "both", "lanes": [0]},
+    {"beat": 6.5, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 7.5, "type": "riftwall", "dim": "B"},
+    {"beat": 9, "type": "laser", "dim": "both", "lanes": [0, 2], "length": 1.5},
+    {"beat": 11.5, "type": "strike", "dim": "both", "lanes": [0]},
+    {"beat": 12.5, "type": "cut", "dim": "both", "lanes": [0]},
+    {"beat": 14, "type": "meteor", "dim": "both", "lanes": [1]}
+  ]
+}

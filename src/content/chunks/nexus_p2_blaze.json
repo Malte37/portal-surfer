@@ -1,0 +1,18 @@
+{
+  "id": "nexus_p2_blaze",
+  "world": "nexus",
+  "difficulty": 3,
+  "phase": 2,
+  "beats": 16,
+  "items": [
+    {"beat": 2.5, "type": "cut", "dim": "both", "lanes": [0]},
+    {"beat": 4, "type": "strike", "dim": "both", "lanes": [0]},
+    {"beat": 5, "type": "laser", "dim": "both", "lanes": [1, 2], "length": 1.0},
+    {"beat": 7, "type": "strike", "dim": "both", "lanes": [2]},
+    {"beat": 8, "type": "riftwall", "dim": "B"},
+    {"beat": 10, "type": "cut", "dim": "both", "lanes": [2]},
+    {"beat": 12, "type": "meteor", "dim": "both", "lanes": [0, 1]},
+    {"beat": 13.5, "type": "strike", "dim": "both", "lanes": [0]},
+    {"beat": 14.5, "type": "meteor", "dim": "both", "lanes": [1]}
+  ]
+}

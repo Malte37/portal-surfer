@@ -1,0 +1,17 @@
+{
+  "id": "nexus_p1_stare",
+  "world": "nexus",
+  "difficulty": 2,
+  "phase": 1,
+  "beats": 16,
+  "items": [
+    {"beat": 3, "type": "laser", "dim": "both", "lanes": [0, 1], "length": 1.0},
+    {"beat": 5.5, "type": "laser", "dim": "both", "lanes": [2], "length": 1.0},
+    {"beat": 7.5, "type": "strike", "dim": "both", "lanes": [2]},
+    {"beat": 8.5, "type": "sweep", "dim": "both", "lanes": [0]},
+    {"beat": 10.5, "type": "riftwall", "dim": "B"},
+    {"beat": 12.5, "type": "meteor", "dim": "both", "lanes": [0, 1]},
+    {"beat": 13.5, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 14.5, "type": "meteor", "dim": "both", "lanes": [2]}
+  ]
+}

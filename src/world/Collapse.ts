@@ -38,6 +38,11 @@ export class Collapse {
     if (!this.swallowed) this.value = Math.min(C.max, this.value + TUNING.boss.winCollapse);
   }
 
+  /** Etwas Luft (Konter, Panzerbruch). */
+  gain(n: number): void {
+    if (!this.swallowed) this.value = Math.min(C.max, this.value + n);
+  }
+
   boost(): void {
     if (!this.swallowed) this.value = Math.min(C.max, this.value + TUNING.boost.collapseGain);
   }

@@ -1,0 +1,16 @@
+{
+  "id": "nexus_p1_meteors",
+  "world": "nexus",
+  "difficulty": 1,
+  "phase": 1,
+  "beats": 16,
+  "items": [
+    {"beat": 3, "type": "meteor", "dim": "both", "lanes": [1]},
+    {"beat": 5, "type": "meteor", "dim": "both", "lanes": [0, 2]},
+    {"beat": 6.5, "type": "strike", "dim": "both", "lanes": [0]},
+    {"beat": 8, "type": "meteor", "dim": "both", "lanes": [0, 1]},
+    {"beat": 10.5, "type": "meteor", "dim": "both", "lanes": [1, 2]},
+    {"beat": 12.5, "type": "strike", "dim": "both", "lanes": [2]},
+    {"beat": 14, "type": "meteor", "dim": "both", "lanes": [0]}
+  ]
+}

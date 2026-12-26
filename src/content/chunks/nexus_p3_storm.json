@@ -1,0 +1,19 @@
+{
+  "id": "nexus_p3_storm",
+  "world": "nexus",
+  "difficulty": 4,
+  "phase": 3,
+  "beats": 16,
+  "items": [
+    {"beat": 2.5, "type": "meteor", "dim": "both", "lanes": [0, 2]},
+    {"beat": 4, "type": "cut", "dim": "both", "lanes": [0]},
+    {"beat": 5, "type": "strike", "dim": "both", "lanes": [2]},
+    {"beat": 6, "type": "laser", "dim": "both", "lanes": [0, 2], "length": 1.0},
+    {"beat": 8, "type": "riftwall", "dim": "B"},
+    {"beat": 9.5, "type": "claw", "dim": "both", "lanes": [0]},
+    {"beat": 10.5, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 11.5, "type": "wave", "dim": "both", "lanes": [0, 1, 2]},
+    {"beat": 13, "type": "meteor", "dim": "both", "lanes": [0, 1]},
+    {"beat": 14, "type": "strike", "dim": "both", "lanes": [0]}
+  ]
+}

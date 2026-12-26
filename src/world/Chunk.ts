@@ -2,17 +2,17 @@
 import { TUNING } from '../config/tuning';
 import type { DimTag } from './Collision';
 
-export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw' | 'long' | 'dancer' | 'sweep' | 'shard';
+export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw' | 'long' | 'dancer' | 'sweep' | 'laser' | 'cut' | 'wave' | 'meteor' | 'strike' | 'shard';
 /** Bonus-Elemente: keine Gefahr, zählen nicht als Hindernis-Ereignis. */
-export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'shard'];
+export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'shard', 'strike'];
 
 export interface ChunkItem {
   beat: number;
   type: ChunkItemType;
   dim: DimTag;
-  /** Spuren 0–2; fehlt bei riftwall. Beim mover: Startspur(en). Beim gear: die offene Spur. Beim marble: die Landespur. Beim seesaw: die Spur des tiefen Endes (0 oder 2). Beim trap: die Spur mit den niedrigen Stacheln (dort springen). Beim claw: die freie Spur. Beim dancer: die Spur, in der er stehen bleibt. Beim sweep: die Seite, von der der Arm kommt (0 oder 2). */
+  /** Spuren 0–2; fehlt bei riftwall. Beim mover: Startspur(en). Beim gear: die offene Spur. Beim marble: die Landespur. Beim seesaw: die Spur des tiefen Endes (0 oder 2). Beim trap: die Spur mit den niedrigen Stacheln (dort springen). Beim claw: die freie Spur. Beim dancer: die Spur, in der er stehen bleibt. Beim sweep/cut: die Seite, von der Arm/Strahl kommt (0 oder 2). Beim laser/meteor: die gesperrten Spuren. Beim strike: die Spur des Konter-Tors. */
   lanes?: number[];
-  /** gap/rail/wagon: Länge in Beats. */
+  /** gap/rail/wagon/laser: Länge in Beats. */
   length?: number;
   /** ring: hoch in der Luft (nur mit Sprung erreichbar). */
   high?: boolean;
@@ -35,11 +35,13 @@ export interface ChunkDef {
   id: string;
   world: string;
   difficulty: number;
+  /** Nur Nexus: Phase des Bosskampfs (1–3), in der dieser Abschnitt vorkommt. */
+  phase?: number;
   beats: number;
   items: ChunkItem[];
 }
 
-const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'gear', 'marble', 'seesaw', 'trap', 'claw', 'long', 'dancer', 'sweep', 'shard'];
+const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'gear', 'marble', 'seesaw', 'trap', 'claw', 'long', 'dancer', 'sweep', 'laser', 'cut', 'wave', 'meteor', 'strike', 'shard'];
 /** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
 export const MIN_GAP_BEATS: Record<number, number> = { 1: 2, 2: 1.5, 3: 1.5, 4: 1, 5: 1 };
 /**
@@ -53,7 +55,7 @@ export const MOVER_LEAD_BEATS = 1.5;
 export const JUMPABLE_GAP_BEATS = 1;
 
 /** Beat, an dem ein Hindernis vorbei ist (Lücken und lange Hindernisse dauern). */
-const endBeat = (it: ChunkItem): number => it.beat + (it.type === 'gap' ? (it.length ?? 0) : it.type === 'long' ? TUNING.obstacles.longBeats : 0);
+const endBeat = (it: ChunkItem): number => it.beat + (it.type === 'gap' || it.type === 'laser' ? (it.length ?? 0) : it.type === 'long' ? TUNING.obstacles.longBeats : 0);
 
 const isHalf = (n: number): boolean => Number.isFinite(n) && Math.abs(n * 2 - Math.round(n * 2)) < 1e-9;
 const validLanes = (l: unknown): l is number[] =>
@@ -168,8 +170,21 @@ export function validateChunk(c: ChunkDef): string[] {
         if (it.beat > o.beat - 1 && it.beat < o.beat + (o.length ?? 0) + 0.5) e.push(`${p}: Armschwung kollidiert mit ${o.type}@${o.beat}`);
       }
     }
+    if (it.type === 'laser') {
+      const L = it.length ?? 0;
+      if (!isHalf(L) || L < 0.5 || L > 4) e.push(`${p}: laser length 0,5–4`);
+      if (it.beat + L > c.beats) e.push(`${p}: Augenstrahl ragt über das Chunk-Ende`);
+      if ((it.lanes?.length ?? 0) > 2) e.push(`${p}: Augenstrahl lässt mindestens eine Spur frei`);
+    }
+    if (it.type === 'meteor' && (it.lanes?.length ?? 0) > 2) e.push(`${p}: Meteore lassen mindestens eine Spur frei`);
+    if (it.type === 'cut' && (it.lanes?.length !== 1 || it.lanes[0] === 1)) e.push(`${p}: Feuerlinie kommt von links (0) oder rechts (2)`);
+    if (it.type === 'wave' && it.lanes?.length !== 3) e.push(`${p}: Schockwelle geht über alle Spuren`);
+    if (it.type === 'laser' || it.type === 'cut' || it.type === 'wave' || it.type === 'meteor' || it.type === 'strike') {
+      if (it.dim !== 'both') e.push(`${p}: gibt es in beiden Dimensionen`);
+      if (c.items.some((o) => o.type === 'wagon' || o.type === 'wallride' || o.type === 'rail')) e.push(`${p}: nicht mit Waggon, Rail oder Seitenwand`);
+    }
     if (it.type === 'ring' && it.wall && (it.lanes?.[0] === 1 || it.high || it.onRail || it.deck)) e.push(`${p}: Wand-Ring nur links/rechts, ohne high/onRail/deck`);
-    if ((it.type === 'rail' || it.type === 'ring' || it.type === 'tentacle' || it.type === 'power' || it.type === 'shard') && it.lanes?.length !== 1) e.push(`${p}: genau eine Spur`);
+    if ((it.type === 'rail' || it.type === 'ring' || it.type === 'tentacle' || it.type === 'power' || it.type === 'shard' || it.type === 'strike') && it.lanes?.length !== 1) e.push(`${p}: genau eine Spur`);
     if (it.type === 'ramp' && it.beat < 3) e.push(`${p}: Rampe frühestens ab Beat 3 (Anlauf)`);
     if (it.type === 'mover') {
       if (it.lanes?.length !== 1) e.push(`${p}: mover hat genau eine Spur`);
@@ -220,9 +235,14 @@ export function blockedAt(c: ChunkDef, lane: number, d: 0 | 1, airborne: boolean
       if (beat > it.beat - 0.25 && beat < it.beat + TUNING.obstacles.longBeats + 0.25 && it.lanes!.includes(lane)) return true;
       continue;
     }
+    // Augenstrahl: brennt so lange, wie er angegeben ist – kein Drüberspringen
+    if (it.type === 'laser') {
+      if (beat > it.beat - 0.25 && beat < it.beat + (it.length ?? 0) + 0.25 && it.lanes!.includes(lane)) return true;
+      continue;
+    }
     if (Math.abs(beat - it.beat) > 0.25 - 1e-9) continue;
-    // Armschwung: liegt über allen Spuren – springen
-    if (it.type === 'sweep') {
+    // Armschwung, Feuerlinie, Schockwelle: liegen über allen Spuren – springen
+    if (it.type === 'sweep' || it.type === 'cut' || it.type === 'wave') {
       if (!airborne) return true;
       continue;
     }
@@ -363,16 +383,32 @@ function expand(c: ChunkDef, s: SimState, k: number, visit: (n: SimState, move: 
 }
 
 /** Gibt es von diesem Startzustand einen kollisionsfreien Weg durch den Chunk? */
-function solvableFrom(c: ChunkDef, lane: number, dim: 0 | 1): boolean {
+function solvableFrom(c: ChunkDef, lane: number, dim: 0 | 1, gates: readonly ChunkItem[] = []): boolean {
   const total = c.beats * STEPS_PER_BEAT;
   let cur = new Map<number, SimState>([[0, { lane, dim, air: 0, big: 0, rail: 0, deck: 0, wall: 0, sinceShift: 2 }]]);
   for (let k = 0; k < total; k++) {
     const next = new Map<number, SimState>();
-    for (const s of cur.values()) expand(c, s, k, (n) => void next.set(stateKey(n), n));
+    const beat = (k + 1) / STEPS_PER_BEAT;
+    for (const s of cur.values()) {
+      expand(c, s, k, (n) => {
+        for (const g of gates) if (Math.abs(g.beat - beat) < 1e-9 && !g.lanes!.includes(n.lane)) return;
+        next.set(stateKey(n), n);
+      });
+    }
     if (next.size === 0) return false;
     cur = next;
   }
   return true;
+}
+
+/** Konter-Tore: Kommt man von jedem Start aus durch ALLE Tore des Abschnitts, ohne zu crashen? (leer = ja) */
+export function checkStrikes(c: ChunkDef): string[] {
+  const gates = c.items.filter((it) => it.type === 'strike');
+  const e: string[] = [];
+  for (let lane = 0; lane < 3; lane++) {
+    for (const d of [0, 1] as const) if (!solvableFrom(c, lane, d, gates)) e.push(`nicht alle Konter-Tore erreichbar ab Spur ${lane}, Dimension ${d === 0 ? 'A' : 'B'}`);
+  }
+  return e;
 }
 
 // ---------- Splitter-Spur: der bequemste sichere Weg ----------
@@ -547,7 +583,7 @@ export function laneLockedPassable(c: ChunkDef, lane: number, from: number, to: 
 
 /** Langeweile-Fehler: Spuren, auf denen man ohne Spurwechsel/Sprung durchkommt (leer = abwechslungsreich). */
 export function checkVariety(c: ChunkDef): string[] {
-  if (c.id.endsWith('_intro') || c.id.endsWith('_portal') || c.id.endsWith('_breather')) return [];
+  if (c.id.endsWith('_intro') || c.id.endsWith('_portal') || c.id.endsWith('_breather') || c.id.endsWith('_victory')) return [];
   const e: string[] = [];
   const windows: [number, number][] = c.difficulty <= 1 ? [[0, c.beats]] : [[0, c.beats / 2 + 0.5], [c.beats / 2 + 0.5, c.beats]];
   for (let lane = 0; lane < 3; lane++) {

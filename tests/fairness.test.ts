@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { SECONDS_PER_BEAT, TUNING } from '../src/config/tuning';
 import { WORLDS } from '../src/world/worlds';
-import { checkFairness, checkVariety, blockedAt, validateChunk, type ChunkDef } from '../src/world/Chunk';
+import { checkFairness, checkStrikes, checkVariety, blockedAt, validateChunk, type ChunkDef } from '../src/world/Chunk';
 import { ALL_CHUNKS, ChunkLibrary } from '../src/world/ChunkLibrary';
 
 describe('Fairness aller Chunks', () => {
@@ -16,6 +16,11 @@ describe('Fairness aller Chunks', () => {
   for (const c of ALL_CHUNKS) {
     it(`${c.id} ist abwechslungsreich (keine Spur ohne Ausweichen fahrbar)`, () => {
       expect(checkVariety(c)).toEqual([]);
+    });
+  }
+  for (const c of ALL_CHUNKS.filter((q) => q.items.some((it) => it.type === 'strike'))) {
+    it(`${c.id}: alle Konter-Tore lassen sich in einem Zug mitnehmen`, () => {
+      expect(checkStrikes(c)).toEqual([]);
     });
   }
   it('Chunk-IDs sind eindeutig', () => {
@@ -179,6 +184,29 @@ describe('Krallenschlag (Nexus)', () => {
     expect(validateChunk(base([{ beat: 4, type: 'wagon', dim: 'both', lanes: [0], length: 4 }, { beat: 6, type: 'claw', dim: 'both', lanes: [2] }])).length).toBeGreaterThan(0);
   });
 
+describe('Boss-Attacken', () => {
+  it('Augenstrahl sperrt seine Spuren, so lange er brennt – auch im Sprung', () => {
+    const c = base([{ beat: 4, type: 'laser', dim: 'both', lanes: [0], length: 2 }]);
+    for (const b of [4, 5, 6]) for (const air of [false, true]) expect(blockedAt(c, 0, 0, air, b)).toBe(true);
+    expect(blockedAt(c, 0, 0, false, 6.5)).toBe(false);
+    expect(blockedAt(c, 1, 0, false, 5)).toBe(false);
+    expect(validateChunk(base([{ beat: 4, type: 'laser', dim: 'both', lanes: [0, 1, 2], length: 1 }])).length).toBeGreaterThan(0);
+  });
+  it('Feuerlinie und Schockwelle nur im Sprung, Meteore nie', () => {
+    const c = base([{ beat: 4, type: 'cut', dim: 'both', lanes: [0] }, { beat: 8, type: 'wave', dim: 'both', lanes: [0, 1, 2] }, { beat: 12, type: 'meteor', dim: 'both', lanes: [1] }]);
+    for (const l of [0, 1, 2]) for (const b of [4, 8]) {
+      expect(blockedAt(c, l, 0, false, b)).toBe(true);
+      expect(blockedAt(c, l, 1, true, b)).toBe(false);
+    }
+    expect(blockedAt(c, 1, 0, true, 12)).toBe(true);
+    expect(blockedAt(c, 0, 0, false, 12)).toBe(false);
+  });
+  it('unerreichbares Konter-Tor fällt auf', () => {
+    const c = base([{ beat: 4, type: 'claw', dim: 'both', lanes: [0] }, { beat: 4, type: 'strike', dim: 'both', lanes: [2] }]);
+    expect(checkStrikes(c).length).toBeGreaterThan(0);
+  });
+});
+
 describe('Langes Hindernis, Tänzer, Armschwung', () => {
   it('lang sperrt seine Spur über die ganze Länge', () => {
     const c = base([{ beat: 4, type: 'long', dim: 'both', lanes: [0] }]);
@@ -199,12 +227,12 @@ describe('Langes Hindernis, Tänzer, Armschwung', () => {
     }
     expect(validateChunk(base([{ beat: 4, type: 'sweep', dim: 'both', lanes: [1] }])).length).toBeGreaterThan(0);
   });
-  it('jede Welt hat beide Arten im Programm, der Nexus auch den Armschwung', () => {
+  it('jede Welt hat beide Arten im Programm', () => {
     for (const w of WORLDS) {
+      if (w.boss) continue; // Boss-Welt: siehe boss.test.ts
       const all = new ChunkLibrary(w.id).chunks.filter((c) => c.world === w.id).flatMap((c) => c.items.map((i) => i.type));
       expect(all.filter((t) => t === 'long').length, w.id).toBeGreaterThanOrEqual(4);
       expect(all.filter((t) => t === 'dancer').length, w.id).toBeGreaterThanOrEqual(3);
-      if (w.boss) expect(all.filter((t) => t === 'sweep').length).toBeGreaterThanOrEqual(6);
     }
   });
 });

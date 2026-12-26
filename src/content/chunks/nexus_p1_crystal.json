@@ -1,0 +1,15 @@
+{
+  "id": "nexus_p1_crystal",
+  "world": "nexus",
+  "difficulty": 1,
+  "phase": 1,
+  "beats": 16,
+  "items": [
+    {"beat": 3, "type": "long", "dim": "both", "lanes": [0, 2]},
+    {"beat": 6, "type": "claw", "dim": "both", "lanes": [0]},
+    {"beat": 7.5, "type": "strike", "dim": "both", "lanes": [1]},
+    {"beat": 9, "type": "long", "dim": "both", "lanes": [1]},
+    {"beat": 12, "type": "meteor", "dim": "both", "lanes": [0, 2]},
+    {"beat": 14, "type": "strike", "dim": "both", "lanes": [0]}
+  ]
+}
