@@ -79,6 +79,8 @@ export interface WorldConfig {
   calm?: { sat: number; dim: number };
   /** Farbe der schwebenden Teilchen [A, B] (Standard: Randfarben). */
   particles?: [number, number];
+  /** Farbe der Splitter [in A, in B] (Standard: Düsenfarbe der anderen Dimension). */
+  shard?: [number, number];
   /** Strecke rollt wie eine Schraube (nur Optik, Kipp-Wüste). */
   roll?: boolean;
   /** Endgegner: Name für die Lebensleiste. Die Welt kommt im freien Spiel als Finale nach allen anderen. */

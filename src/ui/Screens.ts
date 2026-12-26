@@ -8,10 +8,13 @@ export interface RunResult {
   best: number;
   perfects: number;
   maxCombo: number;
+  shards: number;
 }
 
 export interface MenuInfo {
   freeBest: number;
+  /** Gesammelte Splitter insgesamt. */
+  shards: number;
   worlds: { id: string; name: string; nameB: string; best: number; color: string; colorB: string }[];
   /** Kommende Welten (verschlossen). */
   upcoming: readonly string[];
@@ -22,6 +25,7 @@ export class Screens {
   private readonly over: HTMLDivElement;
   private readonly swallow: HTMLDivElement;
   private readonly bestEl: HTMLDivElement;
+  private readonly shardsEl: HTMLDivElement;
   private readonly levelsEl: HTMLDivElement;
   private readonly atlasEl: HTMLDivElement;
   private readonly atlasCount: HTMLSpanElement;
@@ -38,6 +42,7 @@ export class Screens {
       <div class="title-menu">
         <button class="btn-free">FREIES SPIEL</button>
         <div class="title-best"></div>
+        <div class="title-shards"></div>
         <div class="menu-sub">Alle Welten · zufällige Reihenfolge</div>
         <button class="btn-atlas" data-action="atlas"><i class="atlas-orb"></i><b>WELTEN</b><span class="atlas-count"></span></button>
         <div class="title-version">Version ${__BUILD__}</div>
@@ -66,6 +71,7 @@ export class Screens {
       pick(btn.dataset.world ?? null);
     });
     this.bestEl = this.title.querySelector('.title-best')!;
+    this.shardsEl = this.title.querySelector('.title-shards')!;
 
     this.swallow = document.createElement('div');
     this.swallow.className = 'swallow hidden';
@@ -85,6 +91,7 @@ export class Screens {
   /** Startmenü: Freies Spiel (world = null) oder Level einer Welt. */
   showTitle(info: MenuInfo, onPick: (world: string | null) => void): void {
     this.bestEl.textContent = info.freeBest > 0 ? `Rekord ${info.freeBest.toLocaleString('de-DE')}` : '';
+    this.shardsEl.innerHTML = info.shards > 0 ? `<i class="gem"></i>${info.shards.toLocaleString('de-DE')} Splitter` : '';
     this.atlasCount.textContent = `${info.worlds.length} Welten`;
     this.levelsEl.innerHTML =
       info.worlds
@@ -145,6 +152,7 @@ export class Screens {
         <div><b>${Math.floor(r.distance)} m</b><span>Distanz</span></div>
         <div><b>${r.perfects}</b><span>Perfect</span></div>
         <div><b>×${r.maxCombo}</b><span>Kombo</span></div>
+        <div><b>${r.shards}</b><span>Splitter</span></div>
       </div>
       <div class="over-best">${r.record ? r.world : `Rekord ${r.best.toLocaleString('de-DE')} · ${r.world}`}</div>
       <div class="over-buttons">

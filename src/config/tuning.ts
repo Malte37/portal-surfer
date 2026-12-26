@@ -157,17 +157,16 @@ export const TUNING = {
     /** Rollende Steinkugel (Dschungel): Radius (m), Drehung pro Meter (rad). */
     boulderRadius: 1.12,
     boulderSpin: 0.3,
-    /** Krallenschlag (Nexus): Tiefe der Hitbox (m), Höhe der erhobenen Kralle (m), Marke so viele m davor. Freie Spur wandert im Beat, je Dimension eine andere. */
+    /** Krallenschlag (Nexus): Tiefe der Hitbox (m), Höhe der erhobenen Kralle (m), Marke so viele m davor. Freie Spur wandert im Beat und steht clawLock Beats vor dem Eintreffen fest. */
     clawDepth: 0.9,
     clawUp: 7,
+    clawLock: 3,
     clawMarkAhead: 5,
     clawMarkFrom: 62,
     /** Beim Weiterwandern zucken die unteren Krallen so weit hoch (m) und stampfen auf den Schlag. */
     clawStomp: 0.7,
-    /** So schnell tauschen die Krallen beim Dimensionssprung (1/s). */
+    /** So schnell gleitet eine Kralle hoch (1/s). */
     clawSwap: 26,
-    /** So viele Krallenschläge lang steht „TIPPEN!“ da, wenn man auf der Tausch-Spur steht. */
-    clawHints: 6,
   },
   /** Waggons: zweite Ebene. Front massiv, Rampe vorne führt aufs Dach. */
   wagon: {
@@ -274,7 +273,7 @@ export const TUNING = {
     max: 100,
     regenPerSec: 3,
     regenPerSecWorld3: 2,
-    regenPerSecNexus: 1.5,
+    regenPerSecNexus: 3,
     crashPenalty: 40,
     perfectGain: 4,
   },
@@ -322,7 +321,7 @@ export const TUNING = {
   },
   /** Boss im Nexus: Schaden (Anteil der Lebensleiste) je Aktion, Belohnung für den Sieg. */
   boss: {
-    claw: 0.055, // Krallenschlag überstanden
+    claw: 0.07, // Krallenschlag überstanden
     perfect: 0.035,
     smash: 0.03, // Hindernis im Boost durchbrochen
     ring: 0.004,
@@ -356,6 +355,8 @@ export const TUNING = {
   },
   render: {
     maxPixelRatio: 2,
+    /** So viel Höhe (px) darf iOS im Vollbild unterschlagen, damit wir sie selbst ergänzen. */
+    maxMissingHeight: 110,
     /** Kantenglättung im Szenen-Puffer (MSAA-Samples, auf iPhone-GPUs fast kostenlos) und Nachschärfen im Endbild. */
     msaa: 4,
     sharpen: 0.45,
@@ -401,6 +402,17 @@ export const TUNING = {
     specB: 0.4,
     /** Lichtkegel der Randpfosten auf der Straße. */
     roadLight: 0.55,
+    /** Dunkle Konturen tragen die Farbe der anderen Dimension: Stärke (0 = schwarz). */
+    outlineInk: 0.12,
+    /** Große Körper: Verlauf von unten (abgetönt) nach oben (hell) – so viel, bis zu dieser Höhe (m). */
+    rise: 0.22,
+    riseHeight: 9,
+    /** Weltenrisse in der Fahrbahn: hier scheint die andere Dimension durch. Abstand (m), Breite, Atmen im Beat. */
+    tears: { gap: 15, width: 0.42, breath: 0.3, chance: 0.8 },
+    /** Comic-Punktraster auf der Fahrbahn (Stärke) und große gemalte Zeichen auf der Straße (Stärke, Abstand in m). */
+    dots: 0.55,
+    mural: 0.34,
+    muralGap: 26,
     /** Bodennebel (Abgrund und Straßenränder). */
     fogLayer: 0.8,
     /** Himmel: Schein um Mond/Sonne und Comic-Punktraster darin. */
@@ -417,7 +429,21 @@ export const TUNING = {
     exposureDay: 0.78,
     bloomDay: 0.45,
   },
+  /** Splitter: Spur aus kleinen Kristallen auf dem sicheren Weg (Währung für die Garage). */
   shards: {
+    max: 72, // gleichzeitig (ein Draw Call)
+    radius: 0.24, // m
+    height: 0.86, // m
+    outline: 0.045, // m
+    y: 0.85, // m über der Straße (bzw. über dem Board im Sprung)
+    showFrom: 105, // m: ab hier wachsen sie heran
+    /** Einsammeln: Reichweite nach vorn, zur Seite, in der Höhe (m) – großzügig. */
+    reach: 0.8,
+    pickX: 1.25,
+    pickY: 1.35,
+    popTime: 0.28, // s
+    style: 5, // × Kombo
+    boost: 0.006,
     boardPrices: [0, 300, 800, 1500, 3000, 6000] as const,
   },
 } as const;

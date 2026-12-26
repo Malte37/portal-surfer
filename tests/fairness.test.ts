@@ -165,16 +165,15 @@ describe('Stachelfalle (Dschungel-Tempel)', () => {
 
 describe('Krallenschlag (Nexus)', () => {
   const base = (items: ChunkDef['items']): ChunkDef => ({ id: 't', world: 'nexus', difficulty: 2, beats: 16, items });
-  it('frei ist in A die erste, in B die zweite Spur – auch im Sprung', () => {
-    const c = base([{ beat: 4, type: 'claw', dim: 'both', lanes: [0, 2] }]);
+  it('frei ist in beiden Dimensionen dieselbe Spur – auch im Sprung', () => {
+    const c = base([{ beat: 4, type: 'claw', dim: 'both', lanes: [0] }]);
     for (const air of [false, true]) for (const l of [0, 1, 2] as const) {
       expect(blockedAt(c, l, 0, air, 4)).toBe(l !== 0);
-      expect(blockedAt(c, l, 1, air, 4)).toBe(l !== 2);
+      expect(blockedAt(c, l, 1, air, 4)).toBe(l !== 0);
     }
   });
-  it('genau zwei verschiedene Spuren, nicht neben Waggon oder Rail', () => {
-    expect(validateChunk(base([{ beat: 4, type: 'claw', dim: 'both', lanes: [0] }])).length).toBeGreaterThan(0);
-    expect(validateChunk(base([{ beat: 4, type: 'claw', dim: 'both', lanes: [0, 0] }])).length).toBeGreaterThan(0);
-    expect(validateChunk(base([{ beat: 4, type: 'wagon', dim: 'both', lanes: [0], length: 4 }, { beat: 6, type: 'claw', dim: 'both', lanes: [1, 2] }])).length).toBeGreaterThan(0);
+  it('genau eine Spur, nicht neben Waggon oder Rail', () => {
+    expect(validateChunk(base([{ beat: 4, type: 'claw', dim: 'both', lanes: [0, 1] }])).length).toBeGreaterThan(0);
+    expect(validateChunk(base([{ beat: 4, type: 'wagon', dim: 'both', lanes: [0], length: 4 }, { beat: 6, type: 'claw', dim: 'both', lanes: [2] }])).length).toBeGreaterThan(0);
   });
 });

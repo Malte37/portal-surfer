@@ -81,6 +81,72 @@ function patched<T extends THREE.Material>(mat: T, key: string, frag?: (shader: 
   return mat;
 }
 
+const RT = TUNING.render.tears;
+/**
+ * Weltenrisse: gezackte Risse in der Fahrbahn, in denen die andere Dimension zu sehen ist (dort wird einfach deren
+ * Boden gezeichnet). Sie atmen im Beat. Flach und schmal – nie mit einer Grube zu verwechseln.
+ */
+const TEARS = /* glsl */ `
+        float tearEdge = 0.0;
+        {
+          float tq = rz / ${RT.gap.toFixed(1)};
+          float ti = floor(tq);
+          float th = fract(sin(ti * 12.9898 + 4.1) * 43758.5453);
+          float th2 = fract(th * 57.31);
+          float tz = (fract(tq) - 0.5) * 2.0;
+          // Mitte wandert als Blitzlinie, meist am Rand, selten quer über die Spuren
+          float calm = 1.0 - smoothstep(0.25, 0.9, fwidth(vDimWorld.z)); // fern: glatter Strich, sonst flimmern die Zacken
+          float saw = mix(0.38, abs(fract(rz * 0.31 + th) - 0.5) + 0.5 * abs(fract(rz * 0.83 + th2) - 0.5), calm);
+          float tx = (th2 < 0.5 ? -1.0 : 1.0) * (1.4 + 1.9 * th) + tz * (th - 0.5) * 2.6 + (saw - 0.38) * 1.5;
+          float tlen = 0.62 + 0.3 * th2;
+          float tw = ${RT.width.toFixed(2)} * (0.6 + 0.8 * th2) * (1.0 - tz * tz / (tlen * tlen)) * (1.0 + ${RT.breath.toFixed(2)} * exp(-4.0 * fract(uRunBeat)));
+          float td = abs(vDimWorld.x - tx) - tw;
+          float tp = fwidth(vDimWorld.x) * 1.2 + 0.4 * fwidth(vDimWorld.z) * 0.2 + 0.004;
+          float has = (0.35 + 0.65 * calm) * step(th, ${RT.chance.toFixed(2)}) * step(0.02, tw);
+          float tear = smoothstep(tp, -tp, td) * has;
+          tearEdge = smoothstep(0.09 + tp, 0.0, abs(td)) * has;
+          if (tear > 0.0) {
+            float seen = mix(dimT, 1.0 - dimT, tear);
+            diffuseColor.rgb += mix(uColA, uColB, seen) - mix(uColA, uColB, dimT);
+            dimT = seen;
+          }
+        }`;
+
+/** Comic-Druck auf der Fahrbahn: Punktraster als Schatten zum Rand hin, große gemalte Zeichen. */
+const INK = /* glsl */ `
+        {
+          float ax1 = abs(vDimWorld.x);
+          // Raster 45° gedreht, Punkte wachsen zum Rand; fern nur noch der Mittelwert (kein Flimmern)
+          if (ax1 > 0.8) {
+          vec2 hp = vec2(vDimWorld.x + rz, vDimWorld.x - rz) * 2.3;
+          float hg = smoothstep(1.5, 4.2, ax1 + 0.8 * sin(rz * 0.11 + vDimWorld.x * 0.4));
+          float hr = 0.5 * sqrt(hg) * 0.86;
+          float hs = pxZ * 1.6 + 0.02;
+          float dots = smoothstep(hr + hs, hr - hs, length(fract(hp) - 0.5));
+          dots = mix(hg * 0.55, dots, mid);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * diffuseColor.rgb * 0.8 + mix(uEdgeB, uEdgeA, dimT) * 0.04, dots * ${TUNING.render.dots.toFixed(2)});
+          }
+          // Gemalte Zeichen: Stern, Doppelring oder Raute, leicht abgefahren
+          float mq = rz / ${TUNING.render.muralGap.toFixed(1)};
+          float mi = floor(mq);
+          float mh = fract(sin(mi * 78.233 + 1.7) * 43758.5453);
+          vec2 mp = vec2(vDimWorld.x - (floor(mh * 3.0) - 1.0) * 2.2 * step(0.4, fract(mh * 7.0)), (fract(mq) - 0.5) * ${TUNING.render.muralGap.toFixed(1)}) * vec2(1.0, 0.72);
+          float ml = length(mp);
+          if (ml < 1.9 && mid > 0.0) {
+          float md;
+          float kind = fract(mh * 13.7);
+          if (kind < 0.4) {
+            float ma = atan(mp.x, mp.y);
+            float star = abs(fract(ma * 0.7957747) - 0.5) * 2.0;
+            md = ml - mix(0.72, 1.75, star * star * 0.55 + star * 0.45);
+          } else if (kind < 0.7) md = max(abs(ml - 1.25) - 0.3, 0.55 - ml) * step(0.75, ml) + (ml - 0.45) * step(ml, 0.75);
+          else md = abs(abs(mp.x) + abs(mp.y) - 1.15) - 0.3;
+          float mpx = 0.7 * (pxX + pxZ * 0.72) + 0.01;
+          float worn = 0.72 + 0.28 * sin(vDimWorld.x * 5.3 + sin(rz * 3.1) * 2.0) * sin(rz * 4.7 + vDimWorld.x * 2.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(uLineA, uLineB, dimT) * 0.75, smoothstep(mpx, -mpx, md) * mix(1.0, worn, fine) * mid * (1.0 - 0.7 * seam) * ${TUNING.render.mural.toFixed(2)});
+          }
+        }`;
+
 /**
  * Fahrbahn-Shader: Stil 0 = Pflaster mit gefakten nassen Spiegelstreifen und Lichtkegeln,
  * Stil 1 = Voxel-Kacheln mit Kanten-Glanz, in der Glitch-Dimension leuchtet das Raster.
@@ -109,6 +175,7 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
         '#include <alphamap_fragment>',
         `#include <alphamap_fragment>
         float rz = vDimWorld.z - uRoadPhase;
+        ${TEARS}
         float seam; float stoneH; float nexGlow = 0.0;
         // Größe eines Pixels auf der Straße (m): Muster feiner als das werden weich ausgeblendet, sonst flimmern sie beim Fahren
         float pxZ = fwidth(vDimWorld.z); float pxX = fwidth(vDimWorld.x);
@@ -244,9 +311,11 @@ function roadMaterial(style: number, uni: Record<string, { value: THREE.Color }>
           diffuseColor.rgb *= (0.86 + 0.18 * stoneH) * (1.0 + bevel * 0.12) * (1.0 - lane * 0.12) * (1.0 - seam * 0.5);
         }`,
       )
+      .replace('#include <normal_fragment_begin>', `${INK}\n#include <normal_fragment_begin>`)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
+        totalEmissiveRadiance += tearEdge * mix(uEdgeA, uEdgeB, dimT) * ${(0.8).toFixed(1)};
         {
           // Glanz des Hauptlichts auf der ebenen Fahrbahn (Fugen matt)
           vec3 rv = normalize(cameraPosition - vDimWorld);

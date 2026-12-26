@@ -14,10 +14,8 @@ export interface ObstacleData {
   z: number;
   /** Länge in z (m). */
   length: number;
-  /** Besondere Spur: Öffnung (Zahnrad), Landung (Flummi), tiefes Ende (Wippe), Sprung-Spur (Stachelfalle). */
+  /** Besondere Spur: Öffnung (Zahnrad, Krallenschlag), Landung (Flummi), tiefes Ende (Wippe), Sprung-Spur (Stachelfalle). */
   gearLane?: number;
-  /** Krallenschlag: freie Spur in Dimension B (gearLane gilt in A). */
-  gearLaneB?: number;
 }
 
 export interface PlayerProbe {
@@ -62,8 +60,8 @@ export function collides(p: PlayerProbe, o: ObstacleData, d: Dim): boolean {
   if (o.type === 'seesaw') return p.lane === 1 || p.y < TUNING.obstacles.lowHeight;
   // Stachelfalle: in der Sprung-Spur nur niedrige Stacheln, sonst mannshoch
   if (o.type === 'trap') return p.y < (p.lane === o.gearLane ? TUNING.obstacles.lowHeight : TUNING.obstacles.wallHeight);
-  // Krallenschlag: reicht bis in den Himmel, die freie Spur hängt von der Dimension ab
-  if (o.type === 'claw') return p.lane !== (d === 'A' ? o.gearLane : o.gearLaneB);
+  // Krallenschlag: reicht bis in den Himmel, nur die freie Spur ist offen (in beiden Dimensionen dieselbe)
+  if (o.type === 'claw') return p.lane !== o.gearLane;
   // Rampensprung trägt über Wände hinweg
   if (o.type === 'riftwall') return p.y < TUNING.obstacles.riftHeight;
   return p.y < TUNING.obstacles.wallHeight;

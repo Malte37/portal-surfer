@@ -66,6 +66,8 @@ export class SkinBuilder {
   private col: number[] = [];
   private glow: number[] = [];
   private dim: number[] = [];
+  /** 1 = dunkle Kontur (bekommt die Tinte der anderen Dimension). */
+  private line: number[] = [];
   private sway: number[] = [];
   /** Mitte des Teils: ganzes Teil wechselt auf einmal die Dimension (kein discard nötig). */
   private cen: number[] = [];
@@ -129,6 +131,7 @@ export class SkinBuilder {
       this.col.push(this.c.r, this.c.g, this.c.b);
       this.glow.push(glow);
       this.dim.push(dim);
+      this.line.push(flip && !glow ? 1 : 0);
       this.sway.push(sway);
       this.cen.push(cx, cy, cz);
     }
@@ -151,7 +154,7 @@ export class SkinBuilder {
 
   /**
    * Kompaktes Format (32 statt 60 Byte pro Ecke): Normale 8 Bit, Farbe 8 Bit (Wurzel-kodiert, der Shader
-   * quadriert), aPack = [Leuchten × 100, Dimension], aCenter = [Teil-Mitte, Wackeln] in halber Genauigkeit.
+   * quadriert), aPack = [Leuchten × 100, Dimension, Kontur], aCenter = [Teil-Mitte, Wackeln] in halber Genauigkeit.
    */
   build(): THREE.BufferGeometry {
     const n = this.vertexCount;
@@ -169,6 +172,7 @@ export class SkinBuilder {
       col[i * 4 + 3] = 255;
       pack[i * 4] = Math.round(Math.min(2.5, this.glow[i]) * 100);
       pack[i * 4 + 1] = this.dim[i];
+      pack[i * 4 + 2] = this.line[i];
       cen[i * 4 + 3] = half(this.sway[i]);
     }
     const g = new THREE.BufferGeometry();
@@ -329,7 +333,7 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
         bw = bendWorld(bw);
         vec4 mvPosition = viewMatrix * bw;
         gl_Position = projectionMatrix * mvPosition;
-        vGlow = aGlow;
+        vGlow = aGlow - aPack.z * 0.002; // knapp unter 0 = dunkle Kontur
         // Dimension pro Teil (an seiner Mitte entschieden): Teile der anderen Dimension
         // fallen zu einem Punkt zusammen – kein discard, Hidden-Surface-Removal bleibt aktiv.
         vec4 cw = vec4(aCenter.xyz, 1.0);
@@ -366,7 +370,9 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
         `#include <color_fragment>
         // Boden-Abdunklung: Teile nah am Boden wirken geerdet (unechte Umgebungsverdeckung)
         float solidPart = 1.0 - min(1.0, vGlow * 2.0);
-        diffuseColor.rgb *= mix(1.0, mix(uAo, 1.0, smoothstep(0.0, 1.1, vSkinWorld.y)), solidPart);`,
+        diffuseColor.rgb *= mix(1.0, mix(uAo, 1.0, smoothstep(0.0, 1.1, vSkinWorld.y)), solidPart);
+        // Verlauf nach oben: große Flächen wirken gemalt statt einfarbig
+        diffuseColor.rgb *= 1.0 + (smoothstep(0.0, RISE_H, vSkinWorld.y) - 0.35) * RISE * solidPart;`,
       )
       .replace(
         '#include <opaque_fragment>',
@@ -390,6 +396,8 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
           float body = 0.35 + 0.65 * sqrt(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
           outgoingLight += mix(uInkA, uInkB, dimT) * (1.0 - lit) * body * notOutline * solidPart;
           #endif
+          // Konturen: statt schwarz ein tiefer Ton der anderen Dimension (wie zweifarbig gedruckt)
+          outgoingLight += mix(uInkA, uInkB, dimT) * step(vGlow, -0.001) * OUTLINE_INK;
           // Comic-Glanzpunkt (harte Kante) von einem festen Licht oben links
           vec3 hv = normalize(normalize(vec3(-0.35, 0.8, 0.5)) + normalize(vViewPosition));
           float spec = smoothstep(0.93, 0.95, dot(normal, hv)) * curved;
@@ -409,7 +417,7 @@ export function skinMaterial(mode: SkinMode, opts: { fog?: boolean; calm?: boole
   };
   const R = TUNING.render;
   const hazeMax = opts.far ? R.hazeSkyline : opts.calm ? R.hazeScenery : R.hazeObstacles;
-  mat.defines = { HAZE_FROM: R.hazeFrom.toFixed(1), HAZE_LEN: R.hazeLength.toFixed(1), HAZE_MAX: hazeMax.toFixed(3), HAZE_HIGH: opts.far ? '0.0' : '0.7', HAZE_TOP: opts.far ? '38.0' : '26.0', ...(opts.calm ? { CALM: '' } : {}), ...(opts.hero ? { HERO: '' } : {}) };
+  mat.defines = { RISE: R.rise.toFixed(3), RISE_H: R.riseHeight.toFixed(1), OUTLINE_INK: (R.outlineInk / R.ink).toFixed(3), HAZE_FROM: R.hazeFrom.toFixed(1), HAZE_LEN: R.hazeLength.toFixed(1), HAZE_MAX: hazeMax.toFixed(3), HAZE_HIGH: opts.far ? '0.0' : '0.7', HAZE_TOP: opts.far ? '38.0' : '26.0', ...(opts.calm ? { CALM: '' } : {}), ...(opts.hero ? { HERO: '' } : {}) };
   mat.customProgramCacheKey = () => 'skin' + mode + (opts.fog === false ? 'nf' : '') + (opts.calm ? 'calm' : '') + (opts.far ? 'far' : '') + (opts.hero ? 'hero' : '');
   markBent(mat);
   return mat;

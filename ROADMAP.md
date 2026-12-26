@@ -53,7 +53,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [x] `BeatClock` als Zeitquelle für Spawner und Perfect-Fenster
 - [x] Song der Kürbis-Nacht in Version A und B, Crossfade beim Sprung
 - [x] Riser vor Riss-Wänden
-- [ ] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Kollaps, Grind, Boost, Ringe, Tricks ✓; Splitter folgt mit den Splittern)
+- [x] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Kollaps, Grind, Boost, Ringe, Tricks, Splitter ✓)
 - [x] Kombo-System (vorgezogen in M3), Boost-Leiste, Boost zünden (Wischen runter), Musik-Drop beim Boost
 - [x] Tricks in der Luft, Grind auf Rails, Near Miss – Trick-Varianten Schraube + Kickflip, Ketten, Rampen-Sprünge (Grab folgt mit der richtigen Figur in M5)
 - [x] Runden mit Portal: Schwierigkeit und Tempo steigen, Song-Variation pro Runde, Song-Abschnitte (Einstieg, Aufbau, Höhepunkt, Pause)
@@ -104,7 +104,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [x] Wahrzeichen für Kürbis-Nacht (Spukvilla ↔ Lebkuchen-Schloss, Spinnennetz-Bogen ↔ Zuckerstangen-Herz) und Pixel-Reich (Pixel-Burg ↔ zerfallende Neon-Burg, Insel-Brücke mit Wasserfall ↔ Datenbrücke)
 - [x] Nexus ↔ Supernova: 7. Welt als Finale mit Endgegner
   - [x] Look A/B (Stil 6): Sternenglas-Straße über der Leere ↔ Basalt mit geschmolzenen Rissen; schwebende Bruchstücke aller sechs Welten (A und B zeigen an derselben Stelle verschiedene Welten); Wahrzeichen: zerbrochener Portalring, Riesenhand am Straßenrand, zerborstener Planet, Riesenketten; am Horizont „Der Verschlinger“ (Auge und Kränze im Beat, Kiefer schnappt)
-  - [x] Signatur-Hindernis Krallenschlag (im Beat stoßen zwei von drei Riesenkrallen zu; in A und B ist je eine andere Spur frei: hinfahren ODER springen in die andere Dimension; Debug `claw=0`, Fairness) + 12 eigene Abschnitte + Atempause
+  - [x] Signatur-Hindernis Krallenschlag (im Beat stoßen zwei von drei Riesenkrallen zu; eine Spur bleibt frei, in A und B dieselbe; Debug `claw=0`, Fairness) + 12 eigene Abschnitte + Atempause
   - [x] Bosskampf mit Lebensleiste (Debug `boss=0`)
   - [x] Song „Der Verschlinger“ (150 BPM, 3 Teile; Teil 3 zitiert die Hooks aller sechs Welten)
 - [ ] 10 weltneutrale Chunks
@@ -116,7 +116,8 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 
 - [ ] Startbildschirm mit Figur vor dem Portal, entdeckte Welten
 - [ ] Tutorial im ersten Run (Vorstufe da: „TIPPEN!“-Hinweis bei den ersten 3 erzwungenen Wechseln)
-- [ ] Splitter, Garage mit 6 Boards
+- [x] Splitter: Spur auf dem sicheren Weg, Ton im Akkord der Musik, Zähler, gespeichert
+- [ ] Garage mit 6 Boards (Splitter ausgeben)
 - [ ] Einstellungen (Lautstärke, Lichtblitze, Kamerazittern, Qualität)
 - [x] Pause bei App-Wechsel (Pause-Bildschirm, Tippen → Countdown 3-2-1, Pause-Knopf oben links)
 
@@ -261,6 +262,11 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 25.12.2026: Bosskampf: Krallenschläge überstehen, Perfects, Ringe und Durchbrechen im Boost schaden dem Boss, ein Crash heilt ihn etwas. Sauber gefahren fällt er nach 6–7 Abschnitten; Sieg = 2500 × Kombo, Kollaps +40, Boost voll. Überlebt er, geht der Kampf im Level-Modus in der nächsten Runde weiter; besiegt erwacht er zäher. Werte in `TUNING.boss`.
 - 25.12.2026: Krallen sind oben schmal und kurz, Marken erscheinen erst ab 62 m – sonst verdecken sie den Endgegner und die Strecke.
 - 25.12.2026: Nexus-Song: Instrument-Stil `nexus` (`Music.stepNexus`): verzerrte Gitarren im Galopp, Streicher, Blech ↔ Orgel-Toccata, Chor, Glocke; Kriegstrommeln in beiden.
+- 26.12.2026: Krallen ohne Tauschpfeile: genau eine freie Spur, 3 Beats vor dem Schlag fest (Nutzer fand die Pfeile unverständlich).
+- 26.12.2026: Nexus leichter: weniger Ereignisse je Abschnitt, drei neue leichte Abschnitte, Kollaps erholt sich wie in Welt 1. Fehler behoben: Fehlte einer Welt die gewünschte Schwierigkeit, kam irgendein Abschnitt (auch der schwerste direkt am Start) – jetzt der nächstleichtere.
+- 26.12.2026: Gegen leere Strecken: Splitter-Spur, Takt-Tore, Weltenrisse, Punktraster und gemalte Zeichen – nichts davon ist ein Hindernis. Werte in `TUNING.shards` und `TUNING.render`.
+- 26.12.2026: Nexus-Musik neu: statt verzerrter Gitarren ein mystisches Orchester mit derselben Melodie wie in B; ein Thema trägt alle drei Teile (ersetzt die Zitate der Welten-Hooks).
+- 26.12.2026: iPhone-Vollbild: Meldet iOS die Höhe ohne Statusleiste, nehmen wir die echte Bildschirmhöhe (sonst schwarzer Streifen unten).
 
 ## Offene Fragen
 

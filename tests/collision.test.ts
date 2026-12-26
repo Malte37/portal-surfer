@@ -48,11 +48,11 @@ describe('collides', () => {
     expect(collides({ lane: 0, y: 1.5 }, t, 'A')).toBe(true);
     expect(collides({ lane: 2, y: 0 }, t, 'B')).toBe(true);
   });
-  it('Krallenschlag: je Dimension genau eine freie Spur, Springen hilft nicht', () => {
-    const c: ObstacleData = { ...o('claw', 7, 0, 0.9), gearLane: 0, gearLaneB: 2 };
+  it('Krallenschlag: genau eine freie Spur in beiden Dimensionen, Springen hilft nicht', () => {
+    const c: ObstacleData = { ...o('claw', 7, 0, 0.9), gearLane: 0 };
     for (const y of [0, 1.5]) for (const lane of [0, 1, 2]) {
       expect(collides({ lane, y }, c, 'A')).toBe(lane !== 0);
-      expect(collides({ lane, y }, c, 'B')).toBe(lane !== 2);
+      expect(collides({ lane, y }, c, 'B')).toBe(lane !== 0);
     }
   });
   it('Hindernis trifft nur in seiner Dimension', () => {

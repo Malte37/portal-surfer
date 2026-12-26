@@ -494,6 +494,8 @@ export class PickupField {
         continue;
       }
       if (p.type !== 'ring') continue;
+      // Innenscheibe nur in der Nähe (fern unsichtbar zart, spart Draw Calls)
+      p.mesh.children[1].visible = !p.wallRing && p.z > -40;
       p.mesh.rotation.z += dt * 1.5;
       if (p.used) {
         // Eingesammelt: schnell zusammenschnurren und nach oben wegzischen

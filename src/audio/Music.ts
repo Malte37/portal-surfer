@@ -106,12 +106,13 @@ const DB = {
   jHornB: -15,
   jBassB: -13,
   jChoirB: -23,
-  // Nexus: Gitarren, Streicher, Blech ↔ Orgel, Chor, Glocke
-  nGtrA: -20,
-  nStrA: -21,
-  nLeadA: -16.5,
+  // Nexus: Frauenchor, Harfe, Streicher, Horn, Blech ↔ Orgel, Chor, Glocke
+  nChoirA: -15,
+  nHarpA: -17.5,
+  nStrA: -19.5,
+  nLeadA: -14,
   nBrassA: -19,
-  nTaikoA: -11,
+  nTaikoA: -12.5,
   nBassA: -15,
   nOrgB: -21,
   nChoirB: -16,
@@ -253,7 +254,8 @@ export class Music {
   private readonly jHornB: ToneNS.Synth;
   private readonly jBassB: ToneNS.MonoSynth;
   private readonly jChoirB: ToneNS.PolySynth;
-  private readonly nGtrA: ToneNS.PolySynth;
+  private readonly nChoirA: ToneNS.PolySynth;
+  private readonly nHarpA: ToneNS.PolySynth;
   private readonly nStrA: ToneNS.PolySynth;
   private readonly nLeadA: ToneNS.Synth;
   private readonly nBrassA: ToneNS.PolySynth;
@@ -267,7 +269,6 @@ export class Music {
   private readonly nBassB: ToneNS.MonoSynth;
   /** Wiederverwendete Notenlisten (keine Allokation je Schritt). */
   private readonly nTones: string[] = ['', '', '', '', ''];
-  private readonly nPower: string[] = ['', ''];
   private readonly nBrass: string[] = ['', '', ''];
 
   private readonly songs = new Map<string, SongDef>();
@@ -280,6 +281,8 @@ export class Music {
   private level = 0;
   private wasBreak = false;
   private combo = 1;
+  /** Töne des laufenden Akkords (hoch), damit Effekte zur Musik passen. */
+  chordNow: readonly string[] | null = null;
   private playing = false;
 
   constructor(
@@ -822,35 +825,38 @@ export class Music {
     this.jChoirB.maxPolyphony = 10;
     jungleB.add(this.jHarpB, this.jTimp, this.jCoin, this.jHornB, this.jBassB, this.jChoirB);
 
-    // --- Nexus A: Metal-Orchester – Powerchords durch Verzerrer und Boxen-Filter, Streicher, Blech ---
+    // --- Nexus A: Mystisches Orchester – Frauenchor, Harfe/Celesta, Streicher, Horn, tiefes Blech ---
     const nexA = rack('nexus', 'A');
-    const cab = new t.Filter({ type: 'lowpass', frequency: 3400, Q: 0.6 }).connect(nexA.bus);
-    const gtrHp = new t.Filter({ type: 'highpass', frequency: 95 }).connect(cab);
-    const gtrDist = new t.Distortion({ distortion: 0.75, oversample: 'none' }).connect(gtrHp);
-    this.nGtrA = new t.PolySynth(t.Synth, { oscillator: { type: 'sawtooth' }, envelope: { attack: 0.002, decay: 0.12, sustain: 0.65, release: 0.04 }, volume: DB.nGtrA }).connect(gtrDist);
-    this.nGtrA.maxPolyphony = 6;
-    const strFilter = new t.Filter({ type: 'bandpass', frequency: 1900, Q: 0.5 }).connect(nexA.bus);
+    const nChoirAF = new t.Filter({ type: 'bandpass', frequency: 980, Q: 0.6 }).connect(nexA.bus);
+    nChoirAF.connect(nexA.reverb);
+    this.nChoirA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 2, spread: 26 }, envelope: { attack: 0.12, decay: 0.3, sustain: 0.8, release: 0.45 }, volume: DB.nChoirA }).connect(nChoirAF);
+    this.nChoirA.maxPolyphony = 14;
+    this.nHarpA = new t.PolySynth(t.Synth, { oscillator: { type: 'custom', partials: [1, 0.22, 0, 0.16, 0, 0, 0.05] }, envelope: { attack: 0.002, decay: 0.55, sustain: 0, release: 0.2 }, volume: DB.nHarpA }).connect(nexA.bus);
+    this.nHarpA.maxPolyphony = 8;
+    this.nHarpA.connect(nexA.delay);
+    this.nHarpA.connect(nexA.reverb);
+    const strFilter = new t.Filter({ type: 'lowpass', frequency: 1900, Q: 0.4 }).connect(nexA.bus);
     strFilter.connect(nexA.reverb);
-    this.nStrA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 2, spread: 22 }, envelope: { attack: 0.006, decay: 0.09, sustain: 0.15, release: 0.06 }, volume: DB.nStrA }).connect(strFilter);
+    this.nStrA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 2, spread: 18 }, envelope: { attack: 0.012, decay: 0.12, sustain: 0.2, release: 0.1 }, volume: DB.nStrA }).connect(strFilter);
     this.nStrA.maxPolyphony = 6;
-    const nLeadFilter = new t.Filter({ type: 'lowpass', frequency: 4200, Q: 0.7 }).connect(nexA.bus);
+    const nLeadFilter = new t.Filter({ type: 'lowpass', frequency: 1900, Q: 0.6 }).connect(nexA.bus);
     nLeadFilter.connect(nexA.delay);
     nLeadFilter.connect(nexA.reverb);
-    this.nLeadA = new t.Synth({ oscillator: { type: 'fatsawtooth', count: 3, spread: 24 }, envelope: { attack: 0.008, decay: 0.15, sustain: 0.8, release: 0.12 }, portamento: 0.015, volume: DB.nLeadA }).connect(nLeadFilter);
-    const brassFilter = new t.Filter({ type: 'lowpass', frequency: 1100, Q: 1.2 }).connect(nexA.bus);
+    this.nLeadA = new t.Synth({ oscillator: { type: 'fatsawtooth', count: 3, spread: 16 }, envelope: { attack: 0.035, decay: 0.2, sustain: 0.85, release: 0.25 }, portamento: 0.03, volume: DB.nLeadA }).connect(nLeadFilter);
+    const brassFilter = new t.Filter({ type: 'lowpass', frequency: 780, Q: 0.8 }).connect(nexA.bus);
     brassFilter.connect(nexA.reverb);
-    this.nBrassA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 3, spread: 20 }, envelope: { attack: 0.03, decay: 0.5, sustain: 0.55, release: 0.5 }, volume: DB.nBrassA }).connect(brassFilter);
+    this.nBrassA = new t.PolySynth(t.Synth, { oscillator: { type: 'fatsawtooth', count: 2, spread: 16 }, envelope: { attack: 0.05, decay: 0.5, sustain: 0.6, release: 0.6 }, volume: DB.nBrassA }).connect(brassFilter);
     this.nBrassA.maxPolyphony = 6;
     this.nTaikoA = new t.MembraneSynth({ pitchDecay: 0.03, octaves: 2.2, envelope: { attack: 0.001, decay: 0.38, sustain: 0, release: 0.2 }, volume: DB.nTaikoA }).connect(nexA.bus);
     this.nTaikoA.connect(nexA.reverb);
     this.nBassA = new t.MonoSynth({
       oscillator: { type: 'sawtooth' },
       filter: { Q: 2, type: 'lowpass', rolloff: -24 },
-      envelope: { attack: 0.002, decay: 0.14, sustain: 0.4, release: 0.05 },
-      filterEnvelope: { attack: 0.002, decay: 0.1, sustain: 0.35, release: 0.06, baseFrequency: 190, octaves: 3 },
+      envelope: { attack: 0.006, decay: 0.18, sustain: 0.45, release: 0.09 },
+      filterEnvelope: { attack: 0.006, decay: 0.14, sustain: 0.3, release: 0.08, baseFrequency: 130, octaves: 2.2 },
       volume: DB.nBassA,
     }).connect(nexA.bus);
-    nexA.add(this.nGtrA, this.nStrA, this.nLeadA, this.nBrassA, this.nTaikoA, this.nBassA);
+    nexA.add(this.nChoirA, this.nHarpA, this.nStrA, this.nLeadA, this.nBrassA, this.nTaikoA, this.nBassA);
 
     // --- Nexus B: Kathedrale im Untergang – Pfeifenorgel, Chor, Glocke, Riesentrommeln ---
     const nexB = rack('nexus', 'B');
@@ -1173,6 +1179,7 @@ export class Music {
     const L = B ? 4 : this.danger > 0.6 ? Math.min(this.level, 2) : this.level;
     const chord = P.chords[cb];
     const bass = P.bassNotes[cb];
+    this.chordNow = P.chordsUp2[cb];
     const lastBar = cb === 7;
     const drive = src.drive === true && L >= 4 && !brk;
 
@@ -1601,7 +1608,7 @@ export class Music {
     }
   }
 
-  /** Nexus: Endkampf. A Metal-Galopp mit Streichern und Blech, B Orgel-Toccata mit Chor und Glocke. */
+  /** Nexus: Endkampf. Gleiche Melodie in A (Chor, Harfe, Streicher, Horn) und B (Orgel, Chor, Horn, Glocke). */
   private stepNexus(time: number, step: number, P: PreparedPart, lead: number, L: number, brk: boolean, cb: number, verse: boolean, bar: number, riser: boolean): void {
     const src = P.src;
     const up = P.chordsUp[cb];
@@ -1626,14 +1633,14 @@ export class Music {
 
     // --- Kriegstrommeln ---
     if (riser) {
-      // Wirbel und Tritonus-Alarm: Er holt aus
-      const v = 0.45 + step * 0.035;
+      // Er holt aus: Trommelwirbel, die Harmonie steigt Stufe um Stufe
+      const v = 0.35 + step * 0.035;
       this.nTaikoA.triggerAttackRelease(step % 4 === 0 ? 'D2' : 'A1', '32n', time, v);
       if (step % 2 === 0) {
         this.nTaikoB.triggerAttackRelease('D1', '16n', time, v);
-        const alarm = transpose(bu.R, step % 4 === 0 ? 24 : 30);
-        this.nStrA.triggerAttackRelease(alarm, '16n', time, v);
-        this.nOrgB.triggerAttackRelease(alarm, '16n', time, v * 0.8);
+        const climb = tones[(step >> 2) + (step % 4 === 0 ? 0 : 1)];
+        this.nStrA.triggerAttackRelease(climb, s * 1.8, time, v);
+        this.nOrgB.triggerAttackRelease(climb, s * 1.8, time, v * 0.8);
       }
     } else if (!brk && L >= 1) {
       if (step === 0 || step === 3 || step === 6 || step === 10 || (step === 14 && L >= 3)) {
@@ -1648,19 +1655,15 @@ export class Music {
       this.nTaikoB.triggerAttackRelease('D1', '4n', time, step === 0 ? 0.9 : 0.6);
     }
 
-    // --- Rhythmusgitarre (A) auf dem Bassmuster: abgedämpft, Akzente offen; Chor-Stöße (B) ---
-    if (L >= 2 && !brk && !riser) {
-      const a = src.bassA[step];
-      if (a) {
-        const accent = step === 0 || (full && (step === 6 || step === 12));
-        this.nPower[0] = bu[a];
-        this.nPower[1] = transpose(bu[a], 7);
-        this.nGtrA.triggerAttackRelease(this.nPower, accent ? s * 1.8 : s * 0.6, time, accent ? 1 : 0.7);
-      }
-      if (full ? step === 0 || step === 6 || step === 12 : step === 0) this.nChoirB.triggerAttackRelease(up, s * (full ? 2.4 : 10), time, full ? 0.95 : 0.6);
-    } else if (brk && step === 0) {
-      this.nChoirB.triggerAttackRelease(up, '1m', time, 0.85);
-      this.nStrA.triggerAttackRelease(up, '2n', time, 0.7);
+    // --- Chor: trägt die Harmonie; in B im Höhepunkt zusätzlich Stöße ---
+    if (step === 0 && (brk || L >= 1)) this.nChoirA.triggerAttackRelease(up, s * 15, time, brk ? 0.85 : full ? 0.8 : 0.6);
+    if (step === 0 && (brk || L >= 2)) this.nChoirB.triggerAttackRelease(up, s * (full ? 5 : 15), time, brk ? 0.85 : full ? 0.95 : 0.6);
+    else if (full && !riser && (step === 6 || step === 12)) this.nChoirB.triggerAttackRelease(up, s * (step === 6 ? 5 : 3), time, 0.85);
+
+    // --- Harfe (A): glitzernde Läufe über dem Orchester, in der Pause allein mit dem Chor ---
+    if (step % 2 === 0 && !riser && (brk || L >= 1)) {
+      const k = (step >> 1) + (bar % 2) * 2;
+      this.nHarpA.triggerAttackRelease(P.chordsUp2[cb][[0, 1, 2, 3, 2, 1, 3, 2][k % 8]] ?? up[0], '8n', time, step === 0 ? 0.8 : 0.5);
     }
 
     // --- Ostinato: A Streicher-Staccato, B Orgel-Toccata ---
@@ -1668,7 +1671,7 @@ export class Music {
     if (riff && !riser && (!brk || step % 2 === 0)) {
       const n = tones[riff[step] % 5];
       const v = (brk ? 0.5 : full ? 0.85 : 0.75) * (step % 4 === 0 ? 1 : 0.7);
-      this.nStrA.triggerAttackRelease(transpose(n, 12), '32n', time, v);
+      if (!brk) this.nStrA.triggerAttackRelease(n, '32n', time, v);
       this.nOrgB.triggerAttackRelease(n, s * 0.8, time, v);
     }
     // Orgel: volle Akkorde im Höhepunkt
@@ -1685,7 +1688,7 @@ export class Music {
       this.nBassB.triggerAttackRelease(P.bassNotes[cb].R, '2n', time, 0.7);
     }
 
-    // --- Melodie: Strophe ab Stufe 2, Hook im Höhepunkt. A Blech-Lead, B Horn mit Orgel-Oktave ---
+    // --- Melodie: Strophe ab Stufe 2, Hook im Höhepunkt. A Horn mit Chor-Oktave, B Horn mit Orgel-Oktave ---
     if (!(verse ? L >= 2 || brk : full)) return;
     const events = P.leads[verse ? 0 : lead % P.leads.length];
     const cycStep = cb * 16 + step;
@@ -1695,8 +1698,9 @@ export class Music {
       if (e.step !== cycStep) continue;
       const dur = e.len * s * 0.94;
       const lo = verse ? e.note : transpose(e.note, -12);
-      this.nLeadA.triggerAttackRelease(verse ? transpose(e.note, 12) : e.note, dur, time, vel * 0.9);
-      if (!verse) this.nBrassA.triggerAttackRelease(lo, dur, time, 0.6);
+      this.nLeadA.triggerAttackRelease(lo, dur, time, vel);
+      if (!verse) this.nChoirA.triggerAttackRelease(e.note, dur, time, 0.8);
+      else this.nHarpA.triggerAttackRelease(transpose(e.note, 12), dur, time, vel * 0.8);
       this.nHornB.triggerAttackRelease(lo, dur, time, vel);
       if (!verse) this.nOrgB.triggerAttackRelease(e.note, dur, time, 0.9);
     }

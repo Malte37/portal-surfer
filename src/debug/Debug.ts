@@ -38,10 +38,13 @@ export interface DebugFlags {
   seesaw: boolean;
   /** Dschungel-Tempel: Stachelfalle (trap=0: stattdessen Wände + Hürde). */
   trap: boolean;
-  /** Nexus: Krallenschlag (claw=0: stattdessen Wände je Dimension). */
+  /** Nexus: Krallenschlag (claw=0: stattdessen Wände). */
   claw: boolean;
   /** Nexus: Endgegner mit Lebensleiste (boss=0 aus). */
   boss: boolean;
+  /** Splitter-Spur (shards=0 aus) und Takt-Tore (gates=0 aus). */
+  shards: boolean;
+  gates: boolean;
 }
 
 export function parseDebugFlags(search: string): DebugFlags {
@@ -77,6 +80,8 @@ export function parseDebugFlags(search: string): DebugFlags {
     trap: p.get('trap') !== '0',
     claw: p.get('claw') !== '0',
     boss: p.get('boss') !== '0',
+    shards: p.get('shards') !== '0',
+    gates: p.get('gates') !== '0',
     power: (({ echo: 0, moon: 1, phase: 2 }) as Record<string, 0 | 1 | 2>)[p.get('power') ?? ''] ?? null,
   };
 }

@@ -91,7 +91,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 
 - Hinter dem Spieler zerfällt das Multiversum als Wand aus Glitch und Schwärze. Sichtbar im Rückspiegel-Effekt am unteren Bildrand und als **Abstandsleiste** oben.
 - Abstand startet bei 60 (max. 100).
-- Erholt sich um +3 pro Sekunde fehlerfreier Fahrt (ab Welt 3: +2, im Nexus: +1,5).
+- Erholt sich um +3 pro Sekunde fehlerfreier Fahrt (ab Welt 3: +2, im Nexus: +3).
 - **Crash:** −40, Tumble 0,6 s, Tempo auf 50 %, in 1,5 s zurück auf Normal, 1,2 s Unverwundbarkeit (Board blinkt).
 - Perfect Shift +4, Boost +15.
 - Abstand 0 → der Kollaps verschluckt dich → Run vorbei.
@@ -128,7 +128,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 | `wallride` | Seitenwand links (Spur 0) oder rechts (Spur 2) | aus der Randspur nach außen wischen – sicher über der Straße (außer Riss-Wand) |
 | `wagon` | **Zweite Ebene:** Geisterbahn-Waggon ↔ Bonbon-Zug, 1 Spur, 2–10 Beats lang, Dach auf 2 m. Front massiv (Crash). Mit Lime-Rampe vorne fährt man aufs Dach und surft oben weiter (Ringe, Power-ups, Nachbardächer per Spurwechsel). Am Ende fällt man runter. Im Boost/nach Crash wird man hochgehoben. | Rampe nehmen, vom Dach zum Nachbardach wechseln, oder ausweichen |
 | `power` | Power-up-Kapsel (siehe unten), gern auf Dächern oder hoch in der Luft | einsammeln |
-| `shard` | Splitter (Sammelobjekt) | einsammeln |
+| `shard` | Splitter: Kristalle aus der anderen Dimension. Das Spiel legt sie selbst als Spur auf den bequemsten sicheren Weg (Wegweiser, füllt die Strecke, macht sie nicht schwerer) | einsammeln (je 5 Punkte × Kombo, etwas Boost) |
 | `boostring` | Boost-Ring | +10 % Boost |
 
 **Aussehen-Varianten:** Gleiche Hitbox, verschiedene Optik – niedrig: Kürbisreihe ↔ Zuckerstangen-Hürde, Sarg ↔ Schokoriegel, Knochenzaun ↔ Lakritz-Zaun, Hexenkessel mit Glühschleim ↔ Wackelpudding; Wand: Grabmal ↔ Lebkuchen, Spukschrank mit Augen im Spalt ↔ Riesen-Geschenk, Kürbis-Turm ↔ Macaron-Turm. Gefahrenkante/-zacken in Pink-Rot bleiben immer gleich.
@@ -156,7 +156,7 @@ Kombinationen, die Spaß machen: Riss-Wand A → Riss-Wand B direkt dahinter (Do
 | **Uhrwerk-Stadt** | glänzende Messing-Stadt, Zahnräder ticken im Takt, Dampf, Pendel. Messing #D9A441 / Nachtblau #1B2A4A | dieselbe Stadt 1000 Jahre später: verrostet, überwuchert, still. Rost #8A3B12 / Moosgrün #4F7A3A | Riesige Zahnräder drehen sich quer durch die Spuren – durch die Lücken im Takt fahren |
 | **Spielzeugzimmer** | du bist winzig: Bauklötze, Spielzeugautos, Murmelbahn, Teppich-Landschaft. Primärfarben Rot #E8413C / Gelb #FFC93C / Blau #2F7DE1 | dasselbe Zimmer nachts: Monster unterm Bett, leuchtende Augen im Schatten, Mondlicht. Dunkelblau #141432 / Giftgrün #7CFF4F | Ein Riesen-Flummi hüpft im Beat von Spur zu Spur quer über die Straße und landet genau, wenn du ankommst, in seiner Spur (roter Zielring) – nicht überspringbar, ausweichen. In B ein Monster-Auge |
 | **Dschungel-Tempel** | grüner Dschungel, Ruinen, Wasserfälle, Lianen. Smaragd #1F9E5A / Sandstein #D8B26E | derselbe Tempel innen: Gold, Schätze, Fackeln – voller Fallen. Gold #FFC628 / Tiefrot #7A1020 | Fallen: rollende Steinkugeln und Pfeilwände. Signatur-Hindernis: Stachelfalle über alle drei Spuren, Stacheln fahren jeden Beat hoch; wenn du ankommst, sind zwei Spuren mannshoch zu, eine bleibt niedrig (goldener Doppelpfeil nach oben) – dort drüberspringen |
-| **Nexus** (Finale) | Leere aus Sternennebel, Sternenglas-Straße, schwebende Bruchstücke aller Welten. Violett #3A1F8A / Cyan #5FF0FF | Supernova: alles verkohlt, geschmolzenes Licht in den Rissen. Gold #FFB63A / Dunkelrot #4A0A10 | Jeder Sprung zeigt Bruchstücke anderer Welten (nur Optik). Signatur-Hindernis Krallenschlag: im Beat stoßen zwei von drei Riesenkrallen zu; in jeder Dimension ist eine andere Spur frei (Goldpfeil = hier frei, Tauschpfeile = frei nach einem Sprung). Endgegner „Der Verschlinger“ am Horizont mit Lebensleiste: Krallenschläge überstehen, Perfects, Ringe und Boost-Durchbrüche schaden ihm, Crashs heilen ihn; Sieg gibt Punkte, Kollaps-Abstand und vollen Boost |
+| **Nexus** (Finale) | Leere aus Sternennebel, Sternenglas-Straße, schwebende Bruchstücke aller Welten. Violett #3A1F8A / Cyan #5FF0FF | Supernova: alles verkohlt, geschmolzenes Licht in den Rissen. Gold #FFB63A / Dunkelrot #4A0A10 | Jeder Sprung zeigt Bruchstücke anderer Welten (nur Optik). Signatur-Hindernis Krallenschlag: im Beat stoßen zwei von drei Riesenkrallen zu; eine Spur ist frei (Goldpfeil), in beiden Dimensionen dieselbe; sie steht rechtzeitig vor dem Schlag fest. Endgegner „Der Verschlinger“ am Horizont mit Lebensleiste: Krallenschläge überstehen, Perfects, Ringe und Boost-Durchbrüche schaden ihm, Crashs heilen ihn; Sieg gibt Punkte, Kollaps-Abstand und vollen Boost |
 
 Später: Riesenküche (Lava-Zwilling), Neon-Beat-City (stumme Schwarz-Weiß-Version).
 
@@ -179,13 +179,16 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 3. Himmel mit Comic-Punktraster rund um Mond/Sonne (im Pixel-Reich eckig).
 4. Am kräftigsten sind Figur, Hindernisse und Hinweise, die Kulisse bleibt ruhiger.
 5. Die Figur hat immer Gegenlicht und hebt sich von der Straße ab.
-6. Es zählt das Bild in Bewegung: Strecke, Figur und Hindernisse bleiben immer scharf (Unschärfe beim Boost nur am Rand), nichts flimmert, nichts verdeckt die Kamera.
+6. **Weltenrisse:** Die andere Dimension scheint überall durch – als gezackte Risse in der Fahrbahn (dort liegt deren Boden), als Splitter in ihrer Farbe und als Tinte in den Konturen. Risse sind flach, schmal und meist am Rand, nie mit einer Grube zu verwechseln.
+7. Die Strecke ist nie leer: **Takt-Tore** (eigener Bogen je Welt und Dimension) am Anfang jedes Abschnitts, Comic-Punktraster und gemalte Zeichen auf der Straße. Alles harmlos und außerhalb der Fahrspuren bzw. flach.
+8. Es zählt das Bild in Bewegung: Strecke, Figur und Hindernisse bleiben immer scharf (Unschärfe beim Boost nur am Rand), nichts flimmert, nichts verdeckt die Kamera.
 
 ## 11. Musik & Sound
 
 - Schnelle elektronische Musik, **150 BPM**, prozedural mit Tone.js erzeugt (keine Lizenzprobleme, perfekt synchron).
 - Jede Welt hat einen Song in **zwei Versionen** (A/B): gleiche Akkorde und Rhythmus, andere Instrumente. Beispiel Kürbis-Nacht: A = verzerrte Orgel + harter Kick, B = Glockenspiel + Chiptune-Bass.
 - Beim Sprung blendet die Musik in 80 ms um, ohne aus dem Takt zu kommen.
+- Nexus: spannend, aber mystisch und episch, kein Lärm. Beide Versionen spielen dasselbe Thema: A = Chor, Harfe, Streicher, Horn · B = Kirchenorgel, Chor, Horn, Glocke.
 - Riser vor Riss-Wänden, Drop bei Chaos-Abschnitten.
 - Der Song ist ab der ersten Sekunde erkennbar da (kein leiser Vorlauf).
 - Song folgt dem Run: pro Runde eigener Song-Teil (andere Akkorde, Melodie, Groove), in jeder Runde Einstieg → Aufbau mit Snare-Wirbel und Riser → Höhepunkt mit Melodie → Pause am Portal.

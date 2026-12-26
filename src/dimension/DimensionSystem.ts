@@ -63,10 +63,9 @@ export function isPerfectTime(t: number | null): boolean {
   return t !== null && t >= D.perfectWindow[0] && t <= D.perfectWindow[1];
 }
 
-/** Ist die Spur bei diesem Hindernis in Dimension d zu? (Krallenschlag: je Dimension eine freie Spur.) */
+/** Ist die Spur bei diesem Hindernis in Dimension d zu? */
 function closed(o: ObstacleData, lane: number, d: Dim): boolean {
-  if (!inDim(o, d) || (o.lanes & (1 << lane)) === 0) return false;
-  return o.type !== 'claw' || lane !== (d === 'A' ? o.gearLane : o.gearLaneB);
+  return inDim(o, d) && (o.lanes & (1 << lane)) !== 0;
 }
 
 /** Überlappt ein Hindernis in Spur lane und Dimension d den z-Bereich [z0, z1]? */
@@ -93,7 +92,7 @@ export function forcingThreat(
   const hl = TUNING.player.halfLength;
   let best: number | null = null;
   for (const o of list) {
-    if ((o.dim !== active && o.type !== 'claw') || !closed(o, lane, active)) continue;
+    if (o.dim !== active || !closed(o, lane, active)) continue;
     const front = o.z + o.length / 2; // dem Spieler zugewandte Kante
     const dist = -front - hl;
     if (dist < 0) continue; // schon erreicht

@@ -1,6 +1,6 @@
 // Nexus: das Finale. Trümmer aller Welten treiben über der Leere, am Horizont wartet der Verschlinger.
 // A = kalte Leere mit Sternenglas, B = Supernova: alles verkohlt, durch die Risse bricht geschmolzenes Licht.
-// Signatur-Hindernis: Krallenschlag – im Beat stoßen zwei von drei Krallen zu, je Dimension ist eine andere Spur frei.
+// Signatur-Hindernis: Krallenschlag – im Beat stoßen zwei von drei Krallen zu, eine Spur (Goldpfeil) bleibt frei.
 import type { WorldConfig } from './WorldConfig';
 import { buildNexusBackdrop, buildNexusObstacles, buildNexusScenery, buildNexusWagons } from './nexusArt';
 

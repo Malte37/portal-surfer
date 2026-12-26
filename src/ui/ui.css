@@ -7,7 +7,7 @@
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
-  width: 100%; height: 100%;
+  width: 100%; height: var(--fh, 100%);
   overflow: hidden;
   background: var(--bg);
   color: #fff;
@@ -17,7 +17,7 @@ html, body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
-#app { position: fixed; inset: 0; }
+#app { position: fixed; left: 0; right: 0; top: 0; height: var(--fh, 100%); }
 .game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
 .screen {
@@ -100,7 +100,7 @@ html, body {
 }
 
 /* ---------- HUD ---------- */
-.hud { position: absolute; inset: 0; pointer-events: none; }
+.hud { position: absolute; left: 0; right: 0; top: 0; height: var(--ih, 100%); pointer-events: none; }
 .hud-top {
   position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 10px);
   display: flex; flex-direction: column; align-items: center;
@@ -120,6 +120,10 @@ html, body {
   margin-top: 4px; font-size: 30px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums;
   text-shadow: 0 0 10px rgba(138, 60, 255, 0.9), 2px 2px 0 #2a0f4a;
 }
+.hud-row { display: flex; align-items: center; gap: 9px; }
+.hud-shards { display: none; align-items: center; gap: 4px; font-size: 13px; font-weight: 900; font-style: italic; text-shadow: 1px 1px 0 #000; }
+.hud-shards.on { display: flex; }
+.hud-shards i, .gem { display: inline-block; width: 9px; height: 13px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: linear-gradient(115deg, #fff 32%, #5ff0ff 33% 62%, #b06cff 63%); }
 .hud-dist { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.55; text-shadow: 1px 1px 0 #000; }
 .hud-score.bump { animation: scoreBump 0.25s ease-out; }
 @keyframes scoreBump { 0% { transform: scale(1.18); color: #ffe600; } 100% { transform: scale(1); } }
@@ -180,6 +184,8 @@ html, body {
 
 /* ---------- Start / Game Over ---------- */
 .title-bottom { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.title-shards { font-size: 14px; font-weight: 800; opacity: 0.9; min-height: 1em; }
+.title-shards .gem { margin-right: 6px; vertical-align: -1px; }
 .title-best { font-size: 18px; font-weight: 800; color: var(--boost); text-shadow: 0 0 10px rgba(182,255,0,0.6); }
 .screen-over {
   justify-content: center; gap: 18px; background: rgba(5, 2, 12, 0.88);
@@ -189,7 +195,7 @@ html, body {
 .over-title { font-size: 26px; font-weight: 900; letter-spacing: 0.2em; color: var(--danger); }
 .over-record { font-size: 30px; font-weight: 900; font-style: italic; color: var(--boost); text-shadow: 0 0 16px rgba(182,255,0,0.8); animation: hintPulse 0.5s ease-in-out infinite alternate; }
 .over-score { font-size: 72px; font-weight: 900; font-style: italic; text-shadow: 0 0 18px rgba(138,60,255,0.9), 4px 4px 0 #2a0f4a; }
-.over-stats { display: flex; gap: 26px; }
+.over-stats { display: flex; gap: 20px; }
 .over-stats div { display: flex; flex-direction: column; align-items: center; }
 .over-stats b { font-size: 22px; }
 .over-stats span { font-size: 12px; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.1em; }
@@ -302,4 +308,5 @@ html, body {
 .hud-boss.hit { animation: bossHit 0.28s ease-out; }
 @keyframes bossHit { 0% { filter: brightness(2.2); margin-left: -5px; } 40% { margin-left: 4px; } 100% { filter: none; margin-left: 0; } }
 .hud-boss.dead { opacity: 0; transition: opacity 0.8s 1.2s; }
+.has-boss .hud-power { top: calc(env(safe-area-inset-top) + 142px); }
 .has-boss .hud-gain { position: absolute; top: 100%; margin-top: 62px; }

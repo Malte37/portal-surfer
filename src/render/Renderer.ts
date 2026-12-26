@@ -32,9 +32,25 @@ export class Renderer {
     window.visualViewport?.addEventListener('resize', this.resize);
   }
 
+  /**
+   * Als App vom Homescreen meldet iOS manchmal eine Höhe ohne die Statusleiste – unten bliebe ein schwarzer Streifen.
+   * Dann die echte Bildschirmhöhe nehmen; die Anzeigen (--ih) bleiben im gemeldeten Bereich und so immer sichtbar.
+   */
+  private fullHeight(w: number): number {
+    const inner = window.innerHeight;
+    const nav = navigator as Navigator & { standalone?: boolean };
+    const app = nav.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
+    const missing = window.screen.height - inner;
+    const h = app && inner > w && window.screen.width === w && missing > 0 && missing < TUNING.render.maxMissingHeight ? window.screen.height : inner;
+    const style = document.documentElement.style;
+    style.setProperty('--fh', `${h}px`);
+    style.setProperty('--ih', `${inner}px`);
+    return h;
+  }
+
   resize = (): void => {
     const w = window.innerWidth;
-    const h = window.innerHeight;
+    const h = this.fullHeight(w);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

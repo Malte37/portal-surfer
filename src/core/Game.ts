@@ -28,6 +28,8 @@ import { Spawner } from '../world/Spawner';
 import { ChunkLibrary } from '../world/ChunkLibrary';
 import { roleOf, roundAtBeat, roundStartBeat, CHUNKS_PER_ROUND } from '../world/RunPlan';
 import type { ChunkItem } from '../world/Chunk';
+import { ShardField } from '../world/ShardField';
+import { Gates } from '../world/Gates';
 import { BeatClock } from '../audio/BeatClock';
 import { AudioEngine } from '../audio/AudioEngine';
 import { collides, inDim, isFree, obstacleLength, otherDim, type PlayerProbe } from '../world/Collision';
@@ -50,9 +52,6 @@ export type GameState = 'boot' | 'title' | 'run' | 'dying' | 'gameover';
 const RAD = Math.PI / 180;
 const DT = TUNING.dimension;
 const hex = (n: number): string => '#' + n.toString(16).padStart(6, '0');
-
-/** Krallenschlag, der noch vor dem Board liegt (ohne Closure im Game-Loop). */
-const isSwapClaw = (o: Obstacle): boolean => o.type === 'claw' && o.z < 0 && o.smashT < 0;
 
 export class Game {
   state: GameState = 'boot';
@@ -79,6 +78,10 @@ export class Game {
   private readonly track: Track;
   private readonly obstacles: ObstacleField;
   private readonly pickups = new PickupField(this.world);
+  private readonly shards = new ShardField(this.world);
+  private readonly gates: Gates;
+  /** Splitter in diesem Run. */
+  private shardCount = 0;
   private readonly boost = new Boost();
   private readonly pickProbe: PickupProbe = { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false };
   private readonly powers = new Powers();
@@ -192,6 +195,12 @@ export class Game {
       DEBUG.chunk,
     );
 
+    this.spawner.trail = DEBUG.shards;
+    this.gates = new Gates(this.world, this.obstacles.skinMaterialBoth);
+    this.spawner.onChunk = (sc, ahead) => {
+      if (DEBUG.gates && !sc.def.id.endsWith('_portal')) this.gates.spawn(-ahead * SECONDS_PER_BEAT * sc.speed);
+    };
+
     const scene = this.gfx.scene;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 1.2);
     scene.add(this.hemi);
@@ -225,7 +234,7 @@ export class Game {
 
     this.sparks.setColor(0xffc23a);
     scene.add(this.sparks.mesh);
-    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh, this.trail.mesh);
+    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shards.mesh, this.gates.root, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh, this.trail.mesh);
     scene.add(this.backdrop.sky, this.backdrop.skyline, this.scenery.root);
     this.ambient = new Ambient(this.world.A.edge, this.world.B.edge);
     scene.add(this.ambient.points, this.groundFog.mesh);
@@ -381,6 +390,8 @@ export class Game {
       this.hud.show(false);
       this.obstacles.clear();
       this.pickups.clear();
+      this.shards.clear();
+      this.gates.clear();
       this.loop.timeScale = 1;
       this.dim.reset('A');
       // Titel zeigt schon die (zufällige) Startwelt des nächsten freien Spiels
@@ -391,7 +402,7 @@ export class Game {
       this.audio.sfx?.setCollapse(100, false);
       const hexCss = (n: number): string => '#' + n.toString(16).padStart(6, '0');
       this.screens.showTitle(
-        { freeBest: this.save.data.bestScore, upcoming: UPCOMING_WORLDS, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, nameB: w.nameB, best: this.save.best(w.id), color: hexCss(w.A.edge), colorB: hexCss(w.B.edge) })) },
+        { freeBest: this.save.data.bestScore, shards: this.save.data.shards, upcoming: UPCOMING_WORLDS, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, nameB: w.nameB, best: this.save.best(w.id), color: hexCss(w.A.edge), colorB: hexCss(w.B.edge) })) },
         (world) => {
           this.audio.sfx?.uiClick();
           this.mode = world ? 'level' : 'free';
@@ -425,7 +436,7 @@ export class Game {
       const prevBest = this.save.best(this.levelWorld);
       const record = this.mode === 'level' && this.levelWorld ? this.save.submitLevel(this.levelWorld, score, this.distance) : this.save.submitRun(score, this.distance, 0);
       this.screens.showGameOver(
-        { score, distance: this.distance, world: `${this.mode === 'level' ? 'Level ' : ''}${this.world.name} · Runde ${this.round + 1}`, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo },
+        { score, distance: this.distance, world: `${this.mode === 'level' ? 'Level ' : ''}${this.world.name} · Runde ${this.round + 1}`, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo, shards: this.shardCount },
         () => {
           this.audio.sfx?.uiClick();
           // Nochmal: gleicher Modus, im freien Spiel neue zufällige Reihenfolge
@@ -451,6 +462,10 @@ export class Game {
     this.applyDimInstant(DEBUG.dim);
     this.obstacles.clear();
     this.pickups.clear();
+    this.shards.clear();
+    this.gates.clear();
+    this.shardCount = 0;
+    this.hud.setShards(0);
     this.boost.reset(DEBUG.boost);
     this.boss.reset();
     this.wakeBoss();
@@ -655,6 +670,8 @@ export class Game {
     this.backdrop.setWorld(w);
     this.obstacles.setWorld(w);
     this.pickups.setWorld(w);
+    this.shards.setWorld(w);
+    this.gates.setWorld(w);
     this.ambient.setWorld(w.particles?.[0] ?? w.A.edge, w.particles?.[1] ?? w.B.edge, w.style);
     setSkinRim(w.A.rim, w.B.rim);
     setSkinInk(w.B.glow, w.A.glow);
@@ -682,7 +699,7 @@ export class Game {
       });
       add(() => {
         const g = this.pickups.prepare(w);
-        warm([g.car, g.ramp], this.obstacles.skinMaterialBoth);
+        warm([g.car, g.ramp, this.gates.prepare(w)], this.obstacles.skinMaterialBoth);
       });
     }
   }
@@ -770,6 +787,11 @@ export class Game {
       }
       return;
     }
+    if (item.type === 'shard') {
+      const s = TUNING.shards;
+      this.shards.spawn(TUNING.lanes.x[item.lanes![0]], s.y + (item.height ?? 0) + (item.deck ? TUNING.wagon.height : 0), -beatsAhead * m);
+      return;
+    }
     if (item.type === 'wagon') {
       const len = (item.length ?? 2) * m;
       for (const l of item.lanes!) this.pickups.spawn('wagon', l, 'both', len, -beatsAhead * m - len / 2, false, this.dim.active, false, 1, item.ramp ? 1 : 0);
@@ -831,11 +853,8 @@ export class Game {
       return;
     }
     if (item.type === 'claw' && (!DEBUG.claw || !this.obstacles.prepare(this.world).claw)) {
-      // Debug aus (oder Welt ohne Krallen): je Dimension Wände auf den anderen beiden Spuren
-      for (const d of ['A', 'B'] as const) {
-        const free = item.lanes![d === 'A' ? 0 : 1];
-        this.spawnItem({ ...item, type: 'wall', dim: d, lanes: [0, 1, 2].filter((l) => l !== free) }, beatsAhead, speed);
-      }
+      // Debug aus (oder Welt ohne Krallen): Wände auf den anderen beiden Spuren
+      this.spawnItem({ ...item, type: 'wall', lanes: [0, 1, 2].filter((l) => l !== item.lanes![0]) }, beatsAhead, speed);
       return;
     }
     const gearLane = item.type === 'claw' || item.type === 'gear' || item.type === 'marble' || item.type === 'seesaw' || item.type === 'trap' ? item.lanes![0] : -1;
@@ -844,7 +863,7 @@ export class Game {
     const z = -beatsAhead * m - TUNING.player.halfLength - len / 2;
     const moveTo = item.type === 'mover' ? item.to![0] : -1;
     const moveDist = item.type === 'mover' ? (item.beat - item.moveBeat!) * m : 0;
-    this.obstacles.spawn(item.type, lanes, item.dim, len, z, this.dim.active, moveTo, moveDist, gearLane, item.type === 'claw' ? item.lanes![1] : -1);
+    this.obstacles.spawn(item.type, lanes, item.dim, len, z, this.dim.active, moveTo, moveDist, gearLane);
   }
 
   private get score(): number {
@@ -975,6 +994,8 @@ export class Game {
     this.obstacles.cameraX = this.gfx.camera.position.x;
     this.obstacles.advance(dz, dt);
     this.pickups.advance(dz);
+    this.shards.advance(dz, dt, 0, 0, false);
+    this.gates.advance(dz);
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
     this.rig.update(dt, this.player.x, this.player.y, this.speed);
@@ -1020,6 +1041,8 @@ export class Game {
     this.pickups.advance(dz);
     this.pickups.update(dt, this.clock.beat % 1);
     this.updatePickups(dt);
+    this.gates.advance(dz);
+    this.collectShards(this.shards.advance(dz, dt, p.x, p.y, p.wall === 0));
     this.updateGate(dz);
     this.tunnel.update(dz, dt);
     this.shiftFx.update(dt, dz);
@@ -1045,10 +1068,7 @@ export class Game {
         o.passed = true;
         this.checkNearMiss(o);
         if (o.type === 'trap' && !o.hit && o.smashT < 0) this.save.data.hintJumps++;
-        if (o.type === 'claw' && !o.hit && o.smashT < 0) {
-          this.save.data.hintClaws++;
-          this.hurtBoss(TUNING.boss.claw);
-        }
+        if (o.type === 'claw' && !o.hit && o.smashT < 0) this.hurtBoss(TUNING.boss.claw);
       }
       if (o.hit || !collides(this.probe, o, this.dim.active)) continue;
       // An der Seitenwand: über allem – nur die Riss-Wand reicht bis dorthin
@@ -1062,7 +1082,7 @@ export class Game {
         continue;
       }
       if (DEBUG.god || p.invulnerable > 0 || this.dim.rescuing) continue;
-      if ((o.dim !== 'both' || o.type === 'claw') && isFree(this.probe, list, otherDim(this.dim.active))) {
+      if (o.dim !== 'both' && isFree(this.probe, list, otherDim(this.dim.active))) {
         this.dim.startRescue(); // Zeitlupe, Tippen rettet
       } else {
         this.crash();
@@ -1199,6 +1219,18 @@ export class Game {
     this.style += TUNING.nearMiss.style * this.combo;
     this.hud.gain(TUNING.nearMiss.style * this.combo);
     this.audio.sfx?.nearMiss(lane < from ? -1 : 1);
+  }
+
+  /** Splitter: kleine Punkte, etwas Boost, ein Ton aus dem Akkord der Musik. */
+  private collectShards(n: number): void {
+    if (n <= 0) return;
+    const S = TUNING.shards;
+    this.shardCount += n;
+    this.save.data.shards += n;
+    this.style += S.style * n * this.combo;
+    this.boost.add(S.boost * n);
+    this.hud.setShards(this.shardCount);
+    this.audio.sfx?.shard(this.audio.music?.chordNow ?? null);
   }
 
   private grantPower(k: PowerKind): void {
@@ -1381,9 +1413,8 @@ export class Game {
     this.hud.setCue(k, target);
     // Erste Runs: „TIPPEN!“ als Hinweis
     const tap = this.save.data.hintShifts < DT.hintShifts && th !== null && th < 0.8;
-    const claw = !tap && this.save.data.hintClaws < TUNING.obstacles.clawHints && th !== null && th < 0.8 && this.obstacles.active.some(isSwapClaw);
-    const jump = !tap && !claw && this.save.data.hintJumps < TUNING.obstacles.trapHints && this.trapAhead();
-    this.hud.setHint(tap || claw || jump, jump ? '#ffd36a' : target, jump ? 'SPRINGEN!' : 'TIPPEN!');
+    const jump = !tap && this.save.data.hintJumps < TUNING.obstacles.trapHints && this.trapAhead();
+    this.hud.setHint(tap || jump, jump ? '#ffd36a' : target, jump ? 'SPRINGEN!' : 'TIPPEN!');
   }
 
   /** Steht direkt vor dem Board eine Stachelfalle und ist es schon in der Sprung-Spur? */

@@ -14,7 +14,7 @@ import { mergeSimple, spikes, zigzag } from '../render/geometry';
 import { inDim, obstacleLength, type Dim, type DimTag, type ObstacleData, type ObstacleType } from './Collision';
 import type { ObstacleSkins, WorldConfig } from './worlds/WorldConfig';
 
-type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase' | 'trapBase' | 'trapMark' | 'clawTap';
+type PieceKind = ObstacleType | 'gapEdge' | 'gapSide' | 'gapWall' | 'gapWarn' | 'tentShadow' | 'gearMark' | 'marbleMark' | 'seesawBase' | 'trapBase' | 'trapMark';
 
 /** Hohe Hindernisse, die nach dem Vorbeifahren vor der Kamera versinken. */
 const SINKS = new Set<ObstacleType>(['wall', 'mover', 'marble', 'tentacle', 'gear', 'trap', 'claw']);
@@ -50,8 +50,6 @@ export interface Obstacle extends ObstacleData {
   gearLane: number;
   gearStep: number;
   /** Krallenschlag: freie Spur in B und ihr Schritt in GEAR_SEQ beim Eintreffen. */
-  gearLaneB: number;
-  gearStepB: number;
 }
 
 /** Teile zu einer Geometrie mit RGBA-Eckfarben verschmelzen (alpha(y) je Ecke). */
@@ -123,9 +121,6 @@ export class ObstacleField {
   private readonly markMat: THREE.MeshBasicMaterial;
   /** Zielring des Flummis (rot, pulsiert). */
   private readonly targetMat: THREE.MeshBasicMaterial;
-  /** Tausch-Marke des Krallenschlags: frei nach einem Dimensionssprung (Farbe der anderen Dimension). */
-  private readonly tapMat: THREE.MeshBasicMaterial;
-  private readonly tapColor: Record<Dim, THREE.Color> = { A: new THREE.Color(), B: new THREE.Color() };
   /** Dimension, die gerade gilt (Rost-Zahnrad steht still). */
   private dimNow: Dim = 'A';
   /** Mover dieser Welt ist eine Kugel und rollt. */
@@ -167,8 +162,6 @@ export class ObstacleField {
     this.markMat = guideMat();
     this.blinkMat = new THREE.MeshBasicMaterial({ color: PALETTE.danger, fog: false });
     this.targetMat = guideMat();
-    this.tapMat = guideMat();
-    this.setTapColors(world);
     // Riss-Wand: wabernde Energie-Membran, in der Mitte schimmert die andere Dimension
     this.membraneMats = { A: riftMembraneMaterial(world.B.ghost), B: riftMembraneMaterial(world.A.ghost) };
     this.gapMats = { both: gapMaterial('wave'), A: gapMaterial('A'), B: gapMaterial('B') };
@@ -260,20 +253,6 @@ export class ObstacleField {
       ]), O.gearMarkColor, () => 1],
     ]);
     // Tausch-Marke „hier tippen“: Raute am Boden, darüber zwei Gegenpfeile (Weltwechsel)
-    const swapShape = (s: number, z: number): THREE.BufferGeometry[] => [1, -1].map((d) => {
-      const sh = new THREE.Shape();
-      sh.moveTo(-0.85, -0.14).lineTo(0.2, -0.14).lineTo(0.2, -0.42).lineTo(0.9, 0.05).lineTo(0.2, 0.52).lineTo(0.2, 0.24).lineTo(-0.85, 0.24).lineTo(-0.85, -0.14);
-      return new THREE.ShapeGeometry(sh).scale(s, s, 1).rotateZ(d > 0 ? 0 : Math.PI).translate(0, G.signY + d * 0.5 * G.signScale, z);
-    });
-    const tapGeo = paintedMerge([
-      [beamGeo.clone(), 0xffffff, (y) => beamAlpha(y) * 0.6],
-      [mergeSimple(swapShape(G.signScale * 1.02, -0.03)), BACK, () => 0.75],
-      [mergeSimple([
-        ...swapShape(G.signScale * 0.8, 0),
-        new THREE.RingGeometry(0.72, 1.05, 4).rotateX(-Math.PI / 2).translate(0, 0.05, 0),
-        new THREE.RingGeometry(0.72, 1.05, 4).rotateX(-Math.PI / 2).translate(0, 0.05, 2.1),
-      ]), 0xffffff, () => 0.9],
-    ]);
     const hitGeo = paintedMerge([
       [beamGeo, PALETTE.danger, beamAlpha],
       [targetBackGeo, BACK, () => 0.75],
@@ -349,12 +328,6 @@ export class ObstacleField {
         return m;
       }, 3),
       claw: new Pool(mk(skins.claw ?? skins.wall, this.skinMats.both, undefined, undefined, [LANE_W * 0.95, 2.4]), 9),
-      clawTap: new Pool(() => {
-        const m = mk(tapGeo, this.tapMat)();
-        m.renderOrder = 3;
-        m.userData.hideWhenGhost = true;
-        return m;
-      }, 3),
       marbleMark: new Pool(() => {
         const m = mk(hitGeo, this.targetMat)();
         m.renderOrder = 3;
@@ -444,22 +417,19 @@ export class ObstacleField {
     this.riftBase.B.setHex(A.ghost);
     this.gapWallMats.A.color.setHex(B.ghost);
     this.gapWallMats.B.color.setHex(A.ghost);
-    this.setTapColors(world);
     (this.membraneMats.A.uniforms.uOther.value as THREE.Color).setHex(B.ghost);
     (this.membraneMats.B.uniforms.uOther.value as THREE.Color).setHex(A.ghost);
   }
 
   /** gearLane: beim Zahnrad die offene Spur (lanes = alle anderen). */
-  spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0, gearLane = -1, gearLaneB = -1): void {
+  spawn(type: ObstacleType, lanes: number, dim: DimTag, length: number, z: number, active: Dim, moveTo = -1, moveDist = 0, gearLane = -1): void {
     const o: Obstacle = this.free.pop() ?? {
       type, lanes, dim, z, length: 0, hit: false, ghost: false, switchAt: -1, pieces: [], kinds: [], crack: null, warned: false,
-      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false, gearLane: -1, gearStep: 0, gearLaneB: -1, gearStepB: 0,
+      moveTo: -1, moveDist: 0, slideT: 1, fromX: 0, passed: false, smashT: -1, landed: false, gearLane: -1, gearStep: 0,
     };
     o.gearLane = type === 'gear' || type === 'marble' || type === 'seesaw' || type === 'trap' || type === 'claw' ? gearLane : -1;
     // Mitte erreicht man von links oder rechts kommend – zufällig
     o.gearStep = gearLane === 0 ? 0 : gearLane === 2 ? 2 : Math.random() < 0.5 ? 1 : 3;
-    o.gearLaneB = gearLaneB;
-    o.gearStepB = gearLaneB === 0 ? 0 : gearLaneB === 2 ? 2 : Math.random() < 0.5 ? 1 : 3;
     o.landed = false;
     o.passed = false;
     o.smashT = -1;
@@ -532,10 +502,9 @@ export class ObstacleField {
       add('trapMark', LANES[gearLane], 0, O.trapMarkAhead);
       this.updateTrap(o, 0);
     } else if (type === 'claw') {
-      // Drei Riesenkrallen; Goldmarke in der jetzt freien Spur, Tausch-Marke in der freien Spur der anderen Dimension
-      for (let l = 0; l < 3; l++) add('claw', LANES[l], l === (active === 'A' ? gearLane : gearLaneB) ? O.clawUp : 0, 0);
-      add('gearMark', 0, 0, O.clawMarkAhead);
-      add('clawTap', 0, 0, O.clawMarkAhead - 1);
+      // Drei Riesenkrallen; Goldmarke in der freien Spur
+      for (let l = 0; l < 3; l++) add('claw', LANES[l], l === gearLane ? O.clawUp : 0, 0);
+      add('gearMark', LANES[gearLane], 0, O.clawMarkAhead);
       this.dimNow = active;
       this.updateClaw(o, 0, 0);
     } else {
@@ -608,7 +577,6 @@ export class ObstacleField {
     const hp = Math.pow(1 - beat, 2);
     this.markMat.opacity = 0.75 + 0.25 * hp;
     this.targetMat.opacity = 0.7 + 0.3 * hp;
-    this.tapMat.opacity = 0.6 + 0.3 * hp;
     const k = 0.8 + 0.6 * Math.pow(1 - beat, 3);
     this.riftMats.A.color.copy(this.riftBase.A).multiplyScalar(k);
     this.riftMats.B.color.copy(this.riftBase.B).multiplyScalar(k);
@@ -629,7 +597,6 @@ export class ObstacleField {
   /** Geplante Wechsel ausführen. */
   updateSwitches(now: number, active: Dim): void {
     this.dimNow = active;
-    this.tapMat.color.copy(this.tapColor[active]);
     for (const o of this.active) {
       if (o.switchAt < 0 || now < o.switchAt) continue;
       o.switchAt = -1;
@@ -859,12 +826,11 @@ export class ObstacleField {
   }
 
   /**
-   * Krallenschlag: In jedem Beat stoßen zwei von drei Krallen in die Straße, eine bleibt oben (L→M→R→M) –
-   * in A und B je eine andere. Beim Eintreffen ist in A gearLane frei, in B gearLaneB. Gerechnet über den Abstand.
+   * Krallenschlag: In jedem Beat stoßen zwei von drei Krallen in die Straße, eine bleibt oben (L→M→R→M).
+   * Ein paar Beats vor dem Eintreffen steht die freie Spur fest – ab da ändert sich nichts mehr. Gerechnet über den Abstand.
    */
   private updateClaw(o: Obstacle, speed: number, dt: number): void {
-    const a = this.dimNow === 'A';
-    const free = a ? o.gearLane : o.gearLaneB;
+    const free = o.gearLane;
     let open = free;
     let next = free;
     let prev = -1;
@@ -873,20 +839,26 @@ export class ObstacleField {
     let stomp = 0;
     if (speed > 0) {
       const beats = -(o.z + TUNING.player.halfLength + o.length / 2) / (speed * SECONDS_PER_BEAT);
-      const f = Math.min(0.2, -beats) + (a ? o.gearStep : o.gearStepB);
+      const wait = beats - O.clawLock;
+      const f = Math.min(0, -wait) + o.gearStep;
       const i = Math.floor(f);
       const fr = f - i;
       open = GEAR_SEQ[((i % 4) + 4) % 4];
-      next = GEAR_SEQ[(((i + 1) % 4) + 4) % 4];
-      if (fr < 0.3) prev = GEAR_SEQ[(((i - 1) % 4) + 4) % 4];
-      // Erst hebt sich die neue freie Kralle, dann saust die alte genau auf den Schlag herunter
-      lift = Math.min(1, Math.max(0, (fr - 0.25) / 0.4));
-      slam = Math.min(1, Math.max(0, (fr - 0.7) / 0.3));
-      if (beats > 1) stomp = Math.max(0, Math.sin(Math.min(1, Math.max(0, (fr - 0.45) / 0.55)) * Math.PI)) * O.clawStomp;
-      // Letzter Schlag vor dem Eintreffen: spürbarer Einschlag
-      if (!o.landed && beats <= 1) {
-        o.landed = true;
-        if (beats > 0) this.slams++;
+      if (wait > 0) {
+        next = GEAR_SEQ[(((i + 1) % 4) + 4) % 4];
+        if (fr < 0.3) prev = GEAR_SEQ[(((i - 1) % 4) + 4) % 4];
+        // Erst hebt sich die neue freie Kralle, dann saust die alte genau auf den Schlag herunter
+        lift = Math.min(1, Math.max(0, (fr - 0.25) / 0.4));
+        slam = Math.min(1, Math.max(0, (fr - 0.7) / 0.3));
+        stomp = Math.max(0, Math.sin(Math.min(1, Math.max(0, (fr - 0.45) / 0.55)) * Math.PI)) * O.clawStomp;
+      } else {
+        next = open;
+        if (wait > -0.3) prev = GEAR_SEQ[(((i - 1) % 4) + 4) % 4];
+        // Einrasten: spürbarer Einschlag, ab jetzt ist die Lücke fest
+        if (!o.landed) {
+          o.landed = true;
+          if (beats > 0) this.slams++;
+        }
       }
     }
     const k = dt > 0 ? 1 - Math.exp(-O.clawSwap * dt) : 1;
@@ -895,20 +867,11 @@ export class ObstacleField {
       let y = stomp;
       if (l === open) y = O.clawUp * (1 - slam * slam);
       else if (l === next) y = O.clawUp * lift * lift * (3 - 2 * lift);
-      // Fallen darf sie sofort, damit der Einschlag auf dem Schlag sitzt; Heben und Tauschen gleiten kurz
+      // Fallen darf sie sofort, damit der Einschlag auf dem Schlag sitzt; Heben gleitet kurz
       m.position.y += (y - m.position.y) * ((l === open && slam > 0) || (l === prev && l !== open) ? 1 : k);
     }
-    // Marken erst zeigen, wenn dieser Schlag dran ist (weniger Gewirr, weniger Draw Calls)
-    const near = o.z > -O.clawMarkFrom;
-    o.pieces[3].visible = o.pieces[4].visible = near;
-    o.pieces[3].position.x = LANES[free];
-    o.pieces[4].position.x = LANES[a ? o.gearLaneB : o.gearLane];
-  }
-
-  private setTapColors(w: WorldConfig): void {
-    this.tapColor.A.setHex(w.B.jet);
-    this.tapColor.B.setHex(w.A.jet);
-    this.tapMat.color.copy(this.tapColor[this.dimNow]);
+    // Marke erst zeigen, wenn dieser Schlag dran ist (weniger Gewirr, weniger Draw Calls)
+    o.pieces[3].visible = o.z > -O.clawMarkFrom;
   }
 
   /** Rollende Steinkugel: dreht sich um ihre Mitte; Pfeil und Risse bleiben aufrecht. */
@@ -973,7 +936,7 @@ export class ObstacleField {
     return [
       ...Object.values(this.ghostMats), ...Object.values(this.skinGhost), ...Object.values(this.skinMats),
       ...Object.values(this.riftMats), ...Object.values(this.gapWallMats), this.blinkMat, this.markMat,
-      this.targetMat, this.tapMat,
+      this.targetMat,
       ...Object.values(this.gapMats), ...Object.values(this.membraneMats),
     ];
   }
@@ -985,7 +948,7 @@ export class ObstacleField {
 
   bend(): void {
     bendTree(this.root);
-    for (const m of [...Object.values(this.gapWallMats), ...Object.values(this.riftMats), this.blinkMat, this.markMat, this.targetMat, this.tapMat, ...Object.values(this.skinMats), this.blobs.material as THREE.Material]) bendMaterial(m);
+    for (const m of [...Object.values(this.gapWallMats), ...Object.values(this.riftMats), this.blinkMat, this.markMat, this.targetMat, ...Object.values(this.skinMats), this.blobs.material as THREE.Material]) bendMaterial(m);
   }
 
   clear(): void {

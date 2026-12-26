@@ -34,7 +34,9 @@ src/
     PlayerModel.ts        Figur + Board aus Primitiven
   world/
     Track.ts              Fahrbahn-Segmente, Recycling, Kurven/Roll
-    Spawner.ts            Chunks auswählen, Items in Welt setzen
+    Spawner.ts            Chunks auswählen, Items in Welt setzen, Splitter-Spur legen (Weg aus Chunk.ts routeJob, häppchenweise, gespeichert)
+    ShardField.ts         Splitter: 1 Draw Call, Bewegung im Shader
+    Gates.ts              Takt-Tore am Abschnittsanfang (Bau je Welt: worlds/gates.ts)
     ChunkLibrary.ts       lädt und indiziert alle Chunks
     Collapse.ts           Kollaps-Abstand und Kollaps-Wand
     Collision.ts          Spur/Dimension/Höhe-Prüfung
@@ -206,7 +208,9 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `roll=0` | Kipp-Wüste: Strecke rollt nicht |
 | `seesaw=0` | Wüsten-Wippe wird als Wand in der Mitte + Hürde auf der tiefen Seite gesetzt |
 | `trap=0` | Dschungel-Stachelfalle wird als Wände auf den hohen Spuren + Hürde auf der Sprung-Spur gesetzt |
-| `claw=0` | Nexus-Krallenschlag wird als Wände je Dimension gesetzt |
+| `claw=0` | Nexus-Krallenschlag wird als Wände gesetzt |
+| `shards=0` | Keine Splitter-Spur |
+| `gates=0` | Keine Takt-Tore |
 | `boss=0` | Nexus ohne Endgegner-Leiste und Bosskampf |
 
 ## Run-Ablauf (`src/world/RunPlan.ts`)
