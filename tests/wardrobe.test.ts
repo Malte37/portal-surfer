@@ -25,7 +25,7 @@ describe('Umkleide', () => {
     }
   });
   it('anziehen geht sofort, wird gespeichert und kostet nichts', () => {
-    const { save, data } = store({ shards: 5 });
+    const { save, data } = store();
     for (const slot of Object.keys(CATALOG) as Slot[]) for (const it of CATALOG[slot]) {
       save.wear(slot, it.id);
       expect(save.data.look[slot]).toBe(it.id);
@@ -33,11 +33,12 @@ describe('Umkleide', () => {
     save.wear('suit', 'royal');
     save.wear('hood', 'crown');
     save.wear('board', 'saucer');
-    expect(save.data.shards).toBe(5);
     expect(new Save({ getItem: (k) => data.get(k) ?? null, setItem: () => {} }).data.look).toEqual({ suit: 'royal', hood: 'crown', board: 'saucer' });
   });
-  it('alter oder kaputter Spielstand: Unbekanntes wird Standard, Splitter bleiben', () => {
-    expect(parseSave(JSON.stringify({ version: 1, shards: 77, ownedBoards: ['starter'] }))).toMatchObject({ shards: 77, look: DEFAULT_LOOK });
+  it('alter oder kaputter Spielstand: Unbekanntes wird Standard, alte Splitter verschwinden', () => {
+    const old = parseSave(JSON.stringify({ version: 1, bestScore: 9, shards: 77 }));
+    expect(old).toMatchObject({ bestScore: 9, look: DEFAULT_LOOK });
+    expect('shards' in old).toBe(false);
     expect(parseSave(JSON.stringify({ version: 1, look: { suit: 'gibtsnicht', hood: 'crown' } })).look).toEqual({ ...DEFAULT_LOOK, hood: 'crown' });
   });
   it('Figur: jedes Teil lässt sich anziehen, Aufbau bleibt gleich (Zweites Ich kopiert ihn)', () => {

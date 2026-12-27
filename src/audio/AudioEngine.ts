@@ -2,6 +2,7 @@
 // verwaltet Musik/Effekte-Lautstärke und Pause.
 import type * as ToneNS from 'tone';
 import { TUNING } from '../config/tuning';
+import { LeadIn } from './LeadIn';
 import { Lobby } from './Lobby';
 import { Music } from './Music';
 import { Sfx } from './Sfx';
@@ -14,6 +15,8 @@ import { JUNGLE_SONG } from './songs/jungle';
 import { NEXUS_SONG } from './songs/nexus';
 
 type T = typeof ToneNS;
+
+const SONGS = [PUMPKIN_SONG, PIXEL_SONG, CLOCKWORK_SONG, TOY_SONG, DESERT_SONG, JUNGLE_SONG, NEXUS_SONG];
 
 export const MAKEUP_GAIN = 1.9;
 
@@ -32,6 +35,8 @@ export class AudioEngine {
   private sfxVol: ToneNS.Gain | null = null;
   private vol = { music: 0.8, sfx: 0.8 };
   readonly lobby = new Lobby();
+  /** Vorspiel: braucht Tone.js nicht, klingt deshalb schon beim allerersten Start. */
+  readonly leadIn = new LeadIn(SONGS);
   /** Absichtlich angehalten (Pause, App im Hintergrund): Berührungen wecken den Ton dann nicht. */
   private held = false;
   /** Wächter: letzte Audio-Zeit, wie lange sie schon steht (s). */
@@ -71,6 +76,7 @@ export class AudioEngine {
         src.connect(this.ctx.destination);
         src.start(0);
         this.lobby.attach(this.ctx);
+        this.leadIn.attach(this.ctx);
         this.build();
       }
       if (!this.held && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
@@ -91,8 +97,9 @@ export class AudioEngine {
       const comp = new Tone.Compressor({ threshold: -16, ratio: 3, attack: 0.005, release: 0.15 }).connect(makeup);
       this.musicVol = new Tone.Gain(this.vol.music).connect(comp);
       this.sfxVol = new Tone.Gain(this.vol.sfx).connect(comp);
-      this.music = new Music(Tone, [PUMPKIN_SONG, PIXEL_SONG, CLOCKWORK_SONG, TOY_SONG, DESERT_SONG, JUNGLE_SONG, NEXUS_SONG], this.musicVol);
+      this.music = new Music(Tone, SONGS, this.musicVol);
       this.sfx = new Sfx(Tone, this.sfxVol);
+      this.leadIn.route = (n) => Tone.connect(n, limiter);
       this.onReady?.();
     });
   }
@@ -127,6 +134,7 @@ export class AudioEngine {
   setVolumes(music: number, sfx: number): void {
     this.vol = { music, sfx };
     this.lobby.setVolume(music);
+    this.leadIn.setVolume(music);
     this.musicVol?.gain.rampTo(music, 0.1);
     this.sfxVol?.gain.rampTo(sfx, 0.1);
   }
@@ -135,6 +143,7 @@ export class AudioEngine {
   suspend(): void {
     this.held = true;
     this.music?.pause();
+    this.leadIn.pause();
     void this.ctx?.suspend().catch(() => {});
   }
 

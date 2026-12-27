@@ -61,8 +61,9 @@ export interface DebugFlags {
   cast: 'spear' | 'blade' | 'swarm' | 'fist' | 'beam' | null;
   /** Nexus: Endgegner mit Lebensleiste (boss=0 aus). */
   boss: boolean;
-  /** Splitter-Spur (shards=0 aus) und Takt-Tore (gates=0 aus). */
-  shards: boolean;
+  /** Vorspiel zur Startanimation (leadin=0 aus). */
+  leadIn: boolean;
+  /** Takt-Tore (gates=0 aus). */
   gates: boolean;
 }
 
@@ -111,7 +112,7 @@ export function parseDebugFlags(search: string): DebugFlags {
     eggs: p.get('eggs') !== '0',
     cast: (['spear', 'blade', 'swarm', 'fist', 'beam'] as const).find((k) => k === p.get('cast')) ?? null,
     boss: p.get('boss') !== '0',
-    shards: p.get('shards') !== '0',
+    leadIn: p.get('leadin') !== '0',
     gates: p.get('gates') !== '0',
     power: (({ echo: 0, moon: 1, phase: 2 }) as Record<string, 0 | 1 | 2>)[p.get('power') ?? ''] ?? null,
   };

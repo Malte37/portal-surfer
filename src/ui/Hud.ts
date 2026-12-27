@@ -4,8 +4,6 @@ export class Hud {
   private readonly el: HTMLDivElement;
   private readonly scoreEl: HTMLDivElement;
   private readonly distEl: HTMLElement;
-  private readonly shardEl: HTMLElement;
-  private readonly shardNum: HTMLElement;
   private readonly barFill: HTMLDivElement;
   private readonly comboEl: HTMLDivElement;
   private readonly popupEl: HTMLDivElement;
@@ -38,7 +36,7 @@ export class Hud {
       <div class="hud-top">
         <div class="collapse-bar"><div class="collapse-fill"></div></div>
         <div class="hud-score">0</div>
-        <div class="hud-row"><span class="hud-dist">0 m</span><span class="hud-shards"><i></i><b>0</b></span></div>
+        <div class="hud-row"><span class="hud-dist">0 m</span></div>
         <div class="hud-gain"></div>
       </div>
       <div class="hud-boss"><div class="boss-name"></div><div class="boss-bar"><div class="boss-lag"></div><div class="boss-fill"></div><i></i><i></i></div></div>
@@ -54,8 +52,6 @@ export class Hud {
       this.onPause?.();
     });
     this.distEl = this.el.querySelector('.hud-dist')!;
-    this.shardEl = this.el.querySelector('.hud-shards')!;
-    this.shardNum = this.shardEl.querySelector('b')!;
     this.barFill = this.el.querySelector('.collapse-fill')!;
     this.comboEl = this.el.querySelector('.hud-combo')!;
     this.boostEl = this.el.querySelector('.hud-boost')!;
@@ -87,12 +83,6 @@ export class Hud {
       this.setCue(0, '#fff');
       this.setHint(false, '#fff');
     }
-  }
-
-  /** Gesammelte Splitter (nur bei Änderung aufrufen). */
-  setShards(n: number): void {
-    this.shardNum.textContent = String(n);
-    this.shardEl.classList.toggle('on', n > 0);
   }
 
   /** clock: Boss-Level zeigt die Kampfzeit (s) statt Punkten. */

@@ -1,4 +1,4 @@
-// localStorage: Rekorde, Splitter, Aussehen, Einstellungen. Versioniert.
+// localStorage: Rekorde, Aussehen, Einstellungen. Versioniert.
 import { cleanLook, DEFAULT_LOOK, type Look, type Slot } from '../config/looks';
 
 export interface SaveData {
@@ -8,7 +8,6 @@ export interface SaveData {
   bestByWorld: Record<string, number>;
   bestDistance: number;
   furthestWorld: number;
-  shards: number;
   /** Umkleide: getragenes Aussehen. */
   look: Look;
   tutorialDone: boolean;
@@ -31,7 +30,6 @@ export function defaultSave(): SaveData {
     bestByWorld: {},
     bestDistance: 0,
     furthestWorld: 0,
-    shards: 0,
     look: { ...DEFAULT_LOOK },
     tutorialDone: false,
     hintShifts: 0,
@@ -52,6 +50,8 @@ export function parseSave(raw: string | null): SaveData {
     const bestByWorld = { ...(o.bestByWorld ?? {}) };
     // Der Nexus ist ein Boss-Level: dort zählt die Kampfzeit, alte Punkte-Rekorde sind hinfällig
     delete bestByWorld.nexus;
+    // Früher gab es Splitter zum Sammeln
+    delete (o as { shards?: number }).shards;
     return { ...d, ...o, bestByWorld, look: cleanLook(o.look), settings: { ...d.settings, ...(o.settings ?? {}) } };
   } catch {
     return d;

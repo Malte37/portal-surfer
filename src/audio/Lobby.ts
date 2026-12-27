@@ -48,11 +48,11 @@ export const LOBBY_TUNE: readonly (readonly [number, number, string, number])[] 
   [15, 0, 'D5', 2.5],
 ];
 
-const SEMI: Record<string, number> = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
+const SEMI: Record<string, number> = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
 
 /** „A4“ → 440 */
 export function noteFreq(n: string): number {
-  const m = /^([A-G]#?)(\d)$/.exec(n)!;
+  const m = /^([A-G][b#]?)(\d)$/.exec(n)!;
   return 440 * 2 ** ((SEMI[m[1]] - 9) / 12 + Number(m[2]) - 4);
 }
 
@@ -304,10 +304,10 @@ export class Lobby {
   private volume = 0.8;
 
   /** Im Hintergrund vorrechnen (braucht noch keine Berührung). */
-  prepare(): void {
+  async prepare(): Promise<void> {
     if (this.rendering) return;
     this.rendering = true;
-    renderLobby().then(
+    await renderLobby().then(
       (b) => {
         this.buffer = b;
         this.sync();
@@ -326,17 +326,17 @@ export class Lobby {
     if (this.ctx && this.amp) this.amp.gain.setTargetAtTime(v * L.gain, this.ctx.currentTime, 0.05);
   }
 
-  /** an = sanft einblenden, aus = in fade Sekunden ausblenden. */
-  set(on: boolean, fade: number = L.fadeOut): void {
+  /** an = sanft einblenden, aus = in fade Sekunden ausblenden; suck: dabei wie ein Tonband abbremsen (vom Riss verschluckt). */
+  set(on: boolean, fade: number = L.fadeOut, suck = false): void {
     this.wanted = on;
-    this.sync(fade);
+    this.sync(fade, suck);
   }
 
   get playing(): boolean {
     return this.src !== null;
   }
 
-  private sync(fade: number = L.fadeOut): void {
+  private sync(fade: number = L.fadeOut, suck = false): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -356,6 +356,10 @@ export class Lobby {
       g.cancelScheduledValues(now);
       g.setValueAtTime(from, now);
       g.linearRampToValueAtTime(0, now + fade);
+      if (suck) {
+        this.src.playbackRate.setValueAtTime(1, now);
+        this.src.playbackRate.linearRampToValueAtTime(0.25, now + fade);
+      }
       this.src.stop(now + fade + 0.05);
       this.src = this.amp = null;
     }

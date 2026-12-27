@@ -1,6 +1,6 @@
 // Wählt Chunks nach Schwierigkeitskurve und setzt ihre Hindernisse im Takt in die Welt.
 import { TUNING } from '../config/tuning';
-import { routeJob, shardGroup, type Route, type ChunkDef, type ChunkItem } from './Chunk';
+import type { ChunkDef, ChunkItem } from './Chunk';
 import type { ChunkLibrary } from './ChunkLibrary';
 import { difficultyRange, roleOf, PORTAL_SLOT } from './RunPlan';
 
@@ -26,18 +26,10 @@ export class Spawner {
   private nextIndex = 0;
   private nextStart: number = TUNING.spawner.firstChunkBeat;
   private recent: string[] = [];
-  /** Splitter-Spur legen (geht am Ende eines Abschnitts im nächsten weiter). */
-  trail = false;
   /** Bosskampf: wievielte Boss-Runde spielt dieser Abschnitt (−1 = keine, −2 = schon besiegt)? Dann kommen nur die Abschnitte dieser Phase. */
   bossRound: ((round: number) => number) | null = null;
   /** Neuer Abschnitt eingeplant (für das Takt-Tor). */
   onChunk: ((sc: ScheduledChunk, beatsAhead: number) => void) | null = null;
-  /** Abschnitte, deren Splitter noch gerechnet werden. */
-  private readonly unlaid: ScheduledChunk[] = [];
-  private job: Generator<void, Route> | null = null;
-  private routeLane = 1;
-  private routeDim: 0 | 1 = 0;
-  private readonly routes = new Map<string, { items: ChunkItem[]; lane: number; dim: 0 | 1 }>();
 
   private readonly libFor: (index: number) => ChunkLibrary;
 
@@ -60,33 +52,6 @@ export class Spawner {
     this.nextIndex = startIndex;
     this.nextStart = startBeat;
     this.recent.length = 0;
-    this.unlaid.length = 0;
-    this.job = null;
-    this.routeLane = 1;
-    this.routeDim = 0;
-  }
-
-  /** Splitter-Spuren der Reihe nach rechnen: ein Häppchen je Bild, fertige Wege bleiben gespeichert. */
-  private laySome(): void {
-    const sc = this.unlaid[0];
-    if (!sc) return;
-    const key = `${sc.def.id}:${this.routeLane}${this.routeDim}`;
-    let r = this.routes.get(key);
-    if (!r) {
-      this.job ??= routeJob(sc.def, this.routeLane, this.routeDim);
-      const w = this.job.next();
-      if (!w.done) return;
-      this.job = null;
-      const { shards, lane, dim } = w.value;
-      r = { items: shardGroup(shards).map((s) => ({ beat: s.beat, type: 'shard', dim: 'both', lanes: [s.lane], height: s.height, deck: s.deck })), lane, dim };
-      this.routes.set(key, r);
-    }
-    this.unlaid.shift();
-    this.routeLane = r.lane;
-    this.routeDim = r.dim;
-    // Selten statt überall: nur jeder zweite Abschnitt bekommt seine Gruppe
-    if (sc.index % TUNING.shards.everyChunk === 1) for (const item of r.items) this.pending.push({ item, beat: sc.startBeat + item.beat, speed: sc.speed });
-    this.pending.sort((a, b) => a.beat - b.beat);
   }
 
   /** Nächsten Chunk wählen (Kurve, nie zwei ≥ 4 hintereinander, keine Wiederholung). */
@@ -180,7 +145,6 @@ export class Spawner {
       this.scheduled.push(sc);
       if (this.scheduled.length > 4) this.scheduled.shift();
       for (const item of def.items) this.pending.push({ item, beat: sc.startBeat + item.beat, speed: sc.speed });
-      if (this.trail && !def.id.endsWith('_portal')) this.unlaid.push(sc);
       this.onChunk?.(sc, sc.startBeat - nowBeat);
       this.pending.sort((a, b) => a.beat - b.beat);
       this.recent.push(def.id);
@@ -188,7 +152,6 @@ export class Spawner {
       this.nextIndex++;
       this.nextStart += def.beats;
     }
-    this.laySome();
     // Hindernisse in die Welt setzen, sobald sie in Sichtweite sind
     while (this.pending.length && this.pending[0].beat <= nowBeat + lookaheadBeats) {
       const p = this.pending.shift()!;

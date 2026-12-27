@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/config/tuning';
 import { Intro } from '../src/core/Intro';
+import { LEAD_BEATS } from '../src/audio/LeadIn';
+import { SECONDS_PER_BEAT } from '../src/config/tuning';
 
 const V = TUNING.intro;
 
@@ -53,5 +55,26 @@ describe('Startanimation', () => {
     const s = new Intro();
     s.begin(true, 18);
     expect(s.left).toBeLessThan(1.6);
+  });
+  it('alle Ereignisse liegen auf Schlägen des Vorspiels', () => {
+    expect(LEAD_BEATS).toBeCloseTo(9, 6);
+    for (const t of [V.pullAt, V.enterAt, V.exitAt, V.exitAt + V.drop, V.exitAt - V.retry]) {
+      const beat = t / SECONDS_PER_BEAT;
+      expect(Math.abs(beat - Math.round(beat))).toBeLessThan(1e-6);
+    }
+  });
+  it('folgt dem Ton: spät, zu früh oder springend, bei der Landung liegen beide übereinander', () => {
+    for (const [late, dt] of [[0.45, 1 / 60], [0.2, 1 / 30], [-0.1, 1 / 120]] as const) {
+      const intro = new Intro();
+      intro.begin(false, 18);
+      let music = -late;
+      while (intro.phase !== 'done') {
+        const from = intro.t;
+        intro.step(intro.follow(dt, Math.max(0, music)));
+        expect(intro.t).toBeGreaterThan(from);
+        music += dt;
+      }
+      expect(Math.abs(music - intro.end)).toBeLessThan(dt * 1.5);
+    }
   });
 });

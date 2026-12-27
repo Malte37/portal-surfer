@@ -393,17 +393,31 @@ export const TUNING = {
     partBars: 2, // Takte je Rechenstück
     tail: 4, // s Ausklang, der auf den Anfang der Schleife gelegt wird
   },
+  /** Vorspiel zur Startanimation: führt im Takt in den Song der Welt. Seine Uhr treibt die Animation. */
+  leadIn: {
+    gain: 1,
+    drive: 2.2, // Sättigung: mehr = dichter und lauter
+    sampleRate: 32000,
+    tail: 1.6, // s Ausklang nach der Landung
+    grace: 0.5, // s: kommt der Ton höchstens so spät, beginnt das Vorspiel trotzdem von vorn und die Animation wartet kurz
+    follow: 4, // 1/s: so schnell holt die Animation den Ton ein
+    minRate: 0.5, // langsamste und schnellste Animation beim Angleichen
+    maxRate: 1.5,
+    cue: 0.6, // s vor der Landung: Song auf den ersten Schlag stellen
+    lobbySuck: 0.55, // s: so schnell verschluckt der Riss die Lobby-Musik
+  },
   /** Ton-Wächter: so oft nachsehen, ab wann eine stehende Audio-Uhr als Hänger gilt, Abstand der Versuche (s). */
   audioWatch: { every: 0.5, stuckAfter: 1, retry: 3 },
   /** Startanimation: Split öffnet ein Portal, rast hindurch und landet in der Welt. */
   intro: {
     crackAt: 0.08, // s: hinter der Figur reißt die Welt auf
     crackTime: 0.4,
-    pullAt: 0.72, // s: Sog packt sie
-    enterAt: 1.12, // s: im Riss
-    exitAt: 2.92, // s: Katapult hinaus
-    drop: 0.68, // s: Sprung bis zur Landung
-    retry: 0.75, // s: „Nochmal“ beginnt so kurz vor dem Ausgang
+    // Alles auf den Schlägen des Vorspiels (0,4 s je Schlag): Sog auf 2, Riss auf 3, Katapult auf 7, Landung auf 9
+    pullAt: 0.8, // s: Sog packt sie
+    enterAt: 1.2, // s: im Riss
+    exitAt: 2.8, // s: Katapult hinaus
+    drop: 0.8, // s: Sprung bis zur Landung
+    retry: 0.8, // s: „Nochmal“ beginnt so kurz vor dem Ausgang
     gateAt: 10, // m hinter der Figur
     open: 0.8, // so weit reißt er auf
     brake: 0.3, // s
@@ -638,26 +652,6 @@ export const TUNING = {
     bigHeadPokes: 10,
     bigHead: 1.75,
     logoTaps: 5,
-  },
-  /** Splitter: seltene kleine Gruppen auf dem sicheren Weg, am liebsten im Sprungbogen (Währung für die Garage). */
-  shards: {
-    max: 24, // gleichzeitig (ein Draw Call)
-    /** Nur jeder so vielte Abschnitt hat eine Gruppe, höchstens so viele Splitter; jeder zählt so viel. */
-    everyChunk: 2,
-    group: 4,
-    worth: 5,
-    radius: 0.17, // m
-    height: 0.6, // m
-    outline: 0.035, // m
-    y: 0.85, // m über der Straße (bzw. über dem Board im Sprung)
-    showFrom: 105, // m: ab hier wachsen sie heran
-    /** Einsammeln: Reichweite nach vorn, zur Seite, in der Höhe (m) – großzügig. */
-    reach: 0.8,
-    pickX: 1.25,
-    pickY: 1.35,
-    popTime: 0.28, // s
-    style: 25, // × Kombo
-    boost: 0.02,
   },
 } as const;
 

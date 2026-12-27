@@ -100,7 +100,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 
 ## 7. Run-Ablauf
 
-1. **Start:** Split steht im Titelbild und schaut dich an. Nach „Freies Spiel“ reißt hinter ihm die Welt auf (~3,6 s): Er schaut sich um, wird rückwärts hineingezogen, dreht sich im Riss nach vorn und wird mit einem Salto in die gewählte Welt katapultiert – genau bei der Landung setzt die Musik ein. „Nochmal“ und „Neustart“ zeigen nur das Ende davon (~1,4 s). Danach langsames Tempo, ein ruhiger Einstiegs-Chunk.
+1. **Start:** Split steht im Titelbild und schaut dich an. Nach „Freies Spiel“ reißt hinter ihm die Welt auf (~3,6 s): Er schaut sich um, wird rückwärts hineingezogen, dreht sich im Riss nach vorn und wird mit einem Salto in die gewählte Welt katapultiert – genau bei der Landung setzt die Musik ein. **Vorspiel:** Der Riss verschluckt die Lobby-Musik, dann führen 9 Schläge in den Song der Welt (seine Akkorde, sein Groove): Einschlag → Herzschlag → Sog → gedämpfter Groove, der immer heller wird → Wirbel → Katapult → Auftakt → Landung auf der Eins. Alle Bewegungen liegen auf diesen Schlägen. „Nochmal“ und „Neustart“ zeigen nur das Ende davon (4 Schläge). Danach langsames Tempo, ein ruhiger Einstiegs-Chunk.
 2. **Runden:** Eine Runde = 8 Abschnitte + Portal-Atempause (~60 s). Ablauf: Einstieg (leicht) → Aufbau (Riser) → Höhepunkt (schwer, volle Musik) → Portal (Musik-Pause, Ringe, Durchfahrt durch den Riss, 6 Beats) → Atempause-Abschnitt. Nach jedem Portal: schneller (+3,5 m/s), schwerere Abschnitte (ab Runde 2 auch Stufe 5), andere Himmelsfarbe, neue Song-Variation (Runde 1 Strophe, Runde 2 gebrochener Beat mit anderen Akkorden, Runde 3 Finale; danach abwechselnd, ab Runde 4 in höherer Tonart). Die Strecke wird jedes Mal neu gemischt.
 3. **Weltwechsel:** Ein riesiger, gezackter **Riss in der Welt** mit glühendem Rand und Scherben. Ablauf: Sog (man wird schneller und hineingezogen) → Eintauchen in den Riss-Raum (wie Lichtgeschwindigkeit, Lichtstreifen in allen Farben plus Weiß) → **Schweben** (gut 1 s fast Stillstand, aus Streifen werden Sterne, Musik dumpf) → der Ausgang reißt auf → **Katapult** in die neue Welt, das Tempo klingt aus. Alles gestochen scharf, keine Unschärfe-Effekte. Dann ein leichter „Atempause“-Chunk.
 4. **Spielmodi und Reihenfolge:** Startmenü mit **Freies Spiel** und **Level**. Freies Spiel: Start in einer zufälligen Welt, danach zufällige Reihenfolge (jede Welt einmal pro Durchgang, nie zweimal hintereinander), endlos weiter. Level: nur die gewählte Welt, Runde für Runde schneller, eigener Rekord pro Welt (Nexus: Boss-Level mit Bestzeit und Note statt Punkten). Kommt eine Welt erneut dran, spielt ihr Song eine andere Variation (anderer Song-Teil, später andere Tonart). **Nexus** ist das Finale: im Freien Spiel immer die letzte Welt eines Durchgangs, nie Startwelt, drei Runden am Stück.
@@ -129,7 +129,6 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 | `wallride` | Seitenwand links (Spur 0) oder rechts (Spur 2) | aus der Randspur nach außen wischen – sicher über der Straße (außer Riss-Wand) |
 | `wagon` | **Zweite Ebene:** Geisterbahn-Waggon ↔ Bonbon-Zug, 1 Spur, 2–10 Beats lang, Dach auf 2 m. Front massiv (Crash). Mit Lime-Rampe vorne fährt man aufs Dach und surft oben weiter (Ringe, Power-ups, Nachbardächer per Spurwechsel). Am Ende fällt man runter. Im Boost/nach Crash wird man hochgehoben. | Rampe nehmen, vom Dach zum Nachbardach wechseln, oder ausweichen |
 | `power` | Power-up-Kapsel (siehe unten), gern auf Dächern oder hoch in der Luft | einsammeln |
-| `shard` | Splitter: Kristalle aus der anderen Dimension, bewusst **selten** – nur in jedem zweiten Abschnitt eine kleine Gruppe von 4 auf dem bequemsten sicheren Weg | einsammeln (je 5 Punkte × Kombo, etwas Boost) |
 | `boostring` | Boost-Ring: Turbine aus zwei Lime-Bögen mit Pfeilen und Blitz in der Mitte, zerspringt beim Durchfahren. Einzeln gesetzt, nicht gestapelt | +10 % Boost |
 | `long` | **Langes Hindernis:** 1–2 Spuren, 7 m lang, schräg gebaut, kein Waggon (nichts zum Rauffahren) | Spur oder Dimension wechseln, daneben bleiben |
 | `dancer` | **Tänzer:** lustige Weltfigur, hüpft im Beat zwischen zwei Spuren; 3 Beats vorher bleibt sie auf ihrer Spur | andere Spur oder Dimension |
@@ -155,7 +154,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 
 **Gefahren-Optik:** Löcher sind echte Abgründe mit Tiefe (A: Fels und Sternenleere, B: Torte und Karamell) und leuchtendem Warnrand. Riss-Wände sind eine wirbelnde Membran in der Farbe der Zieldimension, pulsierend im Beat.
 
-Kombinationen, die Spaß machen: Riss-Wand A → Riss-Wand B direkt dahinter (Doppelwechsel) · Lücke in A über alle Spuren, Rail in B (Luftwechsel) · Boost-Ringe abwechselnd in A und B im Beat · Splitter nur in der gefährlicheren Kombination.
+Kombinationen, die Spaß machen: Riss-Wand A → Riss-Wand B direkt dahinter (Doppelwechsel) · Lücke in A über alle Spuren, Rail in B (Luftwechsel) · Boost-Ringe abwechselnd in A und B im Beat
 
 ## 9. Welten (Version 1)
 
@@ -232,13 +231,12 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 - Riser vor Riss-Wänden, Drop bei Chaos-Abschnitten.
 - Der Song ist ab der ersten Sekunde erkennbar da (kein leiser Vorlauf; Ausnahme Nexus: beginnt bewusst still).
 - Song folgt dem Run: pro Runde eigener Song-Teil (andere Akkorde, Melodie, Groove), in jeder Runde Einstieg → Aufbau mit Snare-Wirbel und Riser → Höhepunkt mit Melodie → Pause am Portal.
-- Soundeffekte (ebenfalls synthetisch): Düse (Tonhöhe = Tempo), Sprung, Dimensionssprung-Whoosh, Perfect-„Ping“, Crash, Grind-Kratzen, Splitter, Portal, Kollaps-Grollen (lauter, je näher).
+- Soundeffekte (ebenfalls synthetisch): Düse (Tonhöhe = Tempo), Sprung, Dimensionssprung-Whoosh, Perfect-„Ping“, Crash, Grind-Kratzen, Portal, Kollaps-Grollen (lauter, je näher).
 
 ## 12. Punkte & Fortschritt
 
 - **Score** = Distanz (m) + Style (Tricks, Grinds, Near Misses, Perfect Shifts) × Kombo.
 - **Rekorde:** bester Score, weiteste Distanz, weiteste Welt – lokal gespeichert.
-- **Splitter:** werden gesammelt, geben Punkte und etwas Boost und werden gezählt. Zurzeit kauft man damit nichts.
 - **Umkleide:** 8 Anzüge (Farben beider Körperhälften, Augen, Schal), 6 Köpfe (Zipfel, Katze, Hörner, Kopfhörer, Hase, Krone), 6 Boards (Form) – **alles von Anfang an frei**. Düsen und Brettkante behalten immer die Farbe der Dimension (Spielsignal), die Trefferfläche ist bei allen Boards gleich.
 - Neue Welten erscheinen im Startbildschirm, sobald man sie einmal erreicht hat (Anzeige „entdeckt“).
 
@@ -246,11 +244,11 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 
 | Screen | Inhalt |
 | --- | --- |
-| Start | Figur auf schwebendem Board in der Startwelt, „Freies Spiel“, Rekord, Splitter, Knöpfe Welten / Surfer (später Einstellungen) |
+| Start | Figur auf schwebendem Board in der Startwelt, „Freies Spiel“, Rekord, Knöpfe Welten / Surfer (später Einstellungen) |
 | Tutorial (nur erster Run) | 3 Mini-Abschnitte mit Zeitlupe: wischen (Spur), tippen (Dimension), wischen hoch (Sprung). Läuft im echten Spiel, kein separates Menü |
 | HUD | oben: Kollaps-Leiste + Distanz · rechts: Kombo · unten: Boost-Leiste. Safe Areas beachten |
-| Pause | Pause-Knopf oder bei App-Wechsel automatisch; Weiter (auch: irgendwo tippen) / Neustart / Hauptmenü. Punkte und Splitter zählen auch beim Aufhören |
-| Game Over | erscheint < 1 s nach dem Kollaps: Score, Distanz, Welt, Splitter, neuer Rekord? · **großer „Nochmal“-Button** (1 Tipp → sofort neuer Run) |
+| Pause | Pause-Knopf oder bei App-Wechsel automatisch; Weiter (auch: irgendwo tippen) / Neustart / Hauptmenü. Punkte zählen auch beim Aufhören |
+| Game Over | erscheint < 1 s nach dem Kollaps: Score, Distanz, Welt, neuer Rekord? · **großer „Nochmal“-Button** (1 Tipp → sofort neuer Run) |
 | Surfer (Umkleide) | Anzug, Kopf, Board: oben die echte Figur (mit dem Finger drehbar), unten Karten. Antippen = anziehen |
 | Einstellungen | Musik / Effekte Lautstärke, Lichtblitze reduzieren, Kamerazittern aus, Grafikqualität (Auto / Hoch / Spar) |
 

@@ -37,8 +37,7 @@ src/
     PlayerModel.ts        Figur + Board aus Primitiven
   world/
     Track.ts              Fahrbahn-Segmente, Recycling, Kurven/Roll
-    Spawner.ts            Chunks auswählen, Items in Welt setzen, Splitter-Spur legen (Weg aus Chunk.ts routeJob, häppchenweise, gespeichert)
-    ShardField.ts         Splitter: 1 Draw Call, Bewegung im Shader
+    Spawner.ts            Chunks auswählen, Items in Welt setzen
     Gates.ts              Takt-Tore am Abschnittsanfang (Bau je Welt: worlds/gates.ts)
     ChunkLibrary.ts       lädt und indiziert alle Chunks
     BossRig.ts            Endgegner-Figur: Arme, Attacken, Augenstrahl, Besiegt-Szene (nur Optik)
@@ -65,13 +64,14 @@ src/
   audio/
     AudioEngine.ts        Ton freischalten, Wächter, Lautstärken
     Lobby.ts              Menümusik (einmal vorgerechnet, dann Schleife)
+    LeadIn.ts             Vorspiel zur Startanimation (je Song vorgerechnet)
     BeatClock.ts          Tone.Transport, aktueller Beat, Zeit bis Beat X
     Music.ts              Songs A/B pro Welt, Crossfade
     Sfx.ts                synthetische Effekte
   ui/
     ui.css  Hud.ts  Screens.ts  Closet.ts   HTML-Overlay über dem Canvas
   save/
-    Save.ts               localStorage: Rekorde, Splitter, Aussehen, Einstellungen
+    Save.ts               localStorage: Rekorde, Aussehen, Einstellungen
   debug/
     Debug.ts              URL-Parameter, FPS-Anzeige
   content/
@@ -160,6 +160,8 @@ Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 - Im Riss wird die Welt getauscht und die Strecke schon aufgebaut, um den Restweg nach hinten verschoben. Bei der Landung liegt alles genau wie beim Beat 0 eines direkten Starts.
 - Schweres Vorbauen (Geometrie, Fairness-Prüfung der Abschnitte) läuft in Häppchen über `prepQueue`; während der Riss aufgeht, kommt die gewählte Welt zuerst dran.
 
+- Vorspiel (`audio/LeadIn.ts`): je Song vorab mit `OfflineAudioContext` gerechnet, unabhängig von Tone.js, darum auch beim allerersten Tippen hörbar. Seine Audio-Uhr treibt die Animation (`Intro.follow`); 0,6 s vor der Landung wird der Song mit `Music.start(…, at)` genau auf die Landung gestellt. Zeiten in `TUNING.intro` immer auf ganzen Schlägen (0,4 s) halten, ein Test prüft das.
+
 ## Figur umziehen
 
 - `PlayerModel.dress(look)` tauscht nur Geometrien; die Zahl und Reihenfolge der Objekte bleibt gleich, weil das Zweite Ich die Figur Teil für Teil kopiert.
@@ -189,8 +191,7 @@ Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 ## Speicher (localStorage, Schlüssel `portalSurfer.v1`)
 
 ```ts
-{ bestScore, bestDistance, furthestWorld, shards,
-  look: { suit, hood, board }, tutorialDone, settings: { music, sfx, reduceFlashes, noShake, quality } }
+{ bestScore, bestDistance, furthestWorld,   look: { suit, hood, board }, tutorialDone, settings: { music, sfx, reduceFlashes, noShake, quality } }
 ```
 
 Versioniert; bei unbekannter Version Standardwerte.
@@ -239,7 +240,7 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `seesaw=0` | Wüsten-Wippe wird als Wand in der Mitte + Hürde auf der tiefen Seite gesetzt |
 | `trap=0` | Dschungel-Stachelfalle wird als Wände auf den hohen Spuren + Hürde auf der Sprung-Spur gesetzt |
 | `claw=0` | Nexus-Krallenschlag wird als Wände gesetzt |
-| `shards=0` | Keine Splitter-Spur |
+| `leadin=0` | Vorspiel zur Startanimation aus |
 | `gates=0` | Keine Takt-Tore |
 | `boss=0` | Nexus ohne Endgegner-Leiste und Bosskampf |
 | `laser=0`, `meteor=0` | Augenstrahl bzw. Meteore werden als Wände gesetzt |

@@ -53,7 +53,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [x] `BeatClock` als Zeitquelle für Spawner und Perfect-Fenster
 - [x] Song der Kürbis-Nacht in Version A und B, Crossfade beim Sprung
 - [x] Riser vor Riss-Wänden
-- [x] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Kollaps, Grind, Boost, Ringe, Tricks, Splitter ✓)
+- [x] Soundeffekte (Düse, Sprung, Whoosh, Perfect, Crash, Kollaps, Grind, Boost, Ringe, Tricks ✓)
 - [x] Kombo-System (vorgezogen in M3), Boost-Leiste, Boost zünden (Wischen runter), Musik-Drop beim Boost
 - [x] Tricks in der Luft, Grind auf Rails, Near Miss – Trick-Varianten Schraube + Kickflip, Ketten, Rampen-Sprünge (Grab folgt mit der richtigen Figur in M5)
 - [x] Runden mit Portal: Schwierigkeit und Tempo steigen, Song-Variation pro Runde, Song-Abschnitte (Einstieg, Aufbau, Höhepunkt, Pause)
@@ -133,7 +133,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - [x] Lobby-Musik
 - [ ] Startbildschirm: entdeckte Welten
 - [ ] Tutorial im ersten Run (Vorstufe da: „TIPPEN!“-Hinweis bei den ersten 3 erzwungenen Wechseln)
-- [x] Splitter: Spur auf dem sicheren Weg, Ton im Akkord der Musik, Zähler, gespeichert
+- [x] Vorspiel im Takt, das in den Song der Welt führt
 - [x] Umkleide „Surfer“: 8 Anzüge, 6 Köpfe, 6 Boards – alles frei
 - [ ] Einstellungen (Lautstärke, Lichtblitze, Kamerazittern, Qualität)
 - [x] Pause bei App-Wechsel (Pause-Bildschirm, Tippen → Countdown 3-2-1, Pause-Knopf oben links)
@@ -308,10 +308,11 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 27.12.2026: Licht-Tunnel ersetzt (Nutzer: „unscharf, billig“): Riss in der Welt, innen bunte Lichtgeschwindigkeit, Tempo schnell → fast Stillstand → Katapult. Portal kommt dafür schon bei Beat 10 statt 12, zwei Boost-Ringe weniger.
 - 27.12.2026: Titelbild: die Figur dreht sich nicht mehr im Kreis, sie schaut den Spieler an.
 - 27.12.2026: Texte entfernt (Nutzer): BOOST!, großer Power-up-Name (kleiner oben rechts bleibt), WALLRIDE!, KONTER ×N, ER WANKT!, HIGH FIVE!, QUAK!. PERFECT ab ×4 bleibt.
+- 27.12.2026: Splitter komplett entfernt (Wunsch des Nutzers): Sammelobjekte, Zähler, Anzeige, Spielstand. Ersetzt alle früheren Splitter-Entscheidungen.
+- 27.12.2026: Start war stumm bis zur Landung: jetzt Vorspiel von 9 Schlägen je Welt, Animation liegt auf den Schlägen (Länge gleich geblieben).
 
 ## Offene Fragen
 
-- [ ] Wofür sind die Splitter da, jetzt wo die Umkleide frei ist? (geben zurzeit nur Punkte und Boost)
 - [ ] Endgültiger Name der Figur (Arbeitsname „Split“)
 - [ ] Endgültiger Spielname (Arbeitstitel „Portal Surfer“)
 - [ ] Backdrop-Bilder: erstellt der Nutzer mit ChatGPT/Gemini (2–3 Ebenen pro Dimension, freigestellt, Hochformat)

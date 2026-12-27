@@ -40,6 +40,13 @@ export class Intro {
     return area(this.knots, t);
   }
 
+  /** Dem Vorspiel folgen: Zeitschritt sanft strecken oder stauchen, bis Bild und Ton übereinander liegen. */
+  follow(dt: number, music: number | null): number {
+    if (music === null) return dt;
+    const F = TUNING.leadIn;
+    return dt * Math.min(F.maxRate, Math.max(F.minRate, 1 + (music - this.t) * F.follow));
+  }
+
   /** Einen Schritt weiter; Rückgabe = Weg in diesem Schritt (m). */
   step(dt: number): number {
     const from = this.travel(this.t);

@@ -283,8 +283,6 @@ export class Music {
   private level = 0;
   private wasBreak = false;
   private combo = 1;
-  /** Töne des laufenden Akkords (hoch), damit Effekte zur Musik passen. */
-  chordNow: readonly string[] | null = null;
   private playing = false;
 
   constructor(
@@ -898,8 +896,8 @@ export class Music {
     return this.Tone.getContext().state === 'running';
   }
 
-  /** offset: Startposition in Sekunden (falls der Run schon läuft). */
-  start(dim: 'A' | 'B', offset = 0): void {
+  /** offset: Startposition in Sekunden (falls der Run schon läuft; negativ = erst später). at: genaue Audio-Zeit des ersten Schlags. */
+  start(dim: 'A' | 'B', offset = 0, at?: number): void {
     this.level = 0;
     this.wasBreak = false;
     this.combo = 1;
@@ -913,7 +911,7 @@ export class Music {
     this.armGains();
     this.playing = true;
     this.pausedAt = null;
-    this.align(offset);
+    this.align(offset, at);
     for (const r of this.racks.values()) {
       r.A.reset();
       r.B.reset();
@@ -967,11 +965,11 @@ export class Music {
   }
 
   /** Songposition offset (s) auf die aktuelle Audio-Uhr legen. */
-  private align(offset: number): void {
+  private align(offset: number, at?: number): void {
     this.waiting = !this.running();
     const now = this.Tone.immediate();
     this.gainBase = now;
-    this.startTime = now + 0.03 - offset;
+    this.startTime = at ?? now + 0.03 - offset;
     this.nextIndex = Math.max(0, Math.ceil((offset - 0.03) / this.stepDur));
     this.nextTime = this.startTime + this.nextIndex * this.stepDur;
   }
@@ -1197,7 +1195,6 @@ export class Music {
     const L = B ? 4 : this.danger > 0.6 && !(nx && nx.stage >= 4) ? Math.min(this.level, 2) : this.level;
     const chord = P.chords[cb];
     const bass = P.bassNotes[cb];
-    this.chordNow = P.chordsUp2[cb];
     const lastBar = cb === 7;
     const drive = src.drive === true && L >= 4 && !brk;
 

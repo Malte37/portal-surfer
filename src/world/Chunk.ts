@@ -2,9 +2,9 @@
 import { TUNING } from '../config/tuning';
 import type { DimTag } from './Collision';
 
-export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw' | 'long' | 'dancer' | 'sweep' | 'laser' | 'cut' | 'wave' | 'meteor' | 'strike' | 'shard';
+export type ChunkItemType = 'low' | 'wall' | 'gap' | 'riftwall' | 'mover' | 'tentacle' | 'wagon' | 'ramp' | 'rail' | 'ring' | 'power' | 'portal' | 'wallride' | 'gear' | 'marble' | 'seesaw' | 'trap' | 'claw' | 'long' | 'dancer' | 'sweep' | 'laser' | 'cut' | 'wave' | 'meteor' | 'strike';
 /** Bonus-Elemente: keine Gefahr, zählen nicht als Hindernis-Ereignis. */
-export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'shard', 'strike'];
+export const BONUS_TYPES: readonly ChunkItemType[] = ['ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'strike'];
 
 export interface ChunkItem {
   beat: number;
@@ -16,8 +16,6 @@ export interface ChunkItem {
   length?: number;
   /** ring: hoch in der Luft (nur mit Sprung erreichbar). */
   high?: boolean;
-  /** shard: Höhe über der Straße (m), z. B. im Sprungbogen. */
-  height?: number;
   /** ring: über einer Rail (Höhe der Rail kommt dazu). */
   onRail?: boolean;
   /** ring: an der Seitenwand (nur beim Wandfahren erreichbar). */
@@ -43,7 +41,7 @@ export interface ChunkDef {
   items: ChunkItem[];
 }
 
-const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'gear', 'marble', 'seesaw', 'trap', 'claw', 'long', 'dancer', 'sweep', 'laser', 'cut', 'wave', 'meteor', 'strike', 'shard'];
+const TYPES: readonly ChunkItemType[] = ['low', 'wall', 'gap', 'riftwall', 'mover', 'tentacle', 'wagon', 'ramp', 'rail', 'ring', 'power', 'portal', 'wallride', 'gear', 'marble', 'seesaw', 'trap', 'claw', 'long', 'dancer', 'sweep', 'laser', 'cut', 'wave', 'meteor', 'strike'];
 /** Mindestabstand (Beats) zwischen zwei Hindernis-Ereignissen je Schwierigkeit – Zeit zum Vorausschauen. */
 export const MIN_GAP_BEATS: Record<number, number> = { 1: 2, 2: 1.5, 3: 1.5, 4: 1, 5: 1 };
 /**
@@ -187,7 +185,7 @@ export function validateChunk(c: ChunkDef): string[] {
       if (c.items.some((o) => o.type === 'wagon' || o.type === 'wallride' || o.type === 'rail')) e.push(`${p}: nicht mit Waggon, Rail oder Seitenwand`);
     }
     if (it.type === 'ring' && it.wall && (it.lanes?.[0] === 1 || it.high || it.onRail || it.deck)) e.push(`${p}: Wand-Ring nur links/rechts, ohne high/onRail/deck`);
-    if ((it.type === 'rail' || it.type === 'ring' || it.type === 'tentacle' || it.type === 'power' || it.type === 'shard' || it.type === 'strike') && it.lanes?.length !== 1) e.push(`${p}: genau eine Spur`);
+    if ((it.type === 'rail' || it.type === 'ring' || it.type === 'tentacle' || it.type === 'power' || it.type === 'strike') && it.lanes?.length !== 1) e.push(`${p}: genau eine Spur`);
     if (it.type === 'ramp' && it.beat < 3) e.push(`${p}: Rampe frühestens ab Beat 3 (Anlauf)`);
     if (it.type === 'mover') {
       if (it.lanes?.length !== 1) e.push(`${p}: mover hat genau eine Spur`);
@@ -327,34 +325,32 @@ function wagonStep(c: ChunkDef, prevDeck: 0 | 1, lane: number, sameLane: boolean
   return null;
 }
 
-type Move = 'stay' | 'lane' | 'jump' | 'wall' | 'shift';
-
 const stateKey = (s: SimState): number => ((((((s.lane * 2 + s.dim) * 8 + s.air) * 2 + s.big) * 2 + s.rail) * 2 + s.deck) * 2 + s.wall) * 3 + Math.min(s.sinceShift, 2);
 
 /** Alle kollisionsfreien Folgezustände nach einem Halb-Beat (Schritt k → k + 1). */
-function expand(c: ChunkDef, s: SimState, k: number, visit: (n: SimState, move: Move) => void): void {
+function expand(c: ChunkDef, s: SimState, k: number, visit: (n: SimState) => void): void {
   const beat = (k + 1) / STEPS_PER_BEAT;
   // Höchstens eine Aktion pro Halb-Beat (realistische Reaktion)
-  const options: [SimState, Move][] = [[{ ...s }, 'stay']];
+  const options: SimState[] = [{ ...s }];
   if (s.wall) {
     // An der Wand: abspringen (landet konservativ sofort in der Randspur) oder Dimension wechseln
-    options.push([{ ...s, wall: 0, air: 0 }, 'wall']);
+    options.push({ ...s, wall: 0, air: 0 });
   } else {
-    if (s.lane > 0) options.push([{ ...s, lane: s.lane - 1 }, 'lane']);
-    if (s.lane < 2) options.push([{ ...s, lane: s.lane + 1 }, 'lane']);
-    if (s.air === 0) options.push([{ ...s, air: JUMP_STEPS + 1, big: 0, rail: 0 }, 'jump']);
+    if (s.lane > 0) options.push({ ...s, lane: s.lane - 1 });
+    if (s.lane < 2) options.push({ ...s, lane: s.lane + 1 });
+    if (s.air === 0) options.push({ ...s, air: JUMP_STEPS + 1, big: 0, rail: 0 });
     // Von der Randspur nach außen wischen: an die Wand (auch aus der Luft)
-    if (s.lane !== 1 && !s.deck && wallAt(c, s.lane, s.dim, k / STEPS_PER_BEAT)) options.push([{ ...s, wall: 1, air: 0, big: 0, rail: 0 }, 'wall']);
+    if (s.lane !== 1 && !s.deck && wallAt(c, s.lane, s.dim, k / STEPS_PER_BEAT)) options.push({ ...s, wall: 1, air: 0, big: 0, rail: 0 });
   }
-  if (s.sinceShift >= SHIFT_GAP_STEPS) options.push([{ ...s, dim: s.dim === 0 ? 1 : 0, sinceShift: 0 }, 'shift']);
-  for (const [o, move] of options) {
+  if (s.sinceShift >= SHIFT_GAP_STEPS) options.push({ ...s, dim: s.dim === 0 ? 1 : 0, sinceShift: 0 });
+  for (const o of options) {
     const air = Math.max(0, o.air - 1);
     const n: SimState = { lane: o.lane, dim: o.dim, air, big: air > 0 ? o.big : 0, rail: 0, deck: 0, wall: 0, sinceShift: Math.min(o.sinceShift + 1, 2) };
     // Seitenwand: sicher vor allem außer der Riss-Wand; endet sie (oder fehlt in der Dimension), fällt man in die Randspur
     if (o.wall && wallAt(c, n.lane, n.dim, beat)) {
       if (riftAt(c, n.dim, beat)) continue;
       n.wall = 1;
-      visit(n, move);
+      visit(n);
       continue;
     }
     // Waggons: zweite Ebene
@@ -364,7 +360,7 @@ function expand(c: ChunkDef, s: SimState, k: number, visit: (n: SimState, move: 
     n.air = ws.air;
     if (n.deck) {
       if (riftAt(c, n.dim, beat)) continue;
-      visit(n, move);
+      visit(n);
       continue;
     }
     // Rail: nur durch Landung draufkommen (oder drauf bleiben: gleiche Spur, gleiche Dimension)
@@ -381,7 +377,7 @@ function expand(c: ChunkDef, s: SimState, k: number, visit: (n: SimState, move: 
     // Rail ist massiv: wer am Boden dagegen fährt, crasht – man muss draufspringen
     if (n.air === 0 && n.rail === 0 && railAt(c, n.lane, n.dim, beat)) continue;
     if (blockedAt(c, n.lane, n.dim, n.air > 0, beat, n.big === 1, n.rail === 1)) continue;
-    visit(n, move);
+    visit(n);
   }
 }
 
@@ -412,134 +408,6 @@ export function checkStrikes(c: ChunkDef): string[] {
     for (const d of [0, 1] as const) if (!solvableFrom(c, lane, d, gates)) e.push(`nicht alle Konter-Tore erreichbar ab Spur ${lane}, Dimension ${d === 0 ? 'A' : 'B'}`);
   }
   return e;
-}
-
-// ---------- Splitter-Spur: der bequemste sichere Weg ----------
-
-/** Ein Splitter: Takt im Abschnitt, Spur, Höhe über der Straße (m), auf dem Waggondach? */
-export interface RouteShard {
-  beat: number;
-  lane: number;
-  height: number;
-  deck: boolean;
-}
-export interface Route {
-  shards: RouteShard[];
-  /** Zustand am Ende (Start für den nächsten Abschnitt). */
-  lane: number;
-  dim: 0 | 1;
-}
-
-interface Node {
-  s: SimState;
-  cost: number;
-  prev: Node | null;
-  /** Schritt, in dem der laufende Sprung begann (−1 = am Boden). */
-  jumpAt: number;
-}
-
-/** So lange (Beats) vor einem Hindernis soll man schon in der richtigen Spur sein. */
-const EARLY = 1.5;
-
-/**
- * Bequemster Weg durch den Abschnitt (wenige und frühe Aktionen) und die Splitter darauf.
- * Die Spur ist ein Wegweiser: Sie liegt nie dort, wo in einer der beiden Dimensionen gleich ein Hindernis kommt.
- */
-export function shardRoute(c: ChunkDef, lane: number, dim: 0 | 1): Route {
-  const job = routeJob(c, lane, dim);
-  for (;;) {
-    const r = job.next();
-    if (r.done) return r.value;
-  }
-}
-
-/** Dieselbe Rechnung in kleinen Häppchen (< 1 ms), damit im Spiel kein Bild hängen bleibt. */
-export function* routeJob(c: ChunkDef, lane: number, dim: 0 | 1): Generator<void, Route> {
-  const total = c.beats * STEPS_PER_BEAT;
-  let cur = new Map<number, Node>([[0, { s: { lane, dim, air: 0, big: 0, rail: 0, deck: 0, wall: 0, sinceShift: 2 }, cost: 0, prev: null, jumpAt: -1 }]]);
-  const soon = (l: number, d: 0 | 1, beat: number, air: boolean): boolean => {
-    for (let b = beat; b <= beat + EARLY + 1e-9; b += 0.5) if (blockedAt(c, l, d, air, b)) return true;
-    return false;
-  };
-  for (let k = 0; k < total; k++) {
-    if (k % 6 === 5) yield;
-    const next = new Map<number, Node>();
-    const beat = k / STEPS_PER_BEAT;
-    for (const node of cur.values()) {
-      const s = node.s;
-      expand(c, s, k, (n, move) => {
-        let cost = node.cost + n.rail * 3 + n.wall * 3 + n.deck * 0.15 + (move === 'wall' ? 3 : 0);
-        if (move === 'lane') cost += 1 + (soon(s.lane, s.dim, beat + 0.5, s.air > 0) ? 0.8 : 0) + (s.air > 0 ? 0.5 : 0);
-        else if (move === 'jump') cost += 1.4;
-        else if (move === 'shift') cost += 3;
-        const key = stateKey(n);
-        const old = next.get(key);
-        if (old && old.cost <= cost + 1e-9) return;
-        next.set(key, { s: n, cost, prev: node, jumpAt: move === 'jump' ? k : n.air > 0 ? node.jumpAt : -1 });
-      });
-    }
-    if (next.size === 0) return { shards: [], lane, dim };
-    cur = next;
-  }
-  yield;
-  let best: Node | null = null;
-  for (const n of cur.values()) if (!best || n.cost < best.cost - 1e-9) best = n;
-  const end = best!.s;
-  const shards: RouteShard[] = [];
-  const T = TUNING.jump.airTime / (60 / TUNING.chunk.bpm);
-  const busy = (l: number, b: number): boolean =>
-    c.items.some((it) => BONUS_TYPES.includes(it.type) && it.type !== 'rail' && (it.lanes?.includes(l) ?? false) && Math.abs(it.beat - b) < (it.type === 'ramp' ? 1 : 0.5));
-  for (let n: Node | null = best, k = total; n && k > 0; n = n.prev, k--) {
-    const s = n.s;
-    const beat = k / STEPS_PER_BEAT;
-    if (beat >= c.beats || k % 8 === 7 || s.rail || s.wall || s.big) continue;
-    // Beim Runterfallen vom Dach und in der Rampe zum Dach passt keine feste Höhe
-    if (s.air > 0 && n.jumpAt < 0) continue;
-    if (s.deck && (wagonAt(c, s.lane, beat - 1) === null || wagonAt(c, s.lane, beat + 0.5) === null)) continue;
-    if (busy(s.lane, beat)) continue;
-    // Nicht in ein Hindernis hineinführen, das nur in der anderen Dimension steht (Riss-Wände gelten für alle Spuren)
-    let trap = false;
-    if (!s.deck) {
-      for (let b = beat - 0.5; b <= beat + 2 + 1e-9 && !trap; b += 0.5) {
-        trap = !riftAt(c, s.dim === 0 ? 1 : 0, b) && blockedAt(c, s.lane, s.dim === 0 ? 1 : 0, false, b) && !blockedAt(c, s.lane, s.dim, false, b);
-      }
-    }
-    if (trap) continue;
-    const t = n.jumpAt >= 0 ? Math.min(1, (beat - n.jumpAt / STEPS_PER_BEAT) / T) : 0;
-    shards.push({ beat, lane: s.lane, height: 4 * TUNING.jump.height * t * (1 - t), deck: s.deck === 1 });
-  }
-  shards.reverse();
-  return { shards, lane: end.lane, dim: end.dim };
-}
-
-/**
- * Aus dem ganzen Weg nur EINE kleine Gruppe: am liebsten der Bogen über ein Hindernis, sonst auf dem Waggondach,
- * sonst eine kurze Reihe in der Spur, in die man gerade wechseln muss.
- */
-export function shardGroup(all: readonly RouteShard[]): RouteShard[] {
-  const N = TUNING.shards.group;
-  const run = (i: number, ok: (s: RouteShard) => boolean): number => {
-    let n = 0;
-    while (n < N && i + n < all.length && ok(all[i + n]) && all[i + n].lane === all[i].lane && (n === 0 || all[i + n].beat - all[i + n - 1].beat < 0.51)) n++;
-    return n;
-  };
-  let best = -1;
-  let len = 0;
-  let score = 0;
-  for (let i = 0; i < all.length; i++) {
-    const s = all[i];
-    const air = s.height > 0.3 && !(i > 0 && all[i - 1].height > 0.3);
-    const fresh = i > 0 && all[i - 1].lane !== s.lane;
-    const kind = air ? 3 : s.deck ? 2 : fresh ? 1.5 : 1;
-    const n = run(i, air ? (o) => o.height > 0.3 : s.deck ? (o) => o.deck : (o) => o.height <= 0.3 && !o.deck);
-    const v = n < 2 ? 0 : kind * 10 + n;
-    if (v > score) {
-      score = v;
-      best = i;
-      len = n;
-    }
-  }
-  return best < 0 ? [] : all.slice(best, best + len);
 }
 
 /**

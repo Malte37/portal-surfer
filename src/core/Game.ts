@@ -28,7 +28,6 @@ import { Spawner } from '../world/Spawner';
 import { ALL_CHUNKS, ChunkLibrary, isFair } from '../world/ChunkLibrary';
 import { isFinale, roleOf, roundAtBeat, roundStartBeat, CHUNKS_PER_ROUND, PORTAL_SLOT } from '../world/RunPlan';
 import type { ChunkItem } from '../world/Chunk';
-import { ShardField } from '../world/ShardField';
 import { Gates } from '../world/Gates';
 import { Ducks } from '../world/Ducks';
 import { Counters } from '../world/Counters';
@@ -86,10 +85,7 @@ export class Game {
   private readonly track: Track;
   private readonly obstacles: ObstacleField;
   private readonly pickups = new PickupField(this.world);
-  private readonly shards = new ShardField(this.world);
   private readonly gates: Gates;
-  /** Splitter in diesem Run. */
-  private shardCount = 0;
   private readonly boost = new Boost();
   private readonly pickProbe: PickupProbe = { lane: 1, y: 0, airborne: false, prevY: 0, vy: 0, lift: false };
   private readonly powers = new Powers();
@@ -125,6 +121,8 @@ export class Game {
   private readonly ride = new RiftRide();
   private readonly rift = new Rift();
   private rideOffset = 0;
+  /** Der Song steht schon auf dem ersten Schlag bereit (Vorspiel lief). */
+  private songCued = false;
   private riftStage = 0;
   private readonly bufSize = new THREE.Vector2();
   /** Zuletzt angekündigte Welt (Popup mit Weltnamen beim ersten Betreten). */
@@ -258,7 +256,6 @@ export class Game {
       DEBUG.chunk,
     );
 
-    this.spawner.trail = DEBUG.shards;
     if (DEBUG.boss) this.spawner.bossRound = (round) => (this.plan.at(round) === this.world && this.boss.active && !this.boss.alive ? -2 : this.plan.bossRound(round));
     this.gates = new Gates(this.world, this.obstacles.skinMaterialBoth);
     this.spawner.onChunk = (sc, ahead) => {
@@ -284,7 +281,7 @@ export class Game {
 
     this.sparks.setColor(0xffc23a);
     scene.add(this.sparks.mesh);
-    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.shards.mesh, this.gates.root, this.strikes.root, this.counters.root, this.ducks.mesh, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh, this.trail.mesh);
+    scene.add(this.track.root, this.obstacles.root, this.pickups.root, this.gates.root, this.strikes.root, this.counters.root, this.ducks.mesh, this.shadow, this.model.root, this.speedLines.mesh, this.jets.mesh, this.trail.mesh);
     scene.add(this.backdrop.sky, this.backdrop.skyline, this.scenery.root, this.bossRig.root, ...this.bossRig.worldParts);
     this.ambient = new Ambient(this.world.A.edge, this.world.B.edge);
     scene.add(this.ambient.points, this.groundFog.mesh);
@@ -322,14 +319,14 @@ export class Game {
 
     // Audio: Tone.js und Lobby-Musik im Hintergrund vorbereiten, bei jeder Berührung freischalten/fortsetzen
     setTimeout(() => this.audio.preload(), 300);
-    setTimeout(() => this.audio.lobby.prepare(), 500);
+    setTimeout(() => void this.audio.lobby.prepare().then(() => this.audio.leadIn.prepare()), 500);
     this.audio.listen();
     root.addEventListener('pointerdown', () => (this.touchedAt = performance.now()), { capture: true });
     window.addEventListener('resize', () => (this.pauseDraws = 3));
     this.audio.setVolumes(this.save.data.settings.music, this.save.data.settings.sfx);
     this.clock.setSource(() => this.audio.music?.time() ?? null);
     this.audio.onReady = () => {
-      this.audio.music!.syncSource = () => this.clock.time;
+      this.audio.music!.syncSource = () => (this.state === 'intro' ? -this.intro.left : this.clock.time);
       // Jede Welt hat ihren Song; Teil richtet sich nach dem wievielten Besuch
       this.audio.music!.songFor = (round) => ({ id: this.plan.at(round).id, visit: this.plan.visit(round), boss: Math.max(0, this.plan.bossRound(round)) });
       // Erster Run: Musik setzt an der aktuellen Stelle ein
@@ -449,6 +446,7 @@ export class Game {
   /** Alle Dauertöne und die Spielmusik beenden. */
   private silence(fade?: number): void {
     const { sfx, music } = this.audio;
+    this.audio.leadIn.stop();
     sfx?.stopRiser();
     sfx?.setJet(0, false);
     sfx?.setGrind(false);
@@ -460,7 +458,7 @@ export class Game {
     this.hud.setHint(false, '#fff');
   }
 
-  /** Ergebnis eintragen (Rekord, Splitter). Boss-Level: keine Punkte-Rekorde. */
+  /** Ergebnis eintragen (Rekord). Boss-Level: keine Punkte-Rekorde. */
   private bank(): boolean {
     if (this.bossLevel) {
       this.save.write();
@@ -529,7 +527,7 @@ export class Game {
       const fight = this.bossLevel ? { phase: this.phaseTitle(), left: this.boss.hp, hits: this.boss.hits, offered: this.boss.offered, time: this.boss.time } : undefined;
       const record = this.bank();
       this.screens.showGameOver(
-        { score, distance: this.distance, world: `${this.mode === 'level' ? 'Level ' : ''}${this.world.name} · Runde ${this.round + 1}`, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo, shards: this.shardCount, fight },
+        { score, distance: this.distance, world: `${this.mode === 'level' ? 'Level ' : ''}${this.world.name} · Runde ${this.round + 1}`, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo, fight },
         ...this.overButtons(),
       );
     }
@@ -555,7 +553,7 @@ export class Game {
     this.launch(true);
   }
 
-  /** Startmenü zeigen (Rekorde und Splitter aktuell). */
+  /** Startmenü zeigen (Rekorde aktuell). */
   private showMenu(): void {
     this.screens.onPoke = DEBUG.eggs ? (n) => this.pokeHero(n) : null;
     this.screens.onCloset = () => {
@@ -563,7 +561,7 @@ export class Game {
       this.closet.show();
     };
     this.screens.showTitle(
-      { freeBest: this.save.data.bestScore, shards: this.save.data.shards, upcoming: UPCOMING_WORLDS, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, nameB: w.nameB, best: this.save.best(w.id), color: hex(w.A.edge), colorB: hex(w.B.edge), note: w.boss ? this.bossNote() : undefined })) },
+      { freeBest: this.save.data.bestScore, upcoming: UPCOMING_WORLDS, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, nameB: w.nameB, best: this.save.best(w.id), color: hex(w.A.edge), colorB: hex(w.B.edge), note: w.boss ? this.bossNote() : undefined })) },
       (world) => {
         this.audio.sfx?.uiClick();
         this.mode = world ? 'level' : 'free';
@@ -606,7 +604,6 @@ export class Game {
   private clearField(): void {
     this.obstacles.clear();
     this.pickups.clear();
-    this.shards.clear();
     this.gates.clear();
     this.strikes.clear();
     this.counters.clear();
@@ -641,20 +638,23 @@ export class Game {
 
   /** Lauf starten: mit Portal-Animation (short = schon im Tunnel) oder – Debug – sofort. */
   private launch(short: boolean): void {
-    this.audio.lobby.set(false, short ? undefined : TUNING.intro.exitAt);
     this.stopRide();
+    this.songCued = false;
     if (!DEBUG.intro || !DEBUG.rift || DEBUG.round > 0) {
       this.trail.reset();
+      this.audio.lobby.set(false);
       this.prepareRun();
       this.beginRun();
       return;
     }
+    this.audio.lobby.set(false, TUNING.leadIn.lobbySuck, true);
     this.state = 'intro';
     this.gfx.quality.settle();
     this.riftStage = 0;
     this.round = this.hue = 0;
     const I = this.intro;
     I.begin(short, this.chunkSpeed(0));
+    if (DEBUG.leadIn) this.audio.leadIn.cue(this.plan.at(0).id, I.t);
     const cam = this.gfx.camera;
     const from = this.introCam;
     from.pos.copy(cam.position);
@@ -708,7 +708,6 @@ export class Game {
     this.obstacles.cameraX = this.gfx.camera.position.x;
     this.obstacles.advance(dz, dt);
     this.pickups.advance(dz);
-    this.shards.advance(dz, dt, 0, 0, false);
     this.gates.advance(dz);
     this.strikes.advance(dz, dt, -1);
     this.strikes.missed = 0;
@@ -718,7 +717,15 @@ export class Game {
     const I = this.intro;
     const V = TUNING.intro;
     const before = I.phase;
-    const dz = I.step(dt);
+    // Das Vorspiel gibt den Takt vor; kurz vor der Landung wird der Song genau auf den ersten Schlag gestellt
+    const lead = this.audio.leadIn;
+    lead.update(I.t);
+    const heard = lead.time();
+    if (!this.songCued && heard !== null && this.riftStage >= 3 && I.left <= TUNING.leadIn.cue && this.audio.music) {
+      this.songCued = true;
+      this.audio.music.start(this.dim.active, -I.left, lead.landing);
+    }
+    const dz = I.step(I.follow(dt, heard));
     const now = I.phase;
     this.speed = I.speed;
     // Vor dem Eintauchen die gewählte Welt fertig bauen (ein Teil pro Bild)
@@ -827,8 +834,6 @@ export class Game {
     this.missRow = 0;
     this.heldPortal.item = null;
     this.perfectSlowmo = this.victoryIn = this.bossSlow = 0;
-    this.shardCount = 0;
-    this.hud.setShards(0);
     this.boost.reset(DEBUG.boost);
     this.boss.reset();
     this.bossPopup = 0;
@@ -866,7 +871,8 @@ export class Game {
     this.hud.setBoost(this.boost.value, false, false);
     this.hud.show(true);
     this.showBoss();
-    this.audio.music?.start(this.dim.active, this.clock.time);
+    if (!this.songCued) this.audio.music?.start(this.dim.active, this.clock.time);
+    this.songCued = false;
   }
 
   // ---------- Eingabe ----------
@@ -1035,7 +1041,6 @@ export class Game {
     this.backdrop.setWorld(w);
     this.obstacles.setWorld(w);
     this.pickups.setWorld(w);
-    this.shards.setWorld(w);
     this.gates.setWorld(w);
     this.ambient.setWorld(w.particles?.[0] ?? w.A.edge, w.particles?.[1] ?? w.B.edge, w.style);
     setSkinRim(w.A.rim, w.B.rim);
@@ -1165,7 +1170,7 @@ export class Game {
     const m = SECONDS_PER_BEAT * speed;
     // Endgegner schon besiegt: freie Bahn, nur noch Belohnungen und das Portal
     const fight = DEBUG.boss && this.world.boss !== undefined;
-    if (fight && !this.boss.alive && item.type !== 'portal' && item.type !== 'shard' && item.type !== 'power' && item.type !== 'ring' && item.type !== 'ramp') return;
+    if (fight && !this.boss.alive && item.type !== 'portal' && item.type !== 'power' && item.type !== 'ring' && item.type !== 'ramp') return;
     if (item.type === 'strike') {
       if (fight && DEBUG.strike) this.strikes.spawn(item.lanes![0], -beatsAhead * m);
       return;
@@ -1184,11 +1189,6 @@ export class Game {
       this.ride.begin(enter, enter + TUNING.chunk.beats - item.beat, m, SECONDS_PER_BEAT * this.chunkSpeed((this.round + 1) * CHUNKS_PER_ROUND));
       this.rift.setTint(this.world.A.edge);
       this.riftStage = 0;
-      return;
-    }
-    if (item.type === 'shard') {
-      const s = TUNING.shards;
-      this.shards.spawn(TUNING.lanes.x[item.lanes![0]], s.y + (item.height ?? 0) + (item.deck ? TUNING.wagon.height : 0), -beatsAhead * m);
       return;
     }
     if (item.type === 'wagon') {
@@ -1511,7 +1511,6 @@ export class Game {
     this.pickups.update(dt, this.clock.beat % 1);
     this.updatePickups(dt);
     this.gates.advance(dz);
-    this.collectShards(this.shards.advance(dz, dt, p.x, p.y, p.wall === 0));
     this.updateStrikes(dz, dt);
     if (DEBUG.eggs) this.updateDucks(dz, dt);
     this.shiftFx.update(dt, dz);
@@ -1973,18 +1972,6 @@ export class Game {
     this.hud.gain(TUNING.nearMiss.style * this.combo);
     this.audio.sfx?.nearMiss(lane < from ? -1 : 1);
     if (DEBUG.eggs && o.type === 'dancer') this.model.emote('happy', 1.4);
-  }
-
-  /** Splitter: kleine Punkte, etwas Boost, ein Ton aus dem Akkord der Musik. */
-  private collectShards(n: number): void {
-    if (n <= 0) return;
-    const S = TUNING.shards;
-    this.shardCount += n * S.worth;
-    this.save.data.shards += n * S.worth;
-    this.style += S.style * n * this.combo;
-    this.boost.add(S.boost * n);
-    this.hud.setShards(this.shardCount);
-    this.audio.sfx?.shard(this.audio.music?.chordNow ?? null);
   }
 
   private grantPower(k: PowerKind): void {

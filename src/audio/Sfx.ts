@@ -61,8 +61,6 @@ export class Sfx {
   private readonly crunch: ToneNS.NoiseSynth;
   private readonly click: ToneNS.Synth;
   private readonly gemTone: ToneNS.Synth;
-  private gemCount = 0;
-  private lastGem = -9;
   private jetOn = false;
 
   /** Schleuse je Instrument (öffnet in at()). */
@@ -205,7 +203,7 @@ export class Sfx {
     const shardFilter = new t.Filter({ type: 'highpass', frequency: 5000 }).connect(shard.input);
     this.shards = new t.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.22, sustain: 0 }, volume: -14 }).connect(shardFilter);
     this.click = new t.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0 }, volume: -14 }).connect(click.input);
-    // Splitter: kurzer Glas-Ton
+    // Kurzer Glas-Ton
     this.gemTone = new t.Synth({ oscillator: { type: 'custom', partials: [1, 0, 0.18, 0, 0, 0.1] }, envelope: { attack: 0.002, decay: 0.16, sustain: 0, release: 0.05 }, volume: -21 }).connect(gem.input);
     // Ente: nasaler, abfallender Ton
     const quackFilter = new t.Filter({ type: 'bandpass', frequency: 1250, Q: 3 }).connect(gem.input);
@@ -518,19 +516,6 @@ export class Sfx {
       const n = notes[Math.min(this.ringCount, notes.length - 1)];
       this.bell.triggerAttackRelease(n, '16n', this.at(this.bell, now), 0.55);
       this.sparkle.triggerAttackRelease(0.12, this.at(this.sparkle, now));
-    });
-  }
-
-  /** Splitter: spielt den Akkord der Musik hoch und runter – eine Spur klingt wie ein Arpeggio. */
-  shard(chord: readonly string[] | null): void {
-    this.safe(() => {
-      const now = this.Tone.immediate();
-      this.gemCount = now - this.lastGem < 0.7 ? this.gemCount + 1 : 0;
-      this.lastGem = now;
-      const notes = chord && chord.length > 2 ? chord : PERFECT_NOTES;
-      const len = Math.min(4, notes.length);
-      const k = this.gemCount % (len * 2 - 2);
-      this.gemTone.triggerAttackRelease(notes[k < len ? k : len * 2 - 2 - k], 0.12, this.at(this.gemTone, now), 0.8);
     });
   }
 
