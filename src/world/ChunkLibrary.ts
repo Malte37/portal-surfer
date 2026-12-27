@@ -6,6 +6,15 @@ const modules = import.meta.glob<ChunkDef>('../content/chunks/*.json', { eager: 
 /** Alle Chunk-Dateien, ungeprüft (für den Fairness-Test). */
 export const ALL_CHUNKS: ChunkDef[] = Object.values(modules).sort((a, b) => a.id.localeCompare(b.id));
 
+const fair = new WeakMap<ChunkDef, boolean>();
+
+/** Fairness-Prüfung mit Gedächtnis: kostet je Abschnitt ein paar Millisekunden, darum im Menü häppchenweise vorgewärmt. */
+export function isFair(c: ChunkDef): boolean {
+  let ok = fair.get(c);
+  if (ok === undefined) fair.set(c, (ok = checkFairness(c).length === 0));
+  return ok;
+}
+
 export class ChunkLibrary {
   readonly chunks: ChunkDef[];
 
@@ -16,10 +25,9 @@ export class ChunkLibrary {
     borrow?: string,
   ) {
     // Unfaire Chunks werden nie geladen (der Test lässt den Build ohnehin scheitern)
-    const ok = (c: ChunkDef): boolean => checkFairness(c).length === 0;
-    const own = all.filter((c) => (c.world === world || c.world === 'any') && ok(c));
+    const own = all.filter((c) => (c.world === world || c.world === 'any') && isFair(c));
     // Geliehene Sonder-Abschnitte (Intro, Atempause) nur, wenn die Welt keine eigenen hat
-    const borrowed = borrow ? all.filter((c) => c.world === borrow && ok(c) && !own.some((o) => special(o) !== '' && special(o) === special(c))) : [];
+    const borrowed = borrow ? all.filter((c) => c.world === borrow && isFair(c) && !own.some((o) => special(o) !== '' && special(o) === special(c))) : [];
     this.chunks = [...own, ...borrowed];
   }
 

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { TUNING } from '../config/tuning';
+import { BOARDS, SUITS, type BoardDef, type HoodId, type Look, type SuitDef } from '../config/looks';
 import { SkinBuilder, skinMaterial, tf } from '../render/skin';
 
 const PIVOT = 0.7;
@@ -15,18 +16,11 @@ const NECK = 1.42;
 /** Surf-Haltung: Hüfte und Füße stehen schräg auf dem Brett, Kopf und Brust drehen sich nach vorn (rad). */
 const STANCE = -0.62;
 
+/** Feste Farben; Anzugfarben kommen aus `config/looks.ts`. orange/cyan = Licht der anderen Dimension. */
 const C = {
-  /** Helle und dunkle Hälfte, je mit Schattenton. */
-  light: 0xfff2df,
-  lightDark: 0xe2c9b4,
-  dark: 0x4a35b4,
-  darkDark: 0x2f2184,
   orange: 0xff8a1e,
   cyan: 0x32d8ff,
   void: 0x0c0620,
-  /** Handschuhe und Schuhkappen. */
-  glove: 0x2b2068,
-  gloveLight: 0x4a3c96,
   metal: 0x4a4468,
 };
 
@@ -96,11 +90,10 @@ function cloth(rows: [number, number, number, number, number][], d = 0.022): THR
   return flat;
 }
 
-/** Brett von oben: spitze Nase, Schwalbenschwanz. k = Vergrößerung, sx = nur eine Hälfte (0 = ganz). */
-function boardGeo(k: number, h: number, sx: number): THREE.BufferGeometry {
-  const right: [number, number][] = [[0, -1.12], [0.2, -0.86], [0.33, -0.45], [0.36, 0.1], [0.4, 0.62], [0.34, 0.98], [0.16, 0.8], [0, 0.7]];
+/** Brett von oben (Umriss der rechten Hälfte). k = Vergrößerung, sx = nur eine Hälfte (0 = ganz). */
+function boardGeo(right: BoardDef['shape'], k: number, h: number, sx: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
-  const pts = sx === 0 ? [...right, ...right.slice(1, -1).reverse().map(([x, z]): [number, number] => [-x, z])] : right.map(([x, z]): [number, number] => [x * sx, z]);
+  const pts: (readonly [number, number])[] = sx === 0 ? [...right, ...right.slice(1, -1).reverse().map(([x, z]): [number, number] => [-x, z])] : right.map(([x, z]): [number, number] => [x * sx, z]);
   pts.forEach(([x, z], i) => (i ? s.lineTo(x * k, z * k) : s.moveTo(x * k, z * k)));
   s.closePath();
   const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false });
@@ -116,10 +109,10 @@ function boardGeo(k: number, h: number, sx: number): THREE.BufferGeometry {
 const FACES = ['calm', 'fierce', 'happy', 'wide', 'dizzy'] as const;
 export type Face = (typeof FACES)[number];
 
-function eyeGeo(face: Face): THREE.BufferGeometry {
+function eyeGeo(face: Face, S: SuitDef): THREE.BufferGeometry {
   const b = new SkinBuilder();
   for (const sx of [-1, 1]) {
-    const color = sx < 0 ? C.orange : C.cyan;
+    const color = sx < 0 ? S.glowA : S.glowB;
     const put = (g: THREE.BufferGeometry, c: number, x = 0, y = 0, z = 0, rz = 0): void => void b.add(g, { color: c, glow: 1.5 }, tf(sx * 0.088 + x, y, z, 0, 0, rz));
     if (face === 'calm' || face === 'wide') {
       const k = face === 'wide' ? 1.22 : 1;
@@ -148,6 +141,10 @@ export const CAST_KINDS = ['spear', 'fist', 'swarm', 'blade'] as const;
 export type CastKind = (typeof CAST_KINDS)[number] | 'beam';
 const CAST = TUNING.strike.cast;
 
+type TwoFn = (b: SkinBuilder, geo: () => THREE.BufferGeometry, sx: number, m: THREE.Matrix4, shade?: boolean, o?: { outline?: number }) => void;
+type AccentFn = (b: SkinBuilder, geo: () => THREE.BufferGeometry, sx: number, m: THREE.Matrix4, glow?: number, outline?: number) => void;
+type SolidFn = (b: SkinBuilder, geo: THREE.BufferGeometry, color: number, m: THREE.Matrix4, o?: { glow?: number; outline?: number }) => void;
+
 export class PlayerModel {
   readonly root = new THREE.Group();
   /** Drehpunkt auf Hüfthöhe – Salto, Drehung, Neigung, Tumble. */
@@ -169,7 +166,7 @@ export class PlayerModel {
   private readonly rider = new THREE.Group();
   private readonly arms: THREE.Group[] = [];
   private readonly fore: THREE.Group[] = [];
-  private readonly legs: THREE.Mesh;
+  private legs!: THREE.Mesh;
   private readonly upper = new THREE.Group();
   private readonly head = new THREE.Group();
   /** Kapuzenzipfel, Schöße und Schalenden (flattern im Shader, Lage je nach Tempo), Riss-Kern, kreisende Splitter. */
@@ -188,8 +185,12 @@ export class PlayerModel {
   private pop = 0;
   private readonly castArm = [0, 0, 0, 0, 0, 0];
   private readonly tmp = new THREE.Vector3();
-  private readonly eyes: THREE.Mesh;
-  private readonly faces: THREE.BufferGeometry[];
+  private eyes!: THREE.Mesh;
+  private faces: THREE.BufferGeometry[] = [];
+  /** Alle Teile nach Namen: beim Umziehen wird nur ihre Geometrie getauscht. */
+  private readonly parts = new Map<string, THREE.Mesh>();
+  private readonly mat = skinMaterial('wave', { hero: true });
+  private look: Look | null = null;
   private blink = 2;
   private tailLift = 0.3;
   // Aktuelle Gelenkwinkel (weich nachgeführt): je Arm [Abspreizen, Vor/Zurück, Ellbogen]
@@ -215,20 +216,78 @@ export class PlayerModel {
     this.body.add(this.board);
     this.board.position.y = -PIVOT;
     this.board.add(this.deck);
-    const mat = skinMaterial('wave', { hero: true });
+    this.edgeMat = new THREE.MeshBasicMaterial({ color: PALETTE.jetA });
+    this.flameMat = new THREE.MeshBasicMaterial({ color: PALETTE.jetA, transparent: true, opacity: 0.9 });
+    this.upper.position.y = HIP;
+    this.core.position.set(0, 1.12 - HIP, 0.35);
+    this.cape.position.set(0, 0.83 - HIP, 0.17);
+    this.scarf.position.set(-0.1, 1.46 - HIP, 0.12);
+    this.head.position.set(0, NECK - HIP, 0.0);
+    this.orbit.position.y = 1.15;
+    this.rider.position.y = 0.05;
+    this.rider.rotation.y = STANCE;
+    this.board.add(this.rider);
+    this.rider.add(this.upper, this.orbit);
+    this.upper.add(this.core, this.cape, this.scarf, this.head);
+    for (const sx of [-1, 1]) {
+      const tail = new THREE.Group();
+      tail.position.set(sx * 0.155, 1.905 - NECK, 0.035);
+      this.head.add(tail);
+      this.tails.push(tail);
+      const arm = new THREE.Group();
+      arm.position.set(sx * 0.285, 1.265 - HIP, 0.01);
+      const fore = new THREE.Group();
+      fore.position.set(0, -0.25, 0.0);
+      arm.add(fore);
+      this.upper.add(arm);
+      this.arms.push(arm);
+      this.fore.push(fore);
+    }
+    const flameGeo = new THREE.ConeGeometry(0.1, 0.6, 10, 1, true);
+    for (const x of [-0.17, 0.17]) {
+      const f = new THREE.Mesh(flameGeo, this.flameMat);
+      f.rotation.x = -Math.PI / 2;
+      f.position.set(x, -0.08, 1.25);
+      this.deck.add(f);
+      this.flames.push(f);
+    }
+    this.dress({ suit: 'split', hood: 'tails', board: 'arrow' });
+  }
+
+  /** Teil anlegen oder (beim Umziehen) nur seine Geometrie tauschen. */
+  private put(id: string, parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material = this.mat): THREE.Mesh {
+    let m = this.parts.get(id);
+    if (!m) {
+      m = new THREE.Mesh(geo, mat);
+      parent.add(m);
+      this.parts.set(id, m);
+    } else if (m.geometry !== geo) {
+      m.geometry.dispose();
+      m.geometry = geo;
+    }
+    return m;
+  }
+
+  /** Aussehen anziehen: Farben, Kopfschmuck, Brett (nur im Menü – baut die Figur neu). */
+  dress(look: Look): void {
+    const prev = this.look;
+    if (prev && prev.suit === look.suit && prev.hood === look.hood && prev.board === look.board) return;
+    this.look = { ...look };
+    const S = SUITS.find((x) => x.id === look.suit) ?? SUITS[0];
+    const B = BOARDS.find((x) => x.id === look.board) ?? BOARDS[0];
 
     type Opt = { glow?: number; outline?: number; sway?: number };
     /** Teil einer Körperhälfte: helle und dunkle Farbe tauschen mit der Dimension. shade = Schattenton. */
     const two = (b: SkinBuilder, geo: () => THREE.BufferGeometry, sx: number, m: THREE.Matrix4, shade = false, o: Opt = {}): void => {
       for (const dim of [0, 1] as const) {
         const light = sx < 0 === (dim === 0);
-        const color = light ? (shade ? C.lightDark : C.light) : shade ? C.darkDark : C.dark;
+        const color = light ? (shade ? S.lightShade : S.light) : shade ? S.darkShade : S.dark;
         b.add(geo(), { color, dim, outline: o.outline ?? OL, glow: o.glow ?? 0, sway: o.sway ?? 0 }, m);
       }
     };
-    /** Akzent: helle Hälfte orange, dunkle türkis. */
+    /** Akzent in den zwei Leuchtfarben des Anzugs. */
     const accent = (b: SkinBuilder, geo: () => THREE.BufferGeometry, sx: number, m: THREE.Matrix4, glow = 0.55, outline = 0, sway = 0): void => {
-      for (const dim of [0, 1] as const) b.add(geo(), { color: sx < 0 === (dim === 0) ? C.orange : C.cyan, dim, glow, outline, sway }, m);
+      for (const dim of [0, 1] as const) b.add(geo(), { color: sx < 0 === (dim === 0) ? S.glowA : S.glowB, dim, glow, outline, sway }, m);
     };
     /** Leuchtet in der Farbe der ANDEREN Dimension. */
     const other = (b: SkinBuilder, geo: () => THREE.BufferGeometry, m: THREE.Matrix4, glow = 1.2, sway = 0): void => {
@@ -238,33 +297,26 @@ export class PlayerModel {
       b.add(geo, { color, outline: o.outline ?? 0, glow: o.glow ?? 0, sway: o.sway ?? 0 }, m);
     };
 
-    // --- Brett: Pfeilform mit Schwalbenschwanz, zwei Hälften, leuchtende Naht ---
+    // --- Brett: zwei Hälften, leuchtende Naht, Finnen je nach Form ---
     const d = new SkinBuilder();
     for (const sx of [-1, 1]) {
-      two(d, () => boardGeo(1, 0.11, sx), sx, tf(0, 0, 0), false, { outline: 0.026 });
+      two(d, () => boardGeo(B.shape, 1, 0.11, sx), sx, tf(0, 0, 0), false, { outline: 0.026 });
       // Standflächen und Seitenfinnen
       for (const z of [-0.3, 0.32]) solid(d, box(0.24, 0.025, 0.3), C.void, tf(sx * 0.15, 0.07, z, 0, sx * 0.12, 0));
-      two(d, () => box(0.05, 0.2, 0.34), sx, tf(sx * 0.35, 0.06, 0.74, 0.35, 0, -sx * 0.3), true, { outline: 0.018 });
-      accent(d, () => box(0.055, 0.05, 0.3), sx, tf(sx * 0.38, 0.17, 0.8, 0.35, 0, -sx * 0.3), 0.8);
+      if (B.fin) {
+        const [fx, fz] = B.fin;
+        two(d, () => box(0.05, 0.2, 0.34), sx, tf(sx * fx, 0.06, fz, 0.35, 0, -sx * 0.3), true, { outline: 0.018 });
+        accent(d, () => box(0.055, 0.05, 0.3), sx, tf(sx * (fx + 0.03), 0.17, fz + 0.06, 0.35, 0, -sx * 0.3), 0.8);
+      }
+      // Leuchtpunkte entlang der Kante
+      for (const [lx, lz] of B.lights ?? []) accent(d, () => new THREE.OctahedronGeometry(0.045).scale(1, 0.5, 1), sx, tf(sx * lx, 0.075, lz), 1.1);
       const x = sx * 0.17;
       solid(d, cyl(0.1, 0.14, 0.34, 10), C.metal, tf(x, -0.08, 0.82, Math.PI / 2, 0, 0), { outline: 0.016 });
       solid(d, cyl(0.08, 0.08, 0.04, 10), 0xffffff, tf(x, -0.08, 1.0, Math.PI / 2, 0, 0), { glow: 0.7 });
     }
-    other(d, () => box(0.035, 0.03, 1.5), tf(0, 0.075, -0.1), 1.1);
-    this.deck.add(new THREE.Mesh(d.build(), mat));
-    this.edgeMat = new THREE.MeshBasicMaterial({ color: PALETTE.jetA });
-    const edge = new THREE.Mesh(boardGeo(1.09, 0.035, 0), this.edgeMat);
-    edge.position.y = -0.055;
-    this.deck.add(edge);
-    this.flameMat = new THREE.MeshBasicMaterial({ color: PALETTE.jetA, transparent: true, opacity: 0.9 });
-    const flameGeo = new THREE.ConeGeometry(0.1, 0.6, 10, 1, true);
-    for (const x of [-0.17, 0.17]) {
-      const f = new THREE.Mesh(flameGeo, this.flameMat);
-      f.rotation.x = -Math.PI / 2;
-      f.position.set(x, -0.08, 1.25);
-      this.deck.add(f);
-      this.flames.push(f);
-    }
+    other(d, () => box(0.035, 0.03, B.seam), tf(0, 0.075, -0.1), 1.1);
+    this.put('deck', this.deck, d.build());
+    this.put('edge', this.deck, boardGeo(B.shape, 1.09, 0.035, 0), this.edgeMat).position.y = -0.055;
 
     // --- Beine: weite Hose, die sich zum Knöchel verjüngt, Knieflicken, klobige Schuhe mit Leuchtsohle ---
     const legs = new SkinBuilder();
@@ -281,13 +333,12 @@ export class PlayerModel {
       accent(legs, () => new THREE.TorusGeometry(0.107, 0.024, 6, 12).rotateX(Math.PI / 2), sx, tf(sx * 0.285, 0.3, z + 0.02, 0.08, 0, 0), 0.6);
       // Schuh: Schaft, runde Kappe, Zunge, dicke Sohle
       two(legs, () => cap(0.115, 0.13).rotateX(Math.PI / 2).scale(1, 0.92, 1), sx, tf(sx * 0.29, 0.17, z - 0.015, 0, yaw, 0));
-      solid(legs, sph(0.112, 9, 6).scale(1.04, 0.8, 0.85), C.glove, tf(sx * 0.29 + sx * 0.012, 0.155, z - 0.125, 0, yaw, 0), { outline: 0.016 });
+      solid(legs, sph(0.112, 9, 6).scale(1.04, 0.8, 0.85), S.glove, tf(sx * 0.29 + sx * 0.012, 0.155, z - 0.125, 0, yaw, 0), { outline: 0.016 });
       two(legs, () => box(0.1, 0.12, 0.05), sx, tf(sx * 0.29, 0.27, z - 0.085, 0.5, yaw, 0), true, { outline: 0.012 });
       accent(legs, () => box(0.235, 0.05, 0.42), sx, tf(sx * 0.29, 0.07, z - 0.03, 0, yaw, 0), 0.85);
       other(legs, () => box(0.012, 0.03, 0.17).rotateX(0.35), tf(sx * 0.408, 0.18, z - 0.0, 0, yaw, 0), 1);
     }
-    this.legs = new THREE.Mesh(legs.build(), mat);
-    this.rider.add(this.legs);
+    this.legs = this.put('legs', this.rider, legs.build());
 
     // --- Oberkörper: Steppjacke in zwei Hälften, Riss-Naht vorn, Riss-Adern auf dem Rücken, Schal ---
     const up = new SkinBuilder();
@@ -325,9 +376,7 @@ export class PlayerModel {
       accent(up, loop(0.165, 0.062), sx, T(0, 1.4, -0.005, 0.1, 0, 0.07, 1, 1, 0.98), 0.08, 0.018);
       accent(up, loop(0.14, 0.055), sx, T(0, 1.47, 0.0, -0.1, 0, -0.04, 1, 1, 0.98), 0.16, 0.018);
     }
-    this.upper.position.y = HIP;
-    this.upper.add(new THREE.Mesh(up.build(), mat));
-    this.rider.add(this.upper);
+    this.put('upper', this.upper, up.build());
 
     // --- Riss-Kern: schwebt am Rücken – Portalscheibe, zwei Ringe mit Zeichen, Kristall in der Mitte ---
     const co = new SkinBuilder();
@@ -336,9 +385,7 @@ export class PlayerModel {
     for (let i = 0; i < 3; i++) other(co, () => new THREE.TorusGeometry(0.102, 0.017, 5, 8, 1.35), tf(0, 0, 0.012, 0, 0, (i / 3) * Math.PI * 2), 1.2);
     for (let i = 0; i < 6; i++) other(co, () => box(0.014, 0.04, 0.02), tf(Math.cos(i * 1.0472) * 0.158, Math.sin(i * 1.0472) * 0.158, 0.026, 0, 0, i * 1.0472 + Math.PI / 2), 1);
     solid(co, new THREE.OctahedronGeometry(0.05).scale(1, 1.4, 0.8), 0xffffff, tf(0, 0, 0.03), { glow: 1.1 });
-    this.core.position.set(0, 1.12 - HIP, 0.35);
-    this.core.add(new THREE.Mesh(co.build(), mat));
-    this.upper.add(this.core);
+    this.put('core', this.core, co.build());
 
     // --- Schöße: zwei kurze Stoffbahnen hinten am Bund, darunter blitzt die Gegenfarbe ---
     const cp = new SkinBuilder();
@@ -347,9 +394,7 @@ export class PlayerModel {
       two(cp, () => cloth(rows.map(([z, a, b, y0, y1]) => [z, a * sx, b * sx, y0, y1])), sx, tf(0, 0, 0), true, { sway: 1.5, outline: 0.016 });
       accent(cp, () => cloth([[0.26, 0.03 * sx, 0.055 * sx, 0.012, 0.01], [0.41, 0.08 * sx, 0.2 * sx, 0.001, 0.001], [0.435, 0.095 * sx, 0.2 * sx, 0.001, 0.001]], 0.027), sx, tf(0, 0, 0), 0.8, 0, 1.5);
     }
-    this.cape.position.set(0, 0.83 - HIP, 0.17);
-    this.cape.add(new THREE.Mesh(cp.build(), mat));
-    this.upper.add(this.cape);
+    this.put('cape', this.cape, cp.build());
     // Schalenden: zwei verschieden lange Bänder mit Kristall am Ende
     const sc = new SkinBuilder();
     // Beide wehen zur linken Seite, damit der Riss-Kern frei bleibt
@@ -365,9 +410,7 @@ export class PlayerModel {
       accent(sc, () => cloth(rows, 0.016), sx, tf(0, 0, 0), 0.18, 0.015, 1);
       for (const u of [0.72, 0.86]) two(sc, () => box(0.12, 0.04, 0.035), sx, tf(scarfX(u, sx), 0.03 * Math.sin(u * 4 + 0.25), u * L), false, { sway: 1 });
     }
-    this.scarf.position.set(-0.1, 1.46 - HIP, 0.12);
-    this.scarf.add(new THREE.Mesh(sc.build(), mat));
-    this.upper.add(this.scarf);
+    this.put('scarf', this.scarf, sc.build());
 
     // --- Kopf: Kapuze in zwei Hälften, im Ausschnitt ein Portal voller Sterne ---
     const hd = new SkinBuilder();
@@ -396,13 +439,13 @@ export class PlayerModel {
     }
     // Stirnkristall
     other(hd, () => new THREE.OctahedronGeometry(0.04).scale(0.8, 1.4, 0.7), H(0, HY + 0.235, -0.225, -0.35, 0, 0), 1.3);
-    this.head.position.set(0, NECK - HIP, 0.0);
-    this.head.add(new THREE.Mesh(hd.build(), mat));
+    this.put('head', this.head, hd.build());
     // Augen: je Ausdruck eine Geometrie
-    this.faces = FACES.map((f) => eyeGeo(f));
-    this.eyes = new THREE.Mesh(this.faces[0], mat);
+    const oldFaces = this.faces;
+    this.faces = FACES.map((f) => eyeGeo(f, S));
+    this.eyes = this.put('eyes', this.head, this.faces[0]);
+    for (const g of oldFaces) g.dispose();
     this.eyes.position.set(0, HY - 0.01 - NECK, -0.342);
-    this.head.add(this.eyes);
     // Kapuzenzipfel: lang, geringelt, biegen sich nach hinten; an der Spitze schwebt ein Kristall
     for (const sx of [-1, 1]) {
       const tl = new SkinBuilder();
@@ -411,13 +454,14 @@ export class PlayerModel {
       two(tl, () => taper([pt[6], pt[7]]), sx, tf(0, 0, 0), true, { sway: 1 });
       for (const i of [2, 4]) accent(tl, () => new THREE.TorusGeometry(pt[i][3] + 0.004, 0.016, 5, 11), sx, tf(pt[i][0], pt[i][1], pt[i][2], i * 0.09, 0, 0), 0.8, 0, 1);
       accent(tl, () => new THREE.OctahedronGeometry(0.085), sx, tf(sx * 0.255, -0.335, 0.81, 0, 0, 0, 0.85, 1.35, 0.85), 1.2, 0.016, 1);
-      const g = new THREE.Group();
-      g.position.set(sx * 0.155, HY + 0.205 - NECK, 0.035);
-      g.add(new THREE.Mesh(tl.build(), mat));
-      this.head.add(g);
-      this.tails.push(g);
+      const g = this.tails[sx < 0 ? 0 : 1];
+      this.put(`tail${sx}`, g, tl.build());
+      g.visible = look.hood === 'tails';
     }
-    this.upper.add(this.head);
+    const hat = new SkinBuilder();
+    this.buildHat(hat, look.hood, S, HY - NECK, two, accent, solid);
+    // Auch ohne Schmuck angelegt: der Aufbau der Figur bleibt immer gleich
+    this.put('hat', this.head, hat.vertexCount ? hat.build() : new THREE.BufferGeometry()).visible = look.hood !== 'tails';
 
     // --- Arme: gesteppte Ärmel, Leuchtbündchen, Handschuhe mit Fingern und Leuchtzeichen ---
     for (const sx of [-1, 1]) {
@@ -426,21 +470,14 @@ export class PlayerModel {
       const fa = new SkinBuilder();
       two(fa, () => new THREE.LatheGeometry([[0.001, -0.21], [0.085, -0.205], [0.112, -0.17], [0.112, -0.12], [0.088, -0.095], [0.1, -0.05], [0.088, 0.02], [0.001, 0.06]].map(([r, y]) => new THREE.Vector2(r, y)), 9), sx, tf(0, 0, 0));
       accent(fa, () => cyl(0.1, 0.104, 0.045, 11), sx, tf(0, -0.215, 0), 0.75, 0.012);
-      solid(fa, sph(0.085, 9, 7), C.glove, tf(0, -0.3, 0, 0, 0, 0, 0.75, 1, 1), { outline: 0.016 });
-      for (let i = 0; i < 3; i++) solid(fa, cap(0.028, 0.055), C.glove, tf(-sx * 0.012, -0.39 + Math.abs(i - 1) * 0.01, -0.05 + i * 0.05, (i - 1) * -0.16, 0, -sx * 0.22), { outline: 0.013 });
-      solid(fa, cap(0.028, 0.04), C.glove, tf(-sx * 0.03, -0.31, -0.095, 0.75, 0, 0), { outline: 0.013 });
-      for (let i = 0; i < 3; i++) solid(fa, sph(0.021, 6, 5), C.gloveLight, tf(sx * 0.044, -0.355, -0.05 + i * 0.05));
+      solid(fa, sph(0.085, 9, 7), S.glove, tf(0, -0.3, 0, 0, 0, 0, 0.75, 1, 1), { outline: 0.016 });
+      for (let i = 0; i < 3; i++) solid(fa, cap(0.028, 0.055), S.glove, tf(-sx * 0.012, -0.39 + Math.abs(i - 1) * 0.01, -0.05 + i * 0.05, (i - 1) * -0.16, 0, -sx * 0.22), { outline: 0.013 });
+      solid(fa, cap(0.028, 0.04), S.glove, tf(-sx * 0.03, -0.31, -0.095, 0.75, 0, 0), { outline: 0.013 });
+      for (let i = 0; i < 3; i++) solid(fa, sph(0.021, 6, 5), S.gloveLight, tf(sx * 0.044, -0.355, -0.05 + i * 0.05));
       accent(fa, () => new THREE.OctahedronGeometry(0.036).scale(0.5, 1.3, 1), sx, tf(sx * 0.063, -0.295, 0), 1.4);
-      const g = new THREE.Group();
-      g.position.set(sx * 0.285, 1.265 - HIP, 0.01);
-      g.add(new THREE.Mesh(ua.build(), mat));
-      const f = new THREE.Group();
-      f.position.set(0, -0.25, 0.0);
-      f.add(new THREE.Mesh(fa.build(), mat));
-      g.add(f);
-      this.upper.add(g);
-      this.arms.push(g);
-      this.fore.push(f);
+      const i = sx < 0 ? 0 : 1;
+      this.put(`arm${sx}`, this.arms[i], ua.build());
+      this.put(`fore${sx}`, this.fore[i], fa.build());
     }
 
     // --- Splitter kreisen um ihn: Bruchstücke der Welten; beim Angriff sausen sie los ---
@@ -454,12 +491,57 @@ export class PlayerModel {
       if (i % 2) other(sp, geo, m, 1.3);
       else accent(sp, geo, i ? 1 : -1, m, 1.1, 0.01);
     }
-    this.orbit.position.y = 1.15;
-    this.orbit.add(new THREE.Mesh(sp.build(), mat));
-    this.rider.add(this.orbit);
-    this.rider.position.y = 0.05;
-    this.rider.rotation.y = STANCE;
-    this.board.add(this.rider);
+    this.put('orbit', this.orbit, sp.build());
+  }
+
+  /** Kopfschmuck statt der Kapuzenzipfel (y = Mitte der Kapuze über dem Nacken). */
+  private buildHat(b: SkinBuilder, hood: HoodId, S: SuitDef, y: number, two: TwoFn, accent: AccentFn, solid: SolidFn): void {
+    for (const sx of [-1, 1]) {
+      if (hood === 'cat') {
+        two(b, () => new THREE.ConeGeometry(0.135, 0.27, 7).scale(1, 1, 0.6), sx, tf(sx * 0.185, y + 0.3, 0, 0.05, 0, -sx * 0.36));
+        accent(b, () => new THREE.ConeGeometry(0.078, 0.17, 5).scale(1, 1, 0.5), sx, tf(sx * 0.187, y + 0.285, -0.052, 0.05, 0, -sx * 0.36), 0.8);
+      } else if (hood === 'bunny') {
+        // Ein Ohr steht, eins knickt
+        two(b, () => new THREE.CapsuleGeometry(0.072, 0.3, 4, 9).scale(1, 1, 0.6), sx, tf(sx * 0.135, y + 0.42, 0.02, 0.12, 0, -sx * 0.16));
+        accent(b, () => new THREE.CapsuleGeometry(0.036, 0.23, 3, 7).scale(1, 1, 0.5), sx, tf(sx * 0.135, y + 0.42, -0.028, 0.12, 0, -sx * 0.16), 0.7);
+        if (sx > 0) {
+          two(b, () => new THREE.CapsuleGeometry(0.07, 0.16, 4, 9).scale(1, 1, 0.6), sx, tf(0.29, y + 0.56, 0.05, 0.12, 0, -1.9));
+          accent(b, () => new THREE.CapsuleGeometry(0.035, 0.12, 3, 7).scale(1, 1, 0.5), sx, tf(0.29, y + 0.56, 0.0, 0.12, 0, -1.9), 0.7);
+        } else {
+          two(b, () => new THREE.CapsuleGeometry(0.066, 0.16, 4, 9).scale(1, 1, 0.6), sx, tf(-0.205, y + 0.68, 0.06, 0.12, 0, 0.16));
+          accent(b, () => new THREE.CapsuleGeometry(0.034, 0.14, 3, 7).scale(1, 1, 0.5), sx, tf(-0.205, y + 0.67, 0.012, 0.12, 0, 0.16), 0.7);
+        }
+      } else if (hood === 'horns') {
+        const pts: P3[] = [[0.17, 0.2, -0.02], [0.27, 0.29, -0.03], [0.33, 0.4, -0.04], [0.33, 0.51, -0.06], [0.285, 0.6, -0.09]];
+        const r = [0.085, 0.072, 0.055, 0.036, 0.012];
+        const at = (i: number): P3 => [pts[i][0] * sx, y + pts[i][1], pts[i][2]];
+        for (let i = 0; i < 4; i++) {
+          if (i < 2) solid(b, limb(at(i), at(i + 1), r[i], r[i + 1], 8), S.darkShade, tf(0, 0, 0), { outline: 0.016 });
+          else accent(b, () => limb(at(i), at(i + 1), r[i], r[i + 1], 8), sx, tf(0, 0, 0), 0.9, 0.016);
+        }
+      } else if (hood === 'phones') {
+        // Kopfhörer: Leuchtbügel über der Kapuze, dicke Muscheln mit Ring
+        const half = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.rotateZ(sx > 0 ? 0 : Math.PI / 2);
+        two(b, () => half(new THREE.TorusGeometry(0.345, 0.045, 7, 11, Math.PI / 2)), sx, tf(0, y, 0.02), false, { outline: 0.016 });
+        accent(b, () => half(new THREE.TorusGeometry(0.39, 0.014, 5, 11, Math.PI / 2)), sx, tf(0, y, 0.02), 1);
+        two(b, () => cyl(0.13, 0.15, 0.13, 14).rotateZ(sx * -Math.PI / 2), sx, tf(sx * 0.355, y - 0.03, 0), false, { outline: 0.02 });
+        accent(b, () => new THREE.TorusGeometry(0.142, 0.024, 6, 18).rotateY(Math.PI / 2), sx, tf(sx * 0.375, y - 0.03, 0), 1.1);
+        solid(b, cyl(0.075, 0.075, 0.03, 12).rotateZ(Math.PI / 2), S.darkShade, tf(sx * 0.425, y - 0.03, 0));
+      }
+    }
+    if (hood === 'crown') {
+      // Krone schwebt leicht schief über der Kapuze
+      const m = (g: THREE.Matrix4): THREE.Matrix4 => tf(0.02, y + 0.35, 0.0, 0.08, 0, -0.14).multiply(g);
+      const gold = 0xffc628;
+      solid(b, cyl(0.195, 0.175, 0.085, 14), gold, m(tf(0, 0, 0)), { outline: 0.018, glow: 0.12 });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const x = Math.sin(a) * 0.172;
+        const z = Math.cos(a) * 0.172;
+        solid(b, new THREE.ConeGeometry(0.066, 0.16, 5), gold, m(tf(x, 0.105, z)), { outline: 0.014, glow: 0.12 });
+        solid(b, new THREE.OctahedronGeometry(0.032), i % 2 ? S.glowA : S.glowB, m(tf(x * 1.06, 0.2, z * 1.06)), { glow: 1.3 });
+      }
+    }
   }
 
   setJetColor(color: number): void {

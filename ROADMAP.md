@@ -128,12 +128,15 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 
 ## M7 – Drumherum
 
-- [ ] Startbildschirm mit Figur vor dem Portal, entdeckte Welten
+- [x] Startanimation: Split reißt ein Portal auf und springt in die Welt
+- [x] Lobby-Musik
+- [ ] Startbildschirm: entdeckte Welten
 - [ ] Tutorial im ersten Run (Vorstufe da: „TIPPEN!“-Hinweis bei den ersten 3 erzwungenen Wechseln)
 - [x] Splitter: Spur auf dem sicheren Weg, Ton im Akkord der Musik, Zähler, gespeichert
-- [ ] Garage mit 6 Boards (Splitter ausgeben)
+- [x] Umkleide „Surfer“: 8 Anzüge, 6 Köpfe, 6 Boards (Splitter ausgeben)
 - [ ] Einstellungen (Lautstärke, Lichtblitze, Kamerazittern, Qualität)
 - [x] Pause bei App-Wechsel (Pause-Bildschirm, Tippen → Countdown 3-2-1, Pause-Knopf oben links)
+- [x] Pause: Neustart und Hauptmenü
 
 ## M8 – Feinschliff
 
@@ -295,9 +298,15 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 26.12.2026: Hinweise „DURCHS TOR!“ und „AN DIE WAND“ entfernt (Nutzer: selbsterklärend), KONTER-Text nur noch bei jeder fünften Serie.
 - 26.12.2026: Der Schlund ist technisch eine Riss-Wand: gleiche faire Regeln, neu sind Ansage, Tempo und Aussehen. Ersetzt die Riss-Wände in Phase 3, dazu zwei neue Abschnitte.
 - 26.12.2026: Easter Eggs geben bewusst nichts, damit niemand sie farmen muss.
+- 27.12.2026: Musik fehlte manchmal beim Start: Das iPhone erlaubt Ton erst beim Loslassen des Fingers, wir hatten nur beim Aufsetzen freigeschaltet. Jetzt zählen beide, dazu ein Wächter für eingeschlafenen Ton.
+- 27.12.2026: Statt der Garage mit 6 Boards gibt es eine Umkleide (Anzug, Kopf, Board) mit niedrigeren Preisen (150–800), damit man schnell etwas davon hat. Alles nur Optik; Düsen und Brettkante bleiben die Farbe der Dimension.
+- 27.12.2026: Lobby-Musik wird auf dem Gerät einmal vorgerechnet (kein Download) und läuft dann als fertige Schleife – kostet im Menü kaum Akku. Sie kann erst nach der ersten Berührung starten (Browser-Regel).
+- 27.12.2026: Startanimation voll aus dem Menü, Kurzfassung bei „Nochmal“/„Neustart“, damit Wiederholen schnell bleibt.
+- 27.12.2026: Aufhören aus der Pause zählt wie ein beendeter Lauf (Rekord, Splitter); im Boss-Level zählt nur der Sieg.
 
 ## Offene Fragen
 
+- [ ] Welche Text-Einblendungen im Lauf sollen weg? (Liste am 27.12.2026 an den Nutzer geschickt)
 - [ ] Endgültiger Name der Figur (Arbeitsname „Split“)
 - [ ] Endgültiger Spielname (Arbeitstitel „Portal Surfer“)
 - [ ] Backdrop-Bilder: erstellt der Nutzer mit ChatGPT/Gemini (2–3 Ebenen pro Dimension, freigestellt, Hochformat)

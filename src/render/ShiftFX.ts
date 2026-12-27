@@ -149,6 +149,10 @@ export class ShiftFX {
     this.root.visible = true;
   }
 
+  hide(): void {
+    this.root.visible = false;
+  }
+
   update(dt: number, dz: number): void {
     if (!this.root.visible) return;
     this.t += dt / S.duration;

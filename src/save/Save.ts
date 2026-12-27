@@ -1,4 +1,5 @@
-// localStorage: Rekorde, Splitter, Boards, Einstellungen. Versioniert.
+// localStorage: Rekorde, Splitter, Aussehen, Einstellungen. Versioniert.
+import { DEFAULT_LOOK, type Look } from '../config/looks';
 
 export interface SaveData {
   version: 1;
@@ -8,8 +9,9 @@ export interface SaveData {
   bestDistance: number;
   furthestWorld: number;
   shards: number;
-  ownedBoards: string[];
-  selectedBoard: string;
+  /** Umkleide: freigeschaltete Teile („slot:id“) und getragenes Aussehen. */
+  owned: string[];
+  look: Look;
   tutorialDone: boolean;
   /** Erfolgreiche erzwungene Dimensionswechsel (für den „TIPPEN!“-Hinweis). */
   hintShifts: number;
@@ -31,8 +33,8 @@ export function defaultSave(): SaveData {
     bestDistance: 0,
     furthestWorld: 0,
     shards: 0,
-    ownedBoards: ['starter'],
-    selectedBoard: 'starter',
+    owned: [],
+    look: { ...DEFAULT_LOOK },
     tutorialDone: false,
     hintShifts: 0,
     hintJumps: 0,
@@ -52,7 +54,7 @@ export function parseSave(raw: string | null): SaveData {
     const bestByWorld = { ...(o.bestByWorld ?? {}) };
     // Der Nexus ist ein Boss-Level: dort zählt die Kampfzeit, alte Punkte-Rekorde sind hinfällig
     delete bestByWorld.nexus;
-    return { ...d, ...o, bestByWorld, settings: { ...d.settings, ...(o.settings ?? {}) } };
+    return { ...d, ...o, bestByWorld, owned: Array.isArray(o.owned) ? o.owned : [], look: { ...d.look, ...(o.look ?? {}) }, settings: { ...d.settings, ...(o.settings ?? {}) } };
   } catch {
     return d;
   }

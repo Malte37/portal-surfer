@@ -20,6 +20,8 @@ export interface DebugFlags {
   bend: boolean;
   /** Tunnel-Sequenz hinter dem Portal (tunnel=0 aus). */
   tunnel: boolean;
+  /** Startanimation durchs Portal (intro=0: sofort mittendrin). */
+  intro: boolean;
   /** Großer Dimensionssprung-Effekt (shiftfx=0 aus). */
   shiftFx: boolean;
   /** Automatische Pause bei App-Wechsel (autopause=0 aus). */
@@ -87,6 +89,7 @@ export function parseDebugFlags(search: string): DebugFlags {
     fx: p.get('fx') !== '0',
     bend: p.get('bend') !== '0',
     tunnel: p.get('tunnel') !== '0',
+    intro: p.get('intro') !== '0',
     shiftFx: p.get('shiftfx') !== '0',
     autoPause: p.get('autopause') !== '0',
     wallride: p.get('wallride') !== '0',

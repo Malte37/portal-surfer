@@ -22,8 +22,10 @@ src/
   config/
     tuning.ts             ALLE Spielwerte (Tempo, Fenster, Kollaps …)
     palette.ts            feste Farben (Gefahr, Boost, Rail)
+    looks.ts              Umkleide: Anzüge, Köpfe, Boards mit Preisen
   core/
-    Game.ts               Zustandsmaschine: boot → title → tutorial → run → gameover
+    Game.ts               Zustandsmaschine: boot → title → intro → run → dying → gameover/victory
+    Intro.ts              Zeitplan der Startanimation (reine Rechnung)
     Loop.ts               requestAnimationFrame, Delta-Time, Zeitlupe (timeScale)
     Events.ts             kleiner Event-Bus (crash, shift, perfect, worldChange …)
     Pool.ts               Object-Pools
@@ -59,13 +61,16 @@ src/
     Backdrop.ts           gemalte Parallax-Ebenen
     Particles.ts          Düsen, Funken, Glitch
   audio/
+    AudioEngine.ts        Ton freischalten, Wächter, Lautstärken
+    Lobby.ts              Menümusik (einmal vorgerechnet, dann Schleife)
     BeatClock.ts          Tone.Transport, aktueller Beat, Zeit bis Beat X
     Music.ts              Songs A/B pro Welt, Crossfade
     Sfx.ts                synthetische Effekte
   ui/
-    ui.css  Hud.ts  Screens.ts   HTML-Overlay über dem Canvas
+    ui.css  Hud.ts  Screens.ts  Closet.ts   HTML-Overlay über dem Canvas
   save/
-    Save.ts               localStorage: Rekorde, Splitter, Boards, Einstellungen
+    Save.ts               localStorage: Rekorde, Splitter, Aussehen, Einstellungen
+    Wardrobe.ts           Umkleide-Logik: besitzen, anziehen, kaufen
   debug/
     Debug.ts              URL-Parameter, FPS-Anzeige
   content/
@@ -140,7 +145,17 @@ Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 - `BeatClock` nutzt `Tone.Transport` (150 BPM) als einzige Zeitquelle für Beats. Spawner und Perfect-Fenster lesen von dort.
 - Pro Welt: zwei `Tone.Part`-Spuren mit identischem Pattern, unterschiedlichen Synths; beide laufen immer, `Tone.Gain`-Crossfade 80 ms.
 - Rechenzeit: Instrumente hängen in `Rack`s (Song-Stil × Dimension), nur das hörbare ist eingesteckt; Noten des stummen werden gemerkt und beim Wechsel fortgesetzt. Seltene Klänge und Effekte hängen an einem `Gate`. Neue Instrumente immer über `rack(...)`/`Gate` anschließen, nie direkt an die Busse.
-- iOS: Audio startet erst nach dem ersten Tippen (`Tone.start()` im Start-Tap). Wenn vorhanden, `navigator.audioSession.type = 'playback'`, damit der Lautlos-Schalter die Musik nicht stumm macht.
+- iOS: Audio startet erst nach dem ersten Tippen, und als erlaubt gilt dort erst das **Loslassen** (`pointerup`/`touchend`), nicht `pointerdown`. Deshalb hört `AudioEngine.listen()` auf alle `UNLOCK_EVENTS`; `watch()` wirft einen eingeschlafenen Kontext wieder an, außer in der Pause (`held`). Wenn vorhanden, `navigator.audioSession.type = 'playback'`, damit der Lautlos-Schalter die Musik nicht stumm macht.
+
+## Startanimation
+
+- Zustand `intro`: `Intro.ts` liefert Weg, Tempo, Höhe und Kamera-Anteil als exakte Funktionen der Zeit.
+- Im Tunnel (unsichtbar) wird die Welt getauscht und die Strecke schon aufgebaut, um den Restweg nach hinten verschoben. Bei der Landung liegt alles genau wie beim Beat 0 eines direkten Starts.
+- Schweres Vorbauen (Geometrie, Fairness-Prüfung der Abschnitte) läuft in Häppchen über `prepQueue`; beim Ausholen kommt die gewählte Welt zuerst dran.
+
+## Figur umziehen
+
+- `PlayerModel.dress(look)` tauscht nur Geometrien; die Zahl und Reihenfolge der Objekte bleibt gleich, weil das Zweite Ich die Figur Teil für Teil kopiert.
 
 ## Eingabe
 
@@ -167,8 +182,8 @@ Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 ## Speicher (localStorage, Schlüssel `portalSurfer.v1`)
 
 ```ts
-{ bestScore, bestDistance, furthestWorld, shards, ownedBoards: string[],
-  selectedBoard, tutorialDone, settings: { music, sfx, reduceFlashes, noShake, quality } }
+{ bestScore, bestDistance, furthestWorld, shards, owned: string[] /* „slot:id“ */,
+  look: { suit, hood, board }, tutorialDone, settings: { music, sfx, reduceFlashes, noShake, quality } }
 ```
 
 Versioniert; bei unbekannter Version Standardwerte.
@@ -196,6 +211,7 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `debug=1` | FPS, Draw Calls, aktueller Chunk, Beat, Kollaps-Wert |
 | `god=1` | keine Crashs |
 | `world=<id>` | Start in dieser Welt |
+| `intro=0` | ohne Startanimation sofort losfahren |
 | `chunk=<id>` | spielt nur diesen Chunk in Schleife (z. B. `chunk=pumpkin_d4_movers`) |
 | `speed=<m/s>` | festes Tempo |
 | `slow=0.5` | ganze Spielzeit verlangsamt |

@@ -51,7 +51,6 @@ export class Screens {
   private readonly shardsEl: HTMLDivElement;
   private readonly levelsEl: HTMLDivElement;
   private readonly atlasEl: HTMLDivElement;
-  private readonly atlasCount: HTMLSpanElement;
   private onPick: ((world: string | null) => void) | null = null;
   private readonly pauseEl: HTMLDivElement;
   private readonly pauseText: HTMLDivElement;
@@ -68,7 +67,10 @@ export class Screens {
         <div class="title-best"></div>
         <div class="title-shards"></div>
         <div class="menu-sub">Alle Welten · zufällige Reihenfolge</div>
-        <button class="btn-atlas" data-action="atlas"><i class="atlas-orb"></i><b>WELTEN</b><span class="atlas-count"></span></button>
+        <div class="menu-row">
+          <button class="btn-atlas" data-action="atlas"><i class="atlas-orb"></i><b>WELTEN</b></button>
+          <button class="btn-atlas" data-action="closet"><i class="closet-orb"></i><b>SURFER</b></button>
+        </div>
         <div class="title-version">Version ${__BUILD__}</div>
       </div>
       <div class="atlas hidden">
@@ -80,7 +82,6 @@ export class Screens {
     this.title.appendChild(this.toast);
     this.levelsEl = this.title.querySelector('.atlas-grid')!;
     this.atlasEl = this.title.querySelector('.atlas')!;
-    this.atlasCount = this.title.querySelector('.atlas-count')!;
     this.title.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation(); // Menü-Tipp nicht als Dimensionssprung werten
@@ -92,6 +93,11 @@ export class Screens {
       if (action === 'atlas' || action === 'back') {
         this.atlasEl.classList.toggle('hidden', action === 'back');
         this.title.classList.toggle('atlas-open', action === 'atlas');
+        return;
+      }
+      if (action === 'closet') {
+        this.title.classList.add('hidden');
+        this.onCloset?.();
         return;
       }
       const pick = this.onPick;
@@ -108,7 +114,13 @@ export class Screens {
     this.over.className = 'screen screen-over hidden';
     this.pauseEl = document.createElement('div');
     this.pauseEl.className = 'screen screen-pause hidden';
-    this.pauseEl.innerHTML = `<h2 class="pause-title">PAUSE</h2><div class="pause-text"></div>`;
+    this.pauseEl.innerHTML = `<h2 class="pause-title">PAUSE</h2><div class="pause-text"></div>
+      <div class="pause-buttons">
+        <button class="btn-again" data-do="resume">WEITER</button>
+        <button class="btn-side" data-do="restart">NEUSTART</button>
+        <button class="btn-side" data-do="menu">HAUPTMENÜ</button>
+      </div>`;
+    this.pauseEl.addEventListener('pointerdown', this.pauseTap);
     this.pauseText = this.pauseEl.querySelector('.pause-text')!;
     parent.appendChild(this.pauseEl);
     parent.appendChild(this.title);
@@ -116,6 +128,8 @@ export class Screens {
     parent.appendChild(this.over);
   }
 
+  /** Umkleide öffnen. */
+  onCloset: (() => void) | null = null;
   /** Easter Eggs im Titelbild: Tipps auf Logo oder Figur. Rückgabe = kurzer Text. */
   onPoke: ((hero: number) => string | null) | null = null;
   private pokes = 0;
@@ -145,7 +159,6 @@ export class Screens {
   showTitle(info: MenuInfo, onPick: (world: string | null) => void): void {
     this.bestEl.textContent = info.freeBest > 0 ? `Rekord ${info.freeBest.toLocaleString('de-DE')}` : '';
     this.shardsEl.innerHTML = info.shards > 0 ? `<i class="gem"></i>${info.shards.toLocaleString('de-DE')} Splitter` : '';
-    this.atlasCount.textContent = `${info.worlds.length} Welten`;
     this.levelsEl.innerHTML =
       info.worlds
         .map(
@@ -158,24 +171,42 @@ export class Screens {
     this.atlasEl.classList.add('hidden');
     this.title.classList.remove('atlas-open');
     this.onPick = onPick;
-    this.title.classList.remove('hidden');
+    this.title.classList.remove('hidden', 'leave');
   }
 
-  /** Pause: Tippen startet den Countdown (onResume). */
-  showPause(onResume: () => void): void {
-    this.pauseCount = -1;
-    this.pauseText.className = 'pause-text tap-hint';
-    this.pauseText.textContent = 'Tippen zum Weiterspielen';
-    this.pauseEl.classList.remove('hidden');
-    const handler = (e: Event): void => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.pauseEl.removeEventListener('pointerdown', handler);
-      this.setPauseCount(3);
-      onResume();
-    };
-    this.pauseEl.addEventListener('pointerdown', handler);
+  /** Losgespielt: Menü und Logo gleiten weg, dahinter beginnt die Startanimation. */
+  leaveTitle(): void {
+    this.title.classList.add('leave');
   }
+
+  /** Pause: Weiter (Knopf oder irgendwo tippen) startet den Countdown. */
+  showPause(on: { resume(): void; restart(): void; menu(): void }): void {
+    this.pauseCount = -1;
+    this.onPauseTap = on;
+    this.pauseText.className = 'pause-text';
+    this.pauseText.textContent = '';
+    this.pauseEl.classList.remove('hidden', 'counting');
+  }
+
+  private onPauseTap: { resume(): void; restart(): void; menu(): void } | null = null;
+
+  private pauseTap = (e: Event): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    const on = this.onPauseTap;
+    const t = e.target as HTMLElement;
+    const act = t.closest<HTMLElement>('button')?.dataset.do;
+    // Knapp neben einen Knopf getippt: nichts tun
+    if (!on || (!act && t.closest('.pause-buttons'))) return;
+    this.onPauseTap = null;
+    if (act === 'restart') on.restart();
+    else if (act === 'menu') on.menu();
+    else {
+      this.pauseEl.classList.add('counting');
+      this.setPauseCount(3);
+      on.resume();
+    }
+  };
 
   setPauseCount(n: number): void {
     if (n === this.pauseCount || n <= 0) return;
@@ -270,6 +301,7 @@ export class Screens {
 
   hideAll(): void {
     this.title.classList.add('hidden');
+    this.title.classList.remove('leave');
     this.over.classList.add('hidden');
     this.swallow.classList.add('hidden');
     this.swallow.classList.remove('on');

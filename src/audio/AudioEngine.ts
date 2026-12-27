@@ -1,6 +1,8 @@
 // Audio-Motor: lädt Tone.js nach, schaltet Audio auf dem iPhone beim ersten Tippen frei,
 // verwaltet Musik/Effekte-Lautstärke und Pause.
 import type * as ToneNS from 'tone';
+import { TUNING } from '../config/tuning';
+import { Lobby } from './Lobby';
 import { Music } from './Music';
 import { Sfx } from './Sfx';
 import { PUMPKIN_SONG } from './songs/pumpkin';
@@ -15,6 +17,12 @@ type T = typeof ToneNS;
 
 export const MAKEUP_GAIN = 1.9;
 
+/**
+ * Ereignisse, die den Ton freischalten. Auf dem iPhone zählt bei Touch erst das Loslassen (pointerup/touchend) als
+ * erlaubte Nutzeraktion, das Aufsetzen allein nicht – sonst bliebe alles stumm bis zur nächsten Berührung.
+ */
+export const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+
 export class AudioEngine {
   music: Music | null = null;
   sfx: Sfx | null = null;
@@ -23,6 +31,13 @@ export class AudioEngine {
   private musicVol: ToneNS.Gain | null = null;
   private sfxVol: ToneNS.Gain | null = null;
   private vol = { music: 0.8, sfx: 0.8 };
+  readonly lobby = new Lobby();
+  /** Absichtlich angehalten (Pause, App im Hintergrund): Berührungen wecken den Ton dann nicht. */
+  private held = false;
+  /** Wächter: letzte Audio-Zeit, wie lange sie schon steht (s). */
+  private lastTime = -1;
+  private stuck = 0;
+  private wait = 0;
   /** Wird aufgerufen, sobald Musik und Effekte bereit sind. */
   onReady: (() => void) | null = null;
 
@@ -33,6 +48,11 @@ export class AudioEngine {
   /** Tone.js schon im Hintergrund laden (ohne AudioContext). */
   preload(): void {
     this.loading ??= import('tone');
+  }
+
+  /** Ton bei jeder erlaubten Berührung freischalten (vor allen anderen Handlern). */
+  listen(): void {
+    for (const e of UNLOCK_EVENTS) window.addEventListener(e, () => this.unlock(), { capture: true, passive: true });
   }
 
   /** MUSS synchron in einem Tipp-Handler aufgerufen werden (iOS). */
@@ -50,9 +70,10 @@ export class AudioEngine {
         src.buffer = buf;
         src.connect(this.ctx.destination);
         src.start(0);
+        this.lobby.attach(this.ctx);
         this.build();
       }
-      if (this.ctx.state !== 'running') void this.ctx.resume();
+      if (!this.held && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
     } catch (e) {
       console.warn('Audio nicht verfügbar', e);
     }
@@ -80,22 +101,51 @@ export class AudioEngine {
   status(): string {
     if (!this.ctx) return 'aus';
     const m = this.music;
-    return `${this.ctx.state} ${this.ctx.sampleRate} ${m ? `Musik ${m.stepsPlayed}${m.lastError ? ' ' + m.lastError.slice(0, 40) : ''}` : 'lädt'}`;
+    return `${this.ctx.state} ${this.ctx.sampleRate}${this.lobby.playing ? ' Lobby' : ''} ${m ? `Musik ${m.stepsPlayed}${m.lastError ? ' ' + m.lastError.slice(0, 40) : ''}` : 'lädt'}`;
+  }
+
+  /** Wächter: Der Ton soll laufen, tut es aber nicht (iOS nach Anruf, App-Wechsel …) → wieder anwerfen. */
+  watch(dt: number): void {
+    const ctx = this.ctx;
+    if (!ctx || this.held || (this.wait -= dt) > 0) return;
+    const W = TUNING.audioWatch;
+    this.wait = W.every;
+    if (ctx.state !== 'running') {
+      this.lastTime = -1;
+      void ctx.resume().catch(() => {});
+      return;
+    }
+    this.stuck = ctx.currentTime === this.lastTime ? this.stuck + W.every : 0;
+    this.lastTime = ctx.currentTime;
+    if (this.stuck < W.stuckAfter) return;
+    // „Läuft“, aber die Uhr steht: einmal aus und wieder an
+    this.stuck = 0;
+    this.wait = W.retry;
+    ctx.suspend().then(() => (this.held ? undefined : ctx.resume())).catch(() => {});
   }
 
   setVolumes(music: number, sfx: number): void {
     this.vol = { music, sfx };
+    this.lobby.setVolume(music);
     this.musicVol?.gain.rampTo(music, 0.1);
     this.sfxVol?.gain.rampTo(sfx, 0.1);
   }
 
   /** App im Hintergrund: Audio anhalten. */
   suspend(): void {
+    this.held = true;
     this.music?.pause();
     void this.ctx?.suspend().catch(() => {});
   }
 
+  /** Pause endet gleich (Tipp auf „Weiter“): Ton schon im Handler wecken, die Musik folgt mit resume(). */
+  wake(): void {
+    this.held = false;
+    this.unlock();
+  }
+
   resume(): void {
+    this.held = false;
     if (!this.ctx) return;
     void this.ctx.resume().catch(() => {});
     this.music?.resume();

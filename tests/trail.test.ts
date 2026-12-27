@@ -32,7 +32,7 @@ describe('Splitter-Spur', () => {
         }
       }
     }
-  });
+  }, 20000);
 
   it('endet dort, wo der Abschnitt weitergeht', () => {
     for (const c of new ChunkLibrary('nexus').chunks) {

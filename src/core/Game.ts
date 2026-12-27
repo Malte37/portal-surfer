@@ -1,4 +1,4 @@
-// Zustandsmaschine: boot → title → run (tutorial/gameover folgen).
+// Zustandsmaschine: boot → title → intro (Portal-Start) → run → dying → gameover/victory.
 import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { TUNING, SECONDS_PER_BEAT } from '../config/tuning';
@@ -25,7 +25,7 @@ import { ObstacleField, type Obstacle } from '../world/ObstacleField';
 import { PickupField, interact, type PickupProbe } from '../world/PickupField';
 import { Boost } from '../player/Boost';
 import { Spawner } from '../world/Spawner';
-import { ChunkLibrary } from '../world/ChunkLibrary';
+import { ALL_CHUNKS, ChunkLibrary, isFair } from '../world/ChunkLibrary';
 import { isFinale, roleOf, roundAtBeat, roundStartBeat, CHUNKS_PER_ROUND, PORTAL_SLOT } from '../world/RunPlan';
 import type { ChunkItem } from '../world/Chunk';
 import { ShardField } from '../world/ShardField';
@@ -41,17 +41,21 @@ import { hazardCrumble, hazardStyle } from '../render/hazards';
 import type { WorldConfig } from '../world/worlds/WorldConfig';
 import { DimensionSystem, forcingThreat, isPerfectTime } from '../dimension/DimensionSystem';
 import { Gestures, type Gesture } from '../input/Gestures';
+import { Intro } from './Intro';
 import { Loop } from './Loop';
 import { Events } from './Events';
 import { DEBUG, DebugOverlay } from '../debug/Debug';
 import { clockText, Screens } from '../ui/Screens';
 import { Hud } from '../ui/Hud';
+import type { Look } from '../config/looks';
+import { Closet } from '../ui/Closet';
 import { Save } from '../save/Save';
+import { Wardrobe } from '../save/Wardrobe';
 import { BossRig } from '../world/BossRig';
 import { Boss, BOSS_PHASES } from '../world/Boss';
 import { Collapse } from '../world/Collapse';
 
-export type GameState = 'boot' | 'title' | 'run' | 'dying' | 'gameover' | 'victory';
+export type GameState = 'boot' | 'title' | 'intro' | 'run' | 'dying' | 'gameover' | 'victory';
 
 const RAD = Math.PI / 180;
 const DT = TUNING.dimension;
@@ -77,6 +81,7 @@ export class Game {
   private readonly player = new Player();
   private readonly dim = new DimensionSystem();
   private readonly save = new Save();
+  private readonly wardrobe = new Wardrobe(this.save);
   private readonly collapse = new Collapse();
   private readonly wave = new DimensionWave();
   private readonly track: Track;
@@ -139,6 +144,18 @@ export class Game {
   private touchedAt = 0;
   private readonly screens: Screens;
   private readonly hud: Hud;
+  private readonly closet: Closet;
+  /** Titelbild: Kamera-Einstellung, Drehung der Figur, geglätteter Ort und Blickpunkt. */
+  private view: keyof typeof TUNING.title.views = 'title';
+  private turn = 0;
+  private readonly viewPos = new THREE.Vector3();
+  private readonly viewLook = new THREE.Vector3();
+  /** Startanimation: Zeitplan und Ausgangslage von Kamera und Figur. */
+  private readonly intro = new Intro();
+  private introStage = 0;
+  private readonly introCam = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fov: 60, yaw: 0, y: 0 };
+  /** Boss ist frisch erwacht, Gebrüll und Banner kommen erst bei der Landung. */
+  private bossFresh = false;
   private readonly debug: DebugOverlay | null;
   private readonly scenery = new Scenery(this.world);
   private readonly backdrop = new Backdrop(this.world);
@@ -212,6 +229,23 @@ export class Game {
     this.loop.baseScale = DEBUG.slow;
     this.screens = new Screens(root);
     this.hud = new Hud(root);
+    this.closet = new Closet(root, this.wardrobe, {
+      view: (v) => {
+        this.view = v;
+        this.turn = 0;
+        // Drehwinkel auf eine Umdrehung kürzen, damit er auf kurzem Weg nach vorn schaut
+        const r = this.model.body.rotation;
+        r.y = Math.PI + Math.atan2(Math.sin(r.y - Math.PI), Math.cos(r.y - Math.PI));
+      },
+      try: (look) => this.dress(look),
+      turn: (rad) => (this.turn += rad),
+      sound: (kind) => (kind === 'buy' ? this.audio.sfx?.trickLanded(3) : kind === 'no' ? this.audio.sfx?.sloppy() : this.audio.sfx?.uiClick()),
+      close: () => {
+        this.view = 'title';
+        this.showMenu();
+      },
+    });
+    this.model.dress(this.wardrobe.look);
     this.debug = DEBUG.debug ? new DebugOverlay(root) : null;
     this.track = new Track(this.world);
     this.obstacles = new ObstacleField(this.world);
@@ -297,16 +331,11 @@ export class Game {
     this.prewarm();
     this.queueWorldPrep();
 
-    // Audio: Tone.js im Hintergrund vorladen, bei jeder Berührung (Capture) freischalten/fortsetzen
+    // Audio: Tone.js und Lobby-Musik im Hintergrund vorbereiten, bei jeder Berührung freischalten/fortsetzen
     setTimeout(() => this.audio.preload(), 300);
-    root.addEventListener(
-      'pointerdown',
-      () => {
-        this.touchedAt = performance.now();
-        this.audio.unlock();
-      },
-      { capture: true },
-    );
+    setTimeout(() => this.audio.lobby.prepare(), 500);
+    this.audio.listen();
+    root.addEventListener('pointerdown', () => (this.touchedAt = performance.now()), { capture: true });
     window.addEventListener('resize', () => (this.pauseDraws = 3));
     this.audio.setVolumes(this.save.data.settings.music, this.save.data.settings.sfx);
     this.clock.setSource(() => this.audio.music?.time() ?? null);
@@ -389,8 +418,14 @@ export class Game {
     this.root.classList.add('is-paused');
     this.resumeIn = 0;
     this.audio.suspend();
-    this.screens.showPause(() => {
-      this.resumeIn = TUNING.pause.countdown;
+    this.screens.showPause({
+      resume: () => {
+        this.resumeIn = TUNING.pause.countdown;
+        // Ton schon im Handler wecken (iPhone-Regel), die Musik folgt nach dem Countdown
+        this.audio.wake();
+      },
+      restart: () => this.quitRun(true),
+      menu: () => this.quitRun(false),
     });
   }
 
@@ -407,6 +442,57 @@ export class Game {
     }
   }
 
+  /** Aus der Pause heraus aufhören: Punkte zählen trotzdem, dann neu starten oder ins Menü. */
+  private quitRun(again: boolean): void {
+    this.bank();
+    this.paused = false;
+    this.resumeIn = 0;
+    this.root.classList.remove('is-paused');
+    this.screens.hidePause();
+    this.silence(0.3);
+    this.audio.resume();
+    this.audio.sfx?.uiClick();
+    this.hud.show(false);
+    if (again) this.again();
+    else this.setState('title');
+  }
+
+  /** Alle Dauertöne und die Spielmusik beenden. */
+  private silence(fade?: number): void {
+    const { sfx, music } = this.audio;
+    sfx?.stopRiser();
+    sfx?.setJet(0, false);
+    sfx?.setGrind(false);
+    sfx?.setCollapse(100, false);
+    music?.setBoost(false);
+    music?.stop(fade);
+    this.boost.time = 0;
+    this.hud.setCue(0, '#fff');
+    this.hud.setHint(false, '#fff');
+  }
+
+  /** Ergebnis eintragen (Rekord, Splitter). Boss-Level: keine Punkte-Rekorde. */
+  private bank(): boolean {
+    if (this.bossLevel) {
+      this.save.write();
+      return false;
+    }
+    return this.mode === 'level' && this.levelWorld ? this.save.submitLevel(this.levelWorld, this.score, this.distance) : this.save.submitRun(this.score, this.distance, 0);
+  }
+
+  private get bossLevel(): boolean {
+    return this.mode === 'level' && DEBUG.boss && this.world.boss !== undefined;
+  }
+
+  /** Aussehen anziehen; das Zweite Ich trägt dasselbe. */
+  private dress(look: Look): void {
+    this.model.dress(look);
+    for (const [a, b] of this.echoPairs) {
+      b.visible = a.visible;
+      if ((a as THREE.Mesh).isMesh) (b as THREE.Mesh).geometry = (a as THREE.Mesh).geometry;
+    }
+  }
+
   start(): void {
     this.setState('title');
     this.loop.start();
@@ -416,69 +502,30 @@ export class Game {
     this.state = s;
     if (s === 'title') {
       this.screens.hideAll();
+      this.closet.hide();
       this.hud.show(false);
-      this.obstacles.clear();
-      this.pickups.clear();
-      this.shards.clear();
-      this.gates.clear();
-      this.strikes.clear();
-      this.counters.clear();
-      this.ducks.clear();
-      this.loop.timeScale = 1;
-      this.dim.reset('A');
-      // Kein Endgegner auf dem Titelbild
-      this.boss.reset();
-      this.bossRig.hide();
-      this.backdrop.setFury(0);
-      this.backdrop.setHit(0);
+      this.resetStage();
       // Titel zeigt schon die (zufällige) Startwelt des nächsten freien Spiels
       this.plan = new WorldPlan('free', DEBUG.world);
       this.setWorld(this.plan.at(0));
       this.applyDimInstant('A');
-      this.audio.sfx?.setJet(0, false);
-      this.audio.sfx?.setCollapse(100, false);
-      const hexCss = (n: number): string => '#' + n.toString(16).padStart(6, '0');
-      this.screens.onPoke = DEBUG.eggs ? (n) => this.pokeHero(n) : null;
-      this.screens.showTitle(
-        { freeBest: this.save.data.bestScore, shards: this.save.data.shards, upcoming: UPCOMING_WORLDS, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, nameB: w.nameB, best: this.save.best(w.id), color: hexCss(w.A.edge), colorB: hexCss(w.B.edge), note: w.boss ? this.bossNote() : undefined })) },
-        (world) => {
-          this.audio.sfx?.uiClick();
-          this.mode = world ? 'level' : 'free';
-          this.levelWorld = world;
-          // Freies Spiel startet in der Welt, die schon im Titel zu sehen ist
-          if (world) this.plan = new WorldPlan('level', world);
-          this.setState('run');
-        },
-      );
+      this.view = 'title';
+      this.viewPos.set(0, 0, 0);
+      this.audio.lobby.set(true);
+      this.showMenu();
     } else if (s === 'run') {
       this.screens.hideAll();
-      this.startRun();
     } else if (s === 'dying') {
       // Der Kollaps verschluckt dich
       this.dying = TUNING.collapse.swallowTime;
       this.screens.showSwallow();
       this.audio.sfx?.gameOver();
-      this.audio.sfx?.stopRiser();
-      this.audio.sfx?.setJet(0, false);
-      this.audio.sfx?.setGrind(false);
-      this.audio.music?.setBoost(false);
-      this.audio.music?.stop();
-      this.boost.time = 0;
-      this.hud.setCue(0, '#fff');
-      this.hud.setHint(false, '#fff');
+      this.silence();
     } else if (s === 'victory') {
       this.loop.timeScale = 1;
-      this.hud.setCue(0, '#fff');
-      this.hud.setHint(false, '#fff');
       this.hud.show(false);
-      this.audio.sfx?.stopRiser();
-      this.audio.sfx?.setJet(0, false);
-      this.audio.sfx?.setGrind(false);
-      this.audio.sfx?.setCollapse(100, false);
-      this.audio.music?.setBoost(false);
-      this.audio.music?.stop(1.6);
+      this.silence(1.6);
       this.audio.sfx?.victory();
-      this.boost.time = 0;
       const b = this.boss;
       const best = this.save.data.bossBest?.time ?? 0;
       const record = this.save.submitBoss(b.time, b.grade);
@@ -490,8 +537,8 @@ export class Game {
       const score = this.score;
       const prevBest = this.save.best(this.levelWorld);
       // Boss-Level: keine Punkte-Rekorde, sondern wie weit der Kampf war
-      const fight = this.mode === 'level' && DEBUG.boss && this.world.boss ? { phase: this.phaseTitle(), left: this.boss.hp, hits: this.boss.hits, offered: this.boss.offered, time: this.boss.time } : undefined;
-      const record = fight ? false : this.mode === 'level' && this.levelWorld ? this.save.submitLevel(this.levelWorld, score, this.distance) : this.save.submitRun(score, this.distance, 0);
+      const fight = this.bossLevel ? { phase: this.phaseTitle(), left: this.boss.hp, hits: this.boss.hits, offered: this.boss.offered, time: this.boss.time } : undefined;
+      const record = this.bank();
       this.screens.showGameOver(
         { score, distance: this.distance, world: `${this.mode === 'level' ? 'Level ' : ''}${this.world.name} · Runde ${this.round + 1}`, record, best: prevBest, perfects: this.perfects, maxCombo: this.maxCombo, shards: this.shardCount, fight },
         ...this.overButtons(),
@@ -504,14 +551,90 @@ export class Game {
     return [
       () => {
         this.audio.sfx?.uiClick();
-        this.plan = this.mode === 'level' ? new WorldPlan('level', this.levelWorld) : new WorldPlan('free', DEBUG.world);
-        this.setState('run');
+        this.again();
       },
       () => {
         this.audio.sfx?.uiClick();
         this.setState('title');
       },
     ];
+  }
+
+  /** Noch ein Lauf im gleichen Modus (kurze Startanimation). */
+  private again(): void {
+    this.plan = this.mode === 'level' ? new WorldPlan('level', this.levelWorld) : new WorldPlan('free', DEBUG.world);
+    this.launch(true);
+  }
+
+  /** Startmenü zeigen (Rekorde und Splitter aktuell). */
+  private showMenu(): void {
+    this.screens.onPoke = DEBUG.eggs ? (n) => this.pokeHero(n) : null;
+    this.screens.onCloset = () => {
+      this.audio.sfx?.uiClick();
+      this.closet.show();
+    };
+    this.screens.showTitle(
+      { freeBest: this.save.data.bestScore, shards: this.save.data.shards, upcoming: UPCOMING_WORLDS, worlds: WORLDS.map((w) => ({ id: w.id, name: w.name, nameB: w.nameB, best: this.save.best(w.id), color: hex(w.A.edge), colorB: hex(w.B.edge), note: w.boss ? this.bossNote() : undefined })) },
+      (world) => {
+        this.audio.sfx?.uiClick();
+        this.mode = world ? 'level' : 'free';
+        this.levelWorld = world;
+        // Freies Spiel startet in der Welt, die schon im Titel zu sehen ist
+        if (world) this.plan = new WorldPlan('level', world);
+        this.launch(false);
+      },
+    );
+  }
+
+  /** Bühne leer räumen: nichts vom letzten Lauf darf im Titelbild hängen bleiben. */
+  private resetStage(): void {
+    this.clearField();
+    this.loop.timeScale = 1;
+    this.perfectSlowmo = this.bossSlow = this.bossPopup = this.victoryIn = 0;
+    this.dim.reset('A');
+    this.player.reset();
+    this.powers.reset();
+    this.collapse.reset();
+    this.boost.time = 0;
+    this.grinding = false;
+    this.wallSide = this.slide = this.flip = this.echoFade = this.airPose = this.grabPose = this.jetFlicker = 0;
+    // Kein Endgegner auf dem Titelbild
+    this.boss.reset();
+    this.bossRig.hide();
+    this.backdrop.setFury(0);
+    this.backdrop.setHit(0);
+    this.hud.setBoss(null, 0);
+    this.round = this.hue = this.speed = 0;
+    this.gate.visible = this.aura.visible = this.echo.visible = false;
+    this.tunnel.hide();
+    this.shiftFx.hide();
+    this.speedLines.update(0, 0);
+    this.resetFigure();
+    this.audio.sfx?.setJet(0, false);
+    this.audio.sfx?.setCollapse(100, false);
+  }
+
+  private clearField(): void {
+    this.obstacles.clear();
+    this.pickups.clear();
+    this.shards.clear();
+    this.gates.clear();
+    this.strikes.clear();
+    this.counters.clear();
+    this.ducks.clear();
+  }
+
+  /** Figur aufrecht und vollständig (nach Wallride, Blinken, Tumble, Boost …). */
+  private resetFigure(): void {
+    const m = this.model;
+    m.root.visible = true;
+    m.root.rotation.set(0, 0, 0);
+    m.deck.rotation.set(0, 0, 0);
+    m.body.rotation.set(0, 0, 0);
+    m.body.scale.set(1, 1, 1);
+    m.boost = 0;
+    m.pose(0, 0, 0);
+    m.emote('calm', 0);
   }
 
   /** Karte des Boss-Levels: Bestzeit und Note statt Punkten. */
@@ -525,37 +648,218 @@ export class Game {
     return this.boss.frenzy > 0 ? B.frenzyName : `PHASE ${this.boss.phase + 1} · ${B.phases[this.boss.phase].name}`;
   }
 
-  private startRun(): void {
+  // ---------- Start ----------
+
+  /** Lauf starten: mit Portal-Animation (short = schon im Tunnel) oder – Debug – sofort. */
+  private launch(short: boolean): void {
+    this.audio.lobby.set(false, short ? undefined : TUNING.intro.charge + TUNING.intro.dash);
+    if (!DEBUG.intro || !DEBUG.tunnel || DEBUG.round > 0) {
+      this.gateZ = 999;
+      this.gate.visible = false;
+      this.tunnel.hide();
+      this.trail.reset();
+      this.prepareRun();
+      this.beginRun();
+      return;
+    }
+    this.state = 'intro';
     this.gfx.quality.settle();
+    this.introStage = 0;
+    this.round = this.hue = 0;
+    const I = this.intro;
+    I.begin(short, this.chunkSpeed(0));
+    const cam = this.gfx.camera;
+    const from = this.introCam;
+    from.pos.copy(cam.position);
+    from.quat.copy(cam.quaternion);
+    from.fov = cam.fov;
+    from.y = this.model.root.position.y;
+    // Kürzester Weg nach vorn
+    const yaw = this.model.body.rotation.y;
+    from.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    this.rig.reset();
+    this.trail.reset();
+    this.titleFlip = 0;
+    if (short) {
+      this.screens.hideAll();
+      this.resetStage();
+      from.yaw = 0;
+      this.rig.kick();
+    } else {
+      this.screens.leaveTitle();
+      this.model.cast('swarm');
+      this.model.emote('fierce', TUNING.intro.charge + 0.6);
+      this.audio.sfx?.charge();
+    }
+    const target = this.plan.at(0);
+    this.tunnel.setColors(this.world.A.jet, target.A.edge);
+    this.tunnel.spawn(I.mouth, I.tunnelLength);
+    if (short) {
+      this.tunnel.inside = 1;
+      this.introSwap();
+      this.hud.flashShift('#ffffff', true);
+      this.audio.sfx?.tunnel();
+    }
+    this.gateZ = I.mouth;
+    this.gate.visible = !short;
+    this.openPortal(I.open);
+  }
+
+  /** Portal und Tunnelmündung wachsen gemeinsam aus der Straße (k = 0..1, 1 = normale Größe). */
+  private openPortal(k: number): void {
+    const s = Math.max(0.001, k);
+    this.gate.scale.set(s, s, 1);
+    this.gate.position.set(0, 1.4, this.gateZ);
+    this.tunnel.root.scale.set(s, s, 1);
+    this.tunnel.root.position.y = TUNING.tunnel.centerY * (1 - s);
+    this.tunnel.root.visible = k > 0.02;
+  }
+
+  /** Im Tunnel, unsichtbar: Welt tauschen und die Strecke so aufbauen, dass sie bei der Landung genau im Takt liegt. */
+  private introSwap(): void {
+    this.introStage = 2;
+    this.prepareRun();
+    const base = this.baseSpeed();
+    this.spawner.update(0, Math.min(TUNING.spawner.maxLookaheadBeats, TUNING.spawner.spawnDistance / (SECONDS_PER_BEAT * base)));
+    this.advanceField(-this.intro.distanceLeft, 0);
+  }
+
+  /** Alles, was auf der Strecke steht, mitbewegen (ohne Spielregeln). */
+  private advanceField(dz: number, dt: number): void {
+    this.obstacles.cameraX = this.gfx.camera.position.x;
+    this.obstacles.advance(dz, dt);
+    this.pickups.advance(dz);
+    this.shards.advance(dz, dt, 0, 0, false);
+    this.gates.advance(dz);
+    this.strikes.advance(dz, dt, -1);
+    this.strikes.missed = 0;
+  }
+
+  private updateIntro(dt: number): void {
+    const I = this.intro;
+    const V = TUNING.intro;
+    const before = I.phase;
+    const dz = I.step(dt);
+    const now = I.phase;
+    this.speed = I.speed;
+    // Während des Ausholens die gewählte Welt fertig bauen (ein Teil pro Bild)
+    if (now === 'charge') this.prepWorld(this.plan.at(0).id);
+    if (this.introStage === 0 && I.t >= V.openAt) {
+      this.introStage = 1;
+      this.audio.sfx?.portal();
+    }
+    if (before === 'charge' && now !== 'charge') {
+      this.audio.sfx?.boost();
+      this.rig.fovPunch(V.punch);
+    }
+
+    this.track.advance(dz);
+    this.ambientZ += dz;
+    this.scenery.advance(dz);
+    if (this.introStage === 2) this.advanceField(dz, dt);
+    this.gateZ += dz;
+    if (this.gate.visible) {
+      this.gate.rotation.z += dz * 0.02 + dt * 2;
+      if (this.gateZ > 12) this.gate.visible = false;
+    }
+    if (this.introStage < 2) this.openPortal(I.open);
+    this.tunnel.update(dz, dt);
+    if (this.introStage === 1 && this.gateZ > V.swapAt) {
+      this.introSwap();
+      this.hud.flashShift('#ffffff', false);
+      this.audio.sfx?.tunnel();
+    }
+    if (before === 'dash' && now !== 'dash') {
+      // Aus dem Portal geschossen
+      this.hud.flashShift(hex(this.world.A.jet), true);
+      this.gfx.fx.shock(0.5, 0.45, this.world.A.jet, 1.2);
+      this.rig.fovPunch(V.punch);
+      this.jets.burst(0, 0.6, 0, 30, this.speed);
+      this.audio.sfx?.ramp();
+    }
+
+    this.poseIntro(dt, now === 'drop' || now === 'done');
+    this.shiftFx.update(dt, dz);
+    this.speedLines.update(dt, this.speed);
+    this.rig.update(dt, 0, I.y, this.speed);
+    const k = I.camera;
+    if (k < 1) {
+      const cam = this.gfx.camera;
+      const from = this.introCam;
+      cam.position.lerpVectors(from.pos, cam.position, k);
+      cam.quaternion.slerpQuaternions(from.quat, cam.quaternion, k);
+      cam.fov = from.fov + (cam.fov - from.fov) * k;
+      cam.updateProjectionMatrix();
+    }
+    if (now === 'done') this.landIntro();
+  }
+
+  /** Haltung und Lage der Figur in der Startanimation. */
+  private poseIntro(dt: number, drop: boolean): void {
+    const I = this.intro;
+    const m = this.model;
+    const c = I.short ? 1 : Math.min(1, I.t / TUNING.intro.charge);
+    const turn = Math.min(1, c * 1.6);
+    const ease = turn * turn * (3 - 2 * turn);
+    const hover = 0.35 + Math.sin(this.t * 6) * 0.03;
+    m.root.position.set(0, this.introCam.y + (hover - this.introCam.y) * ease + I.y, I.z);
+    const k = I.dropK;
+    // Beim Ausholen Nase hoch, beim Schub flach, im Sprung ein Salto
+    const lean = I.phase === 'charge' ? 0.22 * ease : 0;
+    m.body.rotation.set(lean + k * k * (3 - 2 * k) * Math.PI * 2, this.introCam.yaw * (1 - ease), 0);
+    m.boost = I.thrust;
+    this.airPose += ((drop ? 1 : 0) - this.airPose) * Math.min(1, dt * 10);
+    m.pose(this.airPose, 0, 0);
+    m.rhythm(this.beatNow, Math.min(1, this.speed / TUNING.speed.max), 0);
+    m.update(dt, 0.8 + 0.8 * c);
+    m.updateNozzles();
+    this.jets.update(dt, this.speed, m.nozzleWorld, true);
+    this.sparks.update(dt, this.speed, m.nozzleWorld, false);
+    if (I.phase === 'charge') this.trail.reset();
+    else this.trail.update(dt, this.speed, m.nozzleWorld, m.boost);
+    this.track.setBoard(0, 0.3 + 0.6 * c, I.y, m.boost);
+    this.shadow.position.set(0, 0.02, 0.2 + I.z);
+    const sh = Math.max(0.3, 1 - I.y / 4);
+    this.shadow.scale.set(0.8 * sh, 1.6 * sh, 1);
+  }
+
+  /** Aufgesetzt: ab hier läuft das Spiel, die Musik setzt mit der Landung ein. */
+  private landIntro(): void {
+    this.openPortal(1);
+    this.tunnel.hide();
+    this.gate.visible = false;
+    this.gateZ = 999;
+    this.beginRun();
+    this.model.body.rotation.set(0, 0, 0);
+    this.model.land();
+    this.rig.land();
+    this.jets.burst(0, 0.1, 0.3, 26, this.speed);
+    this.audio.sfx?.land();
+    this.audio.sfx?.slam();
+  }
+
+  /** Alles für einen frischen Lauf zurücksetzen und die Startwelt einsetzen. */
+  private prepareRun(): void {
     this.powers.reset();
     if (DEBUG.power !== null) this.powers.grant(DEBUG.power);
     this.player.reset();
     this.dim.reset(DEBUG.dim);
+    this.round = DEBUG.round;
+    this.hue = 0;
     this.setWorld(this.plan.at(DEBUG.round));
     this.worldShown = this.world.id;
     this.applyDimInstant(DEBUG.dim);
-    this.obstacles.clear();
-    this.pickups.clear();
-    this.shards.clear();
-    this.gates.clear();
-    this.strikes.clear();
-    this.counters.clear();
-    this.ducks.clear();
+    this.clearField();
     this.tapTimes.fill(-99);
     this.missRow = 0;
     this.heldPortal.item = null;
-    this.victoryIn = this.bossSlow = 0;
+    this.perfectSlowmo = this.victoryIn = this.bossSlow = 0;
     this.shardCount = 0;
     this.hud.setShards(0);
     this.boost.reset(DEBUG.boost);
     this.boss.reset();
     this.bossPopup = 0;
-    this.round = DEBUG.round;
-    this.hue = 0;
-    this.wakeBoss();
-    this.gateZ = 999;
-    this.gate.visible = false;
-    this.tunnel.hide();
+    this.enterBoss();
     this.tricks.length = 0;
     this.lastLaneFrom = -1;
     this.lastLaneChange = -99;
@@ -576,13 +880,19 @@ export class Game {
     this.combo = this.maxCombo = 1;
     this.collapse.reset();
     this.loop.timeScale = 1;
+  }
+
+  /** Der Lauf beginnt: Anzeige, Endgegner, Musik. */
+  private beginRun(): void {
+    this.setState('run');
+    this.gfx.quality.settle();
+    this.resetFigure();
+    this.flip = 0;
+    this.speed = this.baseSpeed();
     this.hud.setCombo(1);
     this.hud.setBoost(this.boost.value, false, false);
-    this.speed = this.baseSpeed();
-    this.trail.reset();
-    this.model.body.rotation.set(0, 0, 0);
-    this.flip = 0;
     this.hud.show(true);
+    this.showBoss();
     this.audio.music?.start(this.dim.active, this.clock.time);
   }
 
@@ -729,7 +1039,7 @@ export class Game {
     const target = this.world.roll && DEBUG.roll ? R.amount : 0;
     this.rollAmp += (target - this.rollAmp) * (1 - Math.exp(-R.ease * dt));
     if (target === 0 && this.rollAmp < 1e-3) this.rollAmp = 0;
-    this.rollDist += dt * (this.state === 'title' ? 8 : this.state === 'run' ? this.speed : 0);
+    this.rollDist += dt * (this.state === 'title' ? 8 : this.state === 'run' || this.state === 'intro' ? this.speed : 0);
     const kz = (Math.PI * 2) / R.wavelength;
     this.rollDist %= R.wavelength;
     bendUniforms.uRoll.value.set(this.rollAmp, this.rollDist * kz, kz);
@@ -765,9 +1075,12 @@ export class Game {
 
   /** Geometrie der anderen Welten auf dem Startbildschirm vorbauen (ein Teil pro Frame). */
   private queueWorldPrep(): void {
-    for (const w of WORLDS) {
-      if (w === this.world) continue;
+    for (const w of [this.world, ...WORLDS.filter((x) => x !== this.world)]) {
       const add = (run: () => void): void => void this.prepQueue.push({ world: w.id, run });
+      // Abschnitte prüfen (sonst stockt es, wenn der erste dieser Welt gebraucht wird)
+      const defs = ALL_CHUNKS.filter((c) => c.world === w.id || c.world === 'any' || c.world === w.borrow);
+      for (let i = 0; i < defs.length; i += 2) add(() => defs.slice(i, i + 2).forEach(isFair));
+      if (w === this.world) continue;
       // Bauen und gleich auf die GPU laden, in kleinen Häppchen
       const warm = (geos: readonly THREE.BufferGeometry[], mat: THREE.Material): void => this.gfx.warm(geos.flatMap(skinViews).map((g) => new THREE.Mesh(g, mat)));
       for (let i = 0; i < TUNING.scenery.variants; i++) add(() => warm([this.scenery.prepareVariant(w, i)], this.scenery.mat));
@@ -798,7 +1111,11 @@ export class Game {
   private prepNext(dt: number): void {
     if (!this.prepQueue.length || (this.prepWait -= dt) > 0) return;
     this.prepWait = 0.7;
-    const id = this.plan.at(this.round + 1).id;
+    this.prepWorld(this.plan.at(this.round + 1).id);
+  }
+
+  /** Ein Teil dieser Welt vorbauen, falls noch einer fehlt. */
+  private prepWorld(id: string): void {
     const i = this.prepQueue.findIndex((q) => q.world === id);
     if (i >= 0) this.prepQueue.splice(i, 1)[0].run();
   }
@@ -996,11 +1313,17 @@ export class Game {
     this.obstacles.spawn(item.type, lanes, item.dim, len, z, this.dim.active, moveTo, moveDist, gearLane, item.maw === true && DEBUG.maw);
   }
 
+  /** Takt für Licht und Bewegung: im Lauf der Beat, in der Startanimation zählt er auf die Landung herunter. */
+  private get beatNow(): number {
+    return this.state === 'run' ? this.clock.beat : (this.state === 'intro' ? -this.intro.left : this.t) / SECONDS_PER_BEAT;
+  }
+
   private get score(): number {
     return this.distance + this.style;
   }
 
   private tick = (dt: number, realDt: number): void => {
+    this.audio.watch(realDt);
     if (this.paused) {
       dt = 0;
       this.updatePause(realDt);
@@ -1015,6 +1338,7 @@ export class Game {
       this.updateRun(dt, realDt);
       this.prepNext(dt);
     }
+    else if (this.state === 'intro') this.updateIntro(dt);
     else if (this.state === 'dying') this.updateDying(dt, realDt);
     else if (this.state === 'victory') this.updateVictory(dt);
     else if (this.state === 'title') {
@@ -1022,8 +1346,9 @@ export class Game {
       this.prepQueue.shift()?.run();
     }
     // Riss-Licht und Warnpfeile pulsieren im Beat der Musik
-    this.obstacles.pulse(this.state === 'run' ? this.clock.beat % 1 : (this.t / SECONDS_PER_BEAT) % 1);
-    skinUniforms.uBeat.value = this.state === 'run' ? this.clock.beat : this.t / SECONDS_PER_BEAT;
+    const beat = this.beatNow;
+    this.obstacles.pulse(beat - Math.floor(beat));
+    skinUniforms.uBeat.value = beat;
 
     this.wave.update(dt);
     this.blendColors(this.wave.progress);
@@ -1045,7 +1370,7 @@ export class Game {
     this.backdrop.updateViews();
     this.obstacles.updateViews();
     this.pickups.updateViews();
-    this.gfx.render(menu ? 0 : realDt);
+    this.gfx.render(menu || this.state === 'intro' ? 0 : realDt);
     if (this.debug) {
       const info = this.gfx.renderer.info.render;
       const th = forcingThreat(this.obstacles.active, this.player.occupiedLane, this.dim.active, this.speed);
@@ -1065,7 +1390,13 @@ export class Game {
 
   private updateTitle(dt: number): void {
     const b = this.model.body;
-    b.rotation.y += dt * 0.8;
+    const V = TUNING.title;
+    const ease = 1 - Math.exp(-V.ease * dt);
+    if (this.view === 'title') b.rotation.y += dt * V.spin;
+    else {
+      // Umkleide: schaut zur Kamera, wiegt sich leicht, lässt sich drehen
+      b.rotation.y += (Math.PI + this.turn + Math.sin(this.t * 0.9) * V.sway - b.rotation.y) * ease;
+    }
     // Easter Egg: Salto nach Antippen
     this.titleFlip = Math.max(0, this.titleFlip - dt * 1.4);
     const flip = 1 - this.titleFlip;
@@ -1076,12 +1407,22 @@ export class Game {
     this.model.update(dt);
     this.model.updateNozzles();
     this.jets.update(dt, 0, this.model.nozzleWorld, false);
+    this.sparks.update(dt, 0, this.model.nozzleWorld, false);
     this.trail.reset();
     this.track.setBoard(0, 0.3, 0.3, 0);
     this.speedLines.update(dt, 0);
     const cam = this.gfx.camera;
-    cam.position.set(0, 2.1, 5.6);
-    cam.lookAt(0, 1.55, 0);
+    const [px, py, pz, lx, ly, lz] = V.views[this.view];
+    // Beim Betreten sofort da, zwischen den Ansichten gleiten
+    const k = this.viewPos.z === 0 ? 1 : ease;
+    this.viewPos.lerp(this.tmpV.set(px, py, pz), k);
+    this.viewLook.lerp(this.tmpV.set(lx, ly, lz), k);
+    cam.position.copy(this.viewPos);
+    cam.lookAt(this.viewLook);
+    if (cam.fov !== V.fov) {
+      cam.fov = V.fov;
+      cam.updateProjectionMatrix();
+    }
   }
 
   private updateProbe(): void {
@@ -1149,13 +1490,7 @@ export class Game {
     this.track.advance(dz);
     this.ambientZ += dz;
     this.scenery.advance(dz);
-    this.obstacles.cameraX = this.gfx.camera.position.x;
-    this.obstacles.advance(dz, dt);
-    this.pickups.advance(dz);
-    this.shards.advance(dz, dt, 0, 0, false);
-    this.gates.advance(dz);
-    this.strikes.advance(dz, dt, -1);
-    this.strikes.missed = 0;
+    this.advanceField(dz, dt);
     this.updateCounters(dt);
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
@@ -1316,21 +1651,27 @@ export class Game {
     this.hud.flashShift('#ffffff', true);
     this.hud.popup(fresh ? this.world.name.toUpperCase() : `RUNDE ${r + 1}`, 'round');
     this.audio.sfx?.portal();
-    this.wakeBoss();
+    this.enterBoss();
+    this.showBoss();
   }
 
   // ---------- Endgegner (Nexus) ----------
 
-  /** Welt betreten: Lebensleiste und Figur zeigen oder verstecken. */
-  private wakeBoss(): void {
-    const name = DEBUG.boss ? this.world.boss : undefined;
-    const fresh = this.boss.enter(name !== undefined ? Math.max(0, this.plan.bossRound(this.round)) : -1);
-    this.hud.setBoss(name ?? null, this.boss.hp);
+  /** Welt betreten: ist hier ein Endgegner, erwacht er (nur Logik). */
+  private enterBoss(): void {
+    this.bossFresh = this.boss.enter(DEBUG.boss && this.world.boss ? Math.max(0, this.plan.bossRound(this.round)) : -1);
     this.brokenShown = this.boss.broken;
     this.finaleShown = false;
-    if (name) this.bossRig.wake(fresh, this.brokenShown);
+  }
+
+  /** Lebensleiste und Figur zeigen oder verstecken, frisch erwacht mit Gebrüll. */
+  private showBoss(): void {
+    const name = DEBUG.boss ? this.world.boss : undefined;
+    this.hud.setBoss(name ?? null, this.boss.hp);
+    if (name) this.bossRig.wake(this.bossFresh, this.brokenShown);
     else this.bossRig.hide();
-    if (fresh) {
+    if (this.bossFresh) {
+      this.bossFresh = false;
       this.audio.sfx?.roar();
       this.hud.banner(`PHASE ${this.boss.phase + 1}`, TUNING.boss.phases[this.boss.phase].name);
     }

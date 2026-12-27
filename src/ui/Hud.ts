@@ -83,8 +83,7 @@ export class Hud {
       this.boostEdge.classList.remove('on');
       this.bannerEl.className = 'phase-banner';
       this.popupEl.className = 'popup';
-    }
-    if (!visible) {
+      this.gainEl.classList.remove('on');
       this.setCue(0, '#fff');
       this.setHint(false, '#fff');
     }

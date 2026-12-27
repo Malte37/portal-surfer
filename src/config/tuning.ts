@@ -358,6 +358,50 @@ export const TUNING = {
   pause: {
     countdown: 3, // s nach dem Tippen
   },
+  /** Lobby-Musik: halbes Spieltempo, Lautstärke, Ein-/Ausblenden (s), Rechenqualität. */
+  lobby: {
+    bpm: 75,
+    gain: 0.8,
+    fadeIn: 1.6,
+    fadeOut: 0.9,
+    sampleRate: 24000, // reicht: über 9,5 kHz ist die Musik absichtlich stumm
+    partBars: 2, // Takte je Rechenstück
+    tail: 4, // s Ausklang, der auf den Anfang der Schleife gelegt wird
+  },
+  /** Ton-Wächter: so oft nachsehen, ab wann eine stehende Audio-Uhr als Hänger gilt, Abstand der Versuche (s). */
+  audioWatch: { every: 0.5, stuckAfter: 1, retry: 3 },
+  /** Startanimation: Split öffnet ein Portal, rast hindurch und landet in der Welt. */
+  intro: {
+    charge: 0.7, // s: Ausholen, Portal reißt auf
+    openAt: 0.3, // s: ab hier wächst das Portal
+    openTime: 0.35,
+    dash: 1.05, // s: Schub durch Portal und Tunnel
+    drop: 0.68, // s: Sprung aus dem Portal bis zur Landung
+    retryTunnel: 0.42, // s: „Nochmal“ beginnt schon im Tunnel
+    retryMouth: 10, // m: so weit liegt die Mündung dann schon hinter ihm
+    camLate: 0.3, // s nach dem Ausholen ist die Kamera hinter ihm angekommen
+    swapAt: 6, // m hinter dem Board: ab hier verdeckt der Tunnel die Welt, sie wird getauscht
+    gateAt: 26, // m vor dem Board
+    speed: 72, // m/s im Tunnel
+    ramp: 0.28, // s bis zum vollen Schub
+    height: 2.5, // m Sprunghöhe
+    pull: 0.55, // m: weicht vor dem Schub zurück
+    punch: 9, // Grad Sichtfeld-Stoß bei Schub und Ausgang
+    lunge: 1.3, // m: schießt der Kamera davon
+  },
+  /** Titelbild und Umkleide: Kamera [Ort x y z, Blickpunkt x y z], Sichtfeld, wie weich sie gleitet (1/s). */
+  title: {
+    fov: 62,
+    ease: 5,
+    spin: 0.8, // rad/s
+    sway: 0.35, // rad: Wiegen in der Umkleide
+    views: {
+      title: [0, 2.1, 5.6, 0, 1.55, 0],
+      suit: [0, 2.0, 4.5, 0, 0.6, 0],
+      hood: [0, 2.5, 2.9, 0, 1.75, 0],
+      board: [0, 3.7, 3.7, 0, 0.05, 0],
+    } as const,
+  },
   chunk: {
     beats: 16,
     bpm: 150,
@@ -587,7 +631,6 @@ export const TUNING = {
     popTime: 0.28, // s
     style: 25, // × Kombo
     boost: 0.02,
-    boardPrices: [0, 300, 800, 1500, 3000, 6000] as const,
   },
 } as const;
 

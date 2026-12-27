@@ -100,7 +100,7 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 
 ## 7. Run-Ablauf
 
-1. **Start:** Kürbis-Nacht, langsames Tempo, ein ruhiger Einstiegs-Chunk.
+1. **Start:** Kleine Startanimation (~2,4 s): Split dreht sich nach vorn, reißt ein Portal auf, rast hindurch und springt mit einem Salto in die gewählte Welt – genau bei der Landung setzt die Musik ein. „Nochmal“ und „Neustart“ zeigen nur die Kurzfassung (~1,1 s, beginnt schon im Tunnel). Danach langsames Tempo, ein ruhiger Einstiegs-Chunk.
 2. **Runden:** Eine Runde = 8 Abschnitte + Portal-Atempause (~60 s). Ablauf: Einstieg (leicht) → Aufbau (Riser) → Höhepunkt (schwer, volle Musik) → Portal (Musik-Pause, Ringe, Durchfahrt, ~1,5 s Licht-Tunnel) → Atempause-Abschnitt. Nach jedem Portal: schneller (+3,5 m/s), schwerere Abschnitte (ab Runde 2 auch Stufe 5), andere Himmelsfarbe, neue Song-Variation (Runde 1 Strophe, Runde 2 gebrochener Beat mit anderen Akkorden, Runde 3 Finale; danach abwechselnd, ab Runde 4 in höherer Tonart). Die Strecke wird jedes Mal neu gemischt.
 3. **Weltwechsel:** Ein riesiges Portal (z. B. als Monsterschlund) taucht auf; Durchfahrt = 1,5 s Tunnel-Sequenz, Musikwechsel, dann ein leichter „Atempause“-Chunk in der neuen Welt.
 4. **Spielmodi und Reihenfolge:** Startmenü mit **Freies Spiel** und **Level**. Freies Spiel: Start in einer zufälligen Welt, danach zufällige Reihenfolge (jede Welt einmal pro Durchgang, nie zweimal hintereinander), endlos weiter. Level: nur die gewählte Welt, Runde für Runde schneller, eigener Rekord pro Welt (Nexus: Boss-Level mit Bestzeit und Note statt Punkten). Kommt eine Welt erneut dran, spielt ihr Song eine andere Variation (anderer Song-Teil, später andere Tonart). **Nexus** ist das Finale: im Freien Spiel immer die letzte Welt eines Durchgangs, nie Startwelt, drei Runden am Stück.
@@ -228,6 +228,7 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 - Jede Welt hat einen Song in **zwei Versionen** (A/B): gleiche Akkorde und Rhythmus, andere Instrumente. Beispiel Kürbis-Nacht: A = verzerrte Orgel + harter Kick, B = Glockenspiel + Chiptune-Bass.
 - Beim Sprung blendet die Musik in 80 ms um, ohne aus dem Takt zu kommen.
 - Nexus: spannend, aber mystisch und episch, kein Lärm. Beide Versionen spielen dasselbe Thema: A = Chor, Harfe, Streicher, Horn · B = Kirchenorgel, Chor, Horn, Glocke. **Eigener Spannungsbogen über den ganzen Kampf:** Phase 1 baut auf, Phase 2 steigt mitten im Marsch ein, Phase 3 beginnt im vollen Kampf. Bausteine: Erwachen (nur Herzschlag, Chor, Harfe) → Puls → Marsch → Anlauf mit Wirbel und einem Moment Stille → Kampf (Thema) → **Finale** (einen Ton höher, Galopp-Bass, Trommelfeuer, Thema in Oktaven) → Nachhall. Der Sieg über den Boss knallt mit in die Musik.
+- **Lobby** (Startmenü, Umkleide): ruhiger Lo-Fi-Groove im halben Tempo (75 BPM, 51 s, nahtlos): E-Piano, warme Fläche, Kalimba, später Flöte, leise Trommeln. Deutlich leiser als die Spielmusik, blendet beim Start aus.
 - Riser vor Riss-Wänden, Drop bei Chaos-Abschnitten.
 - Der Song ist ab der ersten Sekunde erkennbar da (kein leiser Vorlauf; Ausnahme Nexus: beginnt bewusst still).
 - Song folgt dem Run: pro Runde eigener Song-Teil (andere Akkorde, Melodie, Groove), in jeder Runde Einstieg → Aufbau mit Snare-Wirbel und Riser → Höhepunkt mit Melodie → Pause am Portal.
@@ -237,19 +238,19 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 
 - **Score** = Distanz (m) + Style (Tricks, Grinds, Near Misses, Perfect Shifts) × Kombo.
 - **Rekorde:** bester Score, weiteste Distanz, weiteste Welt – lokal gespeichert.
-- **Splitter:** Sammelwährung, nur für Optik: 6 Boards in der Garage (Form, Düsenfarbe, Spur-Effekt). Preise 0 / 300 / 800 / 1500 / 3000 / 6000.
+- **Splitter:** Sammelwährung, nur für Optik in der Umkleide: 8 Anzüge (Farben beider Körperhälften, Augen, Schal), 6 Köpfe (Zipfel, Katze, Hörner, Kopfhörer, Hase, Krone), 6 Boards (Form). Je Reiter sind 2–3 Teile von Anfang an da, der Rest kostet 150–800 Splitter. Düsen und Brettkante behalten immer die Farbe der Dimension (Spielsignal), die Trefferfläche ist bei allen Boards gleich.
 - Neue Welten erscheinen im Startbildschirm, sobald man sie einmal erreicht hat (Anzeige „entdeckt“).
 
 ## 13. Screens
 
 | Screen | Inhalt |
 | --- | --- |
-| Start | Figur auf schwebendem Board vor dem Nexus-Portal, groß „Tippen zum Starten“, Rekord, Buttons Garage / Einstellungen |
+| Start | Figur auf schwebendem Board in der Startwelt, „Freies Spiel“, Rekord, Splitter, Knöpfe Welten / Surfer (später Einstellungen) |
 | Tutorial (nur erster Run) | 3 Mini-Abschnitte mit Zeitlupe: wischen (Spur), tippen (Dimension), wischen hoch (Sprung). Läuft im echten Spiel, kein separates Menü |
 | HUD | oben: Kollaps-Leiste + Distanz · rechts: Kombo · unten: Boost-Leiste. Safe Areas beachten |
-| Pause | bei App-Wechsel automatisch; Weiter / Neustart / Startbildschirm |
+| Pause | Pause-Knopf oder bei App-Wechsel automatisch; Weiter (auch: irgendwo tippen) / Neustart / Hauptmenü. Punkte und Splitter zählen auch beim Aufhören |
 | Game Over | erscheint < 1 s nach dem Kollaps: Score, Distanz, Welt, Splitter, neuer Rekord? · **großer „Nochmal“-Button** (1 Tipp → sofort neuer Run) |
-| Garage | Boards ansehen, kaufen, auswählen |
+| Surfer (Umkleide) | Anzug, Kopf, Board: oben die echte Figur (mit dem Finger drehbar), unten Karten. Gesperrtes lässt sich anprobieren und mit Splittern freischalten |
 | Einstellungen | Musik / Effekte Lautstärke, Lichtblitze reduzieren, Kamerazittern aus, Grafikqualität (Auto / Hoch / Spar) |
 
 ## 14. Barrierearm & angenehm

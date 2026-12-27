@@ -32,6 +32,12 @@ export class CameraRig {
   /** Seitenwand −1..1: Kamera neigt sich mit. */
   wall = 0;
 
+  /** Neuer Lauf: sofort hinter dem Board, ohne Nachschwingen vom letzten Mal. */
+  reset(): void {
+    this.x = this.floor = this.roll = this.dip = this.punch = this.wall = this.crashShake = 0;
+    this.fovSmooth = this.baseFov();
+  }
+
   crash(): void {
     this.crashShake = 1;
   }
