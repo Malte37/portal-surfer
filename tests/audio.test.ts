@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine, UNLOCK_EVENTS } from '../src/audio/AudioEngine';
+import { phoneLevel } from '../src/audio/LeadIn';
+import { TUNING } from '../src/config/tuning';
 import { LOBBY_BARS, LOBBY_CHORDS, LOBBY_LENGTH, LOBBY_TUNE, mixLoop, noteFreq } from '../src/audio/Lobby';
 
 describe('Lobby-Musik', () => {
@@ -80,5 +82,22 @@ describe('Ton freischalten', () => {
     s.ctx()!.state = 'interrupted';
     s.audio.watch(5);
     expect(s.ctx()!.state).toBe('running');
+  });
+});
+
+describe('Gleichmäßige Lautstärke', () => {
+  it('misst nur, was ein Handy-Lautsprecher hörbar macht', () => {
+    const rate = 32000;
+    const tone = (f: number): Float32Array => Float32Array.from({ length: rate }, (_, i) => Math.sin((2 * Math.PI * f * i) / rate));
+    expect(phoneLevel(tone(3000), rate, 0, 1)).toBeGreaterThan(0.6);
+    expect(phoneLevel(tone(60), rate, 0, 1)).toBeLessThan(0.05);
+  });
+  it('dämpft die Musik nirgends so weit, dass sie fast verschwindet', () => {
+    const M = TUNING.music;
+    for (const f of [M.breakFreq, M.riftFreq, M.crashFreq, M.dangerFreq]) expect(f).toBeGreaterThanOrEqual(1000);
+    expect(Object.keys(M.trim).sort()).toEqual(Object.keys(M.breakLift).sort());
+  });
+  it('Vorausplanung passt zum lookAhead von Tone', () => {
+    expect(TUNING.music.aheadBreak).toBeGreaterThanOrEqual(TUNING.music.ahead);
   });
 });

@@ -393,10 +393,34 @@ export const TUNING = {
     partBars: 2, // Takte je Rechenstück
     tail: 4, // s Ausklang, der auf den Anfang der Schleife gelegt wird
   },
+  /** Spielmusik: überall etwa gleich laut, auch auf kleinen Handy-Lautsprechern. */
+  music: {
+    ahead: 0.2, // s: so weit im Voraus werden Noten geplant
+    aheadBreak: 0.5, // in der Pause vor dem Riss mehr: dort wird die nächste Welt geladen
+    breakFreq: 3000, // Hz: Filter in der Pause vor dem Riss (tiefer = dumpfer und leiser)
+    riftFreq: 1600, // Hz: Filter beim Eintauchen in den Riss
+    crashFreq: 1200, // Hz: Filter nach einem Crash
+    dipTime: 0.06, // s: so schnell zieht er zu (kein Knacken)
+    dangerFreq: 2600, // Hz: Filter, wenn der Kollaps ganz nah ist
+    /** Lautstärke-Ausgleich je Klangstil [A, B], gemessen ab 350 Hz. */
+    trim: {
+      rock: [1, 1.6],
+      chip: [0.9, 1.2],
+      box: [1, 0.85],
+      toy: [0.75, 0.58],
+      desert: [1.05, 1.25],
+      jungle: [0.58, 1.2],
+      nexus: [0.85, 0.85],
+    } as Record<string, readonly [number, number]>,
+    /** Zusätzliche Anhebung in der Pause vor dem Riss (Schlagzeug und Bass fehlen dort). */
+    breakLift: { rock: 1.4, chip: 1.45, box: 1.7, toy: 1.4, desert: 1.3, jungle: 1.2, nexus: 1.4 } as Record<string, number>,
+  },
   /** Vorspiel zur Startanimation: führt im Takt in den Song der Welt. Seine Uhr treibt die Animation. */
   leadIn: {
     gain: 1,
-    drive: 2.2, // Sättigung: mehr = dichter und lauter
+    drive: 2.2, // Sättigung: mehr = dichter
+    level: 0.085, // Ziel-Lautstärke (Effektivwert ab 350 Hz): so laut wie das Lied, das danach einsetzt
+    early: 3, // so viel lauter beginnt es, bis zum Katapult gleitet das auf 1 (sonst leise → laut)
     sampleRate: 32000,
     tail: 1.6, // s Ausklang nach der Landung
     grace: 0.5, // s: kommt der Ton höchstens so spät, beginnt das Vorspiel trotzdem von vorn und die Animation wartet kurz

@@ -1603,7 +1603,7 @@ export class Game {
     if (this.riftStage === 1 && beat >= R.enter) {
       this.riftStage = 2;
       sfx?.riftEnter();
-      this.audio.music?.dip((R.exit - beat) * SECONDS_PER_BEAT);
+      this.audio.music?.dip((R.exit - beat) * SECONDS_PER_BEAT, TUNING.music.riftFreq);
     }
     if (this.riftStage === 2 && beat >= R.enter + 0.25) {
       // Rundum nur Riss-Raum: Welt der nächsten Runde einsetzen

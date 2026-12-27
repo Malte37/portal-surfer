@@ -89,8 +89,9 @@ export class AudioEngine {
     this.preload();
     void this.loading!.then((Tone) => {
       if (this.music || !this.ctx) return;
+      // lookAhead ≥ Planung der Musik: Akkorde liegen dann sofort auf der Audio-Uhr und nicht in einem Timer, der beim Laden hängt.
       // Tone legt beim Import einen eigenen (gesperrten) Kontext an – den schließen wir (disposeOld)
-      Tone.setContext(new Tone.Context({ context: this.ctx, lookAhead: 0.08, latencyHint: 'interactive' }), true);
+      Tone.setContext(new Tone.Context({ context: this.ctx, lookAhead: TUNING.music.aheadBreak, updateInterval: 0.04, latencyHint: 'interactive' }), true);
       const limiter = new Tone.Limiter(-1).toDestination();
       // Aufholverstärkung: laut genug für Handy-Lautsprecher, Limiter fängt Spitzen
       const makeup = new Tone.Gain(MAKEUP_GAIN).connect(limiter);

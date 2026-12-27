@@ -32,6 +32,24 @@ const VOICES: Record<string, Voice> = {
   nexus: { wave: 'sawtooth', over: [0.5, 0.6, 0.2], decay: 0.16, drums: true },
 };
 
+/** Effektivwert (0..1) ohne Bässe unter f Hz: so laut wirkt es auf dem Handy-Lautsprecher. */
+export function phoneLevel(d: Float32Array, rate: number, from: number, to: number, f = 350): number {
+  const k = Math.exp((-2 * Math.PI * f) / rate);
+  let lp1 = 0;
+  let lp2 = 0;
+  let sum = 0;
+  const a = Math.max(0, Math.round(from * rate));
+  const b = Math.min(d.length, Math.round(to * rate));
+  for (let i = a; i < b; i++) {
+    // Zwei Hochpässe hintereinander
+    lp1 = d[i] + (lp1 - d[i]) * k;
+    const h = d[i] - lp1;
+    lp2 = h + (lp2 - h) * k;
+    sum += (h - lp2) ** 2;
+  }
+  return Math.sqrt(sum / Math.max(1, b - a));
+}
+
 /** Ein Vorspiel fertig rechnen (Hintergrund-Prozess des Browsers, blockiert das Bild nicht). */
 async function renderLead(song: SongDef): Promise<AudioBuffer> {
   const rate = L.sampleRate;
@@ -85,8 +103,8 @@ async function renderLead(song: SongDef): Promise<AudioBuffer> {
   // Im Riss klingt alles gedämpft und öffnet sich bis zum Katapult
   const veil = filter('lowpass', 500, 0.8, glue);
   veil.connect(gain(0.25, send));
-  veil.frequency.setValueAtTime(700, 0);
-  veil.frequency.setValueAtTime(700, at(ENTER));
+  veil.frequency.setValueAtTime(1400, 0);
+  veil.frequency.setValueAtTime(1400, at(ENTER));
   veil.frequency.exponentialRampToValueAtTime(11000, at(EXIT));
   const dry = gain(1, glue);
   dry.connect(gain(0.2, send));
@@ -248,12 +266,21 @@ async function renderLead(song: SongDef): Promise<AudioBuffer> {
   verse.chords[home].forEach((n) => note(0, up(n, 12), 0.2, dry, 2.2));
 
   const out = await ctx.startRendering();
-  // Auf gleiche Spitzenlautstärke bringen, weich sättigen (so dicht wie der Song), das Ende ausblenden
+  // Den leisen Anfang anheben, weich sättigen (so dicht wie der Song), das Ende ausblenden
   let peak = 1e-6;
   const ch = [out.getChannelData(0), out.getChannelData(1)];
   for (const d of ch) for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
   const fade = 0.3 * rate;
-  for (const d of ch) for (let i = 0; i < d.length; i++) d[i] = (Math.tanh((d[i] / peak) * L.drive) / Math.tanh(L.drive)) * Math.min(1, (d.length - i) / fade);
+  for (const d of ch) {
+    for (let i = 0; i < d.length; i++) {
+      const k = Math.min(1, Math.max(0, (i / rate - at(ENTER)) / (at(EXIT) - at(ENTER))));
+      d[i] = Math.tanh((d[i] / peak) * L.drive * (L.early + (1 - L.early) * k)) * Math.min(1, (d.length - i) / fade);
+    }
+  }
+  // Alle Vorspiele gleich laut wie die Lieder, damit an der Landung nichts springt
+  const loud = (phoneLevel(ch[0], rate, at(ENTER), LANDING) + phoneLevel(ch[1], rate, at(ENTER), LANDING)) / 2;
+  const scale = Math.min(1, L.level / Math.max(1e-6, loud));
+  for (const d of ch) for (let i = 0; i < d.length; i++) d[i] *= scale;
   return out;
 }
 

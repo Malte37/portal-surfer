@@ -37,10 +37,12 @@ export class Rack {
   constructor(
     private readonly t: T,
     private readonly outs: { bus: ToneNS.InputNode; delay: ToneNS.InputNode; reverb: ToneNS.InputNode },
+    /** Lautstärke-Ausgleich zwischen den Welten. */
+    trim = 1,
   ) {
-    this.bus = new t.Gain(1);
-    this.delay = new t.Gain(1);
-    this.reverb = new t.Gain(1);
+    this.bus = new t.Gain(trim);
+    this.delay = new t.Gain(trim);
+    this.reverb = new t.Gain(trim);
   }
 
   add(...list: unknown[]): void {

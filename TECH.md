@@ -162,6 +162,9 @@ Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 
 - Vorspiel (`audio/LeadIn.ts`): je Song vorab mit `OfflineAudioContext` gerechnet, unabhängig von Tone.js, darum auch beim allerersten Tippen hörbar. Seine Audio-Uhr treibt die Animation (`Intro.follow`); 0,6 s vor der Landung wird der Song mit `Music.start(…, at)` genau auf die Landung gestellt. Zeiten in `TUNING.intro` immer auf ganzen Schlägen (0,4 s) halten, ein Test prüft das.
 
+- Lautstärke: Welten, Dimensionen, Pause, Riss und Vorspiel sind auf gleiche Lautheit **ab 350 Hz** eingepegelt (`TUNING.music.trim`/`breakLift`, `TUNING.leadIn.level`) – darunter gibt ein Handy-Lautsprecher kaum etwas wieder. Neue Songs genauso einpegeln: Ziel ≈ −21 dB im Höhepunkt, höchstens 3 dB weniger in der Pause.
+- Filterfahrten in `Music.ts` immer mit `exponentialRampTo(…, start)` ab der aktuellen Stelle, nie `cancelScheduledValues` + fester Startwert: Das reißt eine laufende Fahrt ab und springt hörbar.
+
 ## Figur umziehen
 
 - `PlayerModel.dress(look)` tauscht nur Geometrien; die Zahl und Reihenfolge der Objekte bleibt gleich, weil das Zweite Ich die Figur Teil für Teil kopiert.

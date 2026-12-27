@@ -310,6 +310,7 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 27.12.2026: Texte entfernt (Nutzer): BOOST!, großer Power-up-Name (kleiner oben rechts bleibt), WALLRIDE!, KONTER ×N, ER WANKT!, HIGH FIVE!, QUAK!. PERFECT ab ×4 bleibt.
 - 27.12.2026: Splitter komplett entfernt (Wunsch des Nutzers): Sammelobjekte, Zähler, Anzeige, Spielstand. Ersetzt alle früheren Splitter-Entscheidungen.
 - 27.12.2026: Start war stumm bis zur Landung: jetzt Vorspiel von 9 Schlägen je Welt, Animation liegt auf den Schlägen (Länge gleich geblieben).
+- 27.12.2026: Musik schwankte in der Lautstärke (Fehler im Spiel, nicht am Handy; gemessen): Pause vor jedem Weltwechsel bis 13 dB leiser mit Filter-Sprung im Riss, Welten/Dimensionen bis 7 dB verschieden, Vorspiel leise → zu laut, bei Kollaps-Nähe fielen Instrumente weg. Jetzt alles auf gleiche Lautheit eingepegelt, Gefahr nur noch über Filter, Herzschlag und Grollen (ersetzt „ohne Melodie/Arpeggien“).
 
 ## Offene Fragen
 
