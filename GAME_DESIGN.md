@@ -100,9 +100,9 @@ Perfect Shifts in Folge erhöhen die Kombo (×1 … ×8). Kombo multipliziert St
 
 ## 7. Run-Ablauf
 
-1. **Start:** Kleine Startanimation (~2,4 s): Split dreht sich nach vorn, reißt ein Portal auf, rast hindurch und springt mit einem Salto in die gewählte Welt – genau bei der Landung setzt die Musik ein. „Nochmal“ und „Neustart“ zeigen nur die Kurzfassung (~1,1 s, beginnt schon im Tunnel). Danach langsames Tempo, ein ruhiger Einstiegs-Chunk.
-2. **Runden:** Eine Runde = 8 Abschnitte + Portal-Atempause (~60 s). Ablauf: Einstieg (leicht) → Aufbau (Riser) → Höhepunkt (schwer, volle Musik) → Portal (Musik-Pause, Ringe, Durchfahrt, ~1,5 s Licht-Tunnel) → Atempause-Abschnitt. Nach jedem Portal: schneller (+3,5 m/s), schwerere Abschnitte (ab Runde 2 auch Stufe 5), andere Himmelsfarbe, neue Song-Variation (Runde 1 Strophe, Runde 2 gebrochener Beat mit anderen Akkorden, Runde 3 Finale; danach abwechselnd, ab Runde 4 in höherer Tonart). Die Strecke wird jedes Mal neu gemischt.
-3. **Weltwechsel:** Ein riesiges Portal (z. B. als Monsterschlund) taucht auf; Durchfahrt = 1,5 s Tunnel-Sequenz, Musikwechsel, dann ein leichter „Atempause“-Chunk in der neuen Welt.
+1. **Start:** Split steht im Titelbild und schaut dich an. Nach „Freies Spiel“ reißt hinter ihm die Welt auf (~3,6 s): Er schaut sich um, wird rückwärts hineingezogen, dreht sich im Riss nach vorn und wird mit einem Salto in die gewählte Welt katapultiert – genau bei der Landung setzt die Musik ein. „Nochmal“ und „Neustart“ zeigen nur das Ende davon (~1,4 s). Danach langsames Tempo, ein ruhiger Einstiegs-Chunk.
+2. **Runden:** Eine Runde = 8 Abschnitte + Portal-Atempause (~60 s). Ablauf: Einstieg (leicht) → Aufbau (Riser) → Höhepunkt (schwer, volle Musik) → Portal (Musik-Pause, Ringe, Durchfahrt durch den Riss, 6 Beats) → Atempause-Abschnitt. Nach jedem Portal: schneller (+3,5 m/s), schwerere Abschnitte (ab Runde 2 auch Stufe 5), andere Himmelsfarbe, neue Song-Variation (Runde 1 Strophe, Runde 2 gebrochener Beat mit anderen Akkorden, Runde 3 Finale; danach abwechselnd, ab Runde 4 in höherer Tonart). Die Strecke wird jedes Mal neu gemischt.
+3. **Weltwechsel:** Ein riesiger, gezackter **Riss in der Welt** mit glühendem Rand und Scherben. Ablauf: Sog (man wird schneller und hineingezogen) → Eintauchen in den Riss-Raum (wie Lichtgeschwindigkeit, Lichtstreifen in allen Farben plus Weiß) → **Schweben** (gut 1 s fast Stillstand, aus Streifen werden Sterne, Musik dumpf) → der Ausgang reißt auf → **Katapult** in die neue Welt, das Tempo klingt aus. Alles gestochen scharf, keine Unschärfe-Effekte. Dann ein leichter „Atempause“-Chunk.
 4. **Spielmodi und Reihenfolge:** Startmenü mit **Freies Spiel** und **Level**. Freies Spiel: Start in einer zufälligen Welt, danach zufällige Reihenfolge (jede Welt einmal pro Durchgang, nie zweimal hintereinander), endlos weiter. Level: nur die gewählte Welt, Runde für Runde schneller, eigener Rekord pro Welt (Nexus: Boss-Level mit Bestzeit und Note statt Punkten). Kommt eine Welt erneut dran, spielt ihr Song eine andere Variation (anderer Song-Teil, später andere Tonart). **Nexus** ist das Finale: im Freien Spiel immer die letzte Welt eines Durchgangs, nie Startwelt, drei Runden am Stück.
 5. **Boss-Jagd** (ab Meilenstein 6): einmal pro Welt verfolgt dich zusätzlich die Kreatur der Welt für 1 Chunk.
 
@@ -238,7 +238,8 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 
 - **Score** = Distanz (m) + Style (Tricks, Grinds, Near Misses, Perfect Shifts) × Kombo.
 - **Rekorde:** bester Score, weiteste Distanz, weiteste Welt – lokal gespeichert.
-- **Splitter:** Sammelwährung, nur für Optik in der Umkleide: 8 Anzüge (Farben beider Körperhälften, Augen, Schal), 6 Köpfe (Zipfel, Katze, Hörner, Kopfhörer, Hase, Krone), 6 Boards (Form). Je Reiter sind 2–3 Teile von Anfang an da, der Rest kostet 150–800 Splitter. Düsen und Brettkante behalten immer die Farbe der Dimension (Spielsignal), die Trefferfläche ist bei allen Boards gleich.
+- **Splitter:** werden gesammelt, geben Punkte und etwas Boost und werden gezählt. Zurzeit kauft man damit nichts.
+- **Umkleide:** 8 Anzüge (Farben beider Körperhälften, Augen, Schal), 6 Köpfe (Zipfel, Katze, Hörner, Kopfhörer, Hase, Krone), 6 Boards (Form) – **alles von Anfang an frei**. Düsen und Brettkante behalten immer die Farbe der Dimension (Spielsignal), die Trefferfläche ist bei allen Boards gleich.
 - Neue Welten erscheinen im Startbildschirm, sobald man sie einmal erreicht hat (Anzeige „entdeckt“).
 
 ## 13. Screens
@@ -250,7 +251,7 @@ Vorbild: neonbuntes Comic-Reel (KI-generiert). Umsetzung in Echtzeit:
 | HUD | oben: Kollaps-Leiste + Distanz · rechts: Kombo · unten: Boost-Leiste. Safe Areas beachten |
 | Pause | Pause-Knopf oder bei App-Wechsel automatisch; Weiter (auch: irgendwo tippen) / Neustart / Hauptmenü. Punkte und Splitter zählen auch beim Aufhören |
 | Game Over | erscheint < 1 s nach dem Kollaps: Score, Distanz, Welt, Splitter, neuer Rekord? · **großer „Nochmal“-Button** (1 Tipp → sofort neuer Run) |
-| Surfer (Umkleide) | Anzug, Kopf, Board: oben die echte Figur (mit dem Finger drehbar), unten Karten. Gesperrtes lässt sich anprobieren und mit Splittern freischalten |
+| Surfer (Umkleide) | Anzug, Kopf, Board: oben die echte Figur (mit dem Finger drehbar), unten Karten. Antippen = anziehen |
 | Einstellungen | Musik / Effekte Lautstärke, Lichtblitze reduzieren, Kamerazittern aus, Grafikqualität (Auto / Hoch / Spar) |
 
 ## 14. Barrierearm & angenehm

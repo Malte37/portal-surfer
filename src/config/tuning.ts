@@ -346,14 +346,39 @@ export const TUNING = {
     fovPunch: 6, // Grad
   },
   /** Tunnel hinter dem Portal (Weltwechsel-Sequenz). */
-  tunnel: {
-    radius: 4.6, // m
-    centerY: 1.2, // m
-    colorA: 0xff7b00,
-    colorB: 0x3fe8ff,
-    blur: 0.7, // Radial-Unschärfe im Tunnel (Anteil wie beim Boost)
-    fovBoost: 10, // Grad mehr Sichtfeld im Tunnel
-    roll: 0.12, // rad: sanftes Pendeln der Kamera
+  /** Riss zwischen den Welten: Ablauf in Beats, Tempo-Anteile bezogen auf das normale Tempo, Aussehen in Metern. */
+  rift: {
+    pullBeats: 1.8, // so lange vorher zieht der Sog
+    pullPeak: 1.4, // zusätzliches Tempo beim Eintauchen (1 = doppelt so schnell)
+    brake: 0.9, // danach abbremsen bis zum Schweben
+    launch: 1.5, // Anlauf des Katapults
+    push: 1, // so lange vor dem Ausgang zieht die Welt wieder an
+    kick: 1.6, // zusätzliches Tempo beim Austritt
+    settle: 1.8, // bis das normale Tempo wieder erreicht ist
+    exitSeen: 1.5, // so lange vorher reißt der Ausgang auf
+    exitFar: 60, // m
+    height: 7, // m halbe Höhe des Spalts
+    width: 2, // m halbe Breite
+    centerY: 3.6, // m
+    openFar: 2, // Öffnung in der Ferne
+    openNear: 2.5, // und kurz davor
+    openFrom: 45, // m: ab hier geht er langsam ganz auf
+    gulp: 5.5, // reißt beim Durchtritt so weit auf
+    gulpFrom: 15, // m davor
+    flowIn: 170, // m/s der Lichtstreifen beim Eintauchen
+    flowSlow: 11, // beim Schweben
+    flowOut: 330, // am Katapult
+    stretch: 0.13, // s: Länge der Streifen = Tempo × das
+    streaks: 900,
+    streakWidth: 0.03, // m
+    starScale: 2.6, // beim Schweben so viel dicker
+    near: 1.7, // m freier Kanal um die Kamera
+    far: 17,
+    depth: 170,
+    shards: 34,
+    float: 0.7, // m: so hoch schwebt die Figur
+    fov: [10, -9, 24] as const, // Grad Sichtfeld: Sog, Schweben, Katapult
+    roll: 0.16, // rad: sanftes Pendeln beim Schweben
   },
   pause: {
     countdown: 3, // s nach dem Tippen
@@ -372,29 +397,31 @@ export const TUNING = {
   audioWatch: { every: 0.5, stuckAfter: 1, retry: 3 },
   /** Startanimation: Split öffnet ein Portal, rast hindurch und landet in der Welt. */
   intro: {
-    charge: 0.7, // s: Ausholen, Portal reißt auf
-    openAt: 0.3, // s: ab hier wächst das Portal
-    openTime: 0.35,
-    dash: 1.05, // s: Schub durch Portal und Tunnel
-    drop: 0.68, // s: Sprung aus dem Portal bis zur Landung
-    retryTunnel: 0.42, // s: „Nochmal“ beginnt schon im Tunnel
-    retryMouth: 10, // m: so weit liegt die Mündung dann schon hinter ihm
-    camLate: 0.3, // s nach dem Ausholen ist die Kamera hinter ihm angekommen
-    swapAt: 6, // m hinter dem Board: ab hier verdeckt der Tunnel die Welt, sie wird getauscht
-    gateAt: 26, // m vor dem Board
-    speed: 72, // m/s im Tunnel
-    ramp: 0.28, // s bis zum vollen Schub
+    crackAt: 0.08, // s: hinter der Figur reißt die Welt auf
+    crackTime: 0.4,
+    pullAt: 0.72, // s: Sog packt sie
+    enterAt: 1.12, // s: im Riss
+    exitAt: 2.92, // s: Katapult hinaus
+    drop: 0.68, // s: Sprung bis zur Landung
+    retry: 0.75, // s: „Nochmal“ beginnt so kurz vor dem Ausgang
+    gateAt: 10, // m hinter der Figur
+    open: 0.8, // so weit reißt er auf
+    brake: 0.3, // s
+    slow: 6, // m/s der (unsichtbaren) Welt beim Schweben
+    push: 0.4, // s
+    speed: 70, // m/s beim Austritt
+    swapAfter: 0.1, // s nach dem Eintauchen: Welt tauschen
+    turnTime: 0.95, // s: Figur dreht sich nach vorn, Kamera holt auf
+    lead: 5, // m: so weit wird sie der Kamera entrissen
+    camLate: 0.35, // s
     height: 2.5, // m Sprunghöhe
-    pull: 0.55, // m: weicht vor dem Schub zurück
-    punch: 9, // Grad Sichtfeld-Stoß bei Schub und Ausgang
-    lunge: 1.3, // m: schießt der Kamera davon
+    punch: 9, // Grad Sichtfeld-Stoß beim Austritt
   },
   /** Titelbild und Umkleide: Kamera [Ort x y z, Blickpunkt x y z], Sichtfeld, wie weich sie gleitet (1/s). */
   title: {
     fov: 62,
     ease: 5,
-    spin: 0.8, // rad/s
-    sway: 0.35, // rad: Wiegen in der Umkleide
+    sway: 0.35, // rad: Wiegen, das Gesicht immer zur Kamera
     views: {
       title: [0, 2.1, 5.6, 0, 1.55, 0],
       suit: [0, 2.0, 4.5, 0, 0.6, 0],

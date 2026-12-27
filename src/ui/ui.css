@@ -64,8 +64,6 @@ html, body {
 .popup.on { animation: popup 0.7s ease-out forwards; }
 .popup.perfect { color: #fff; text-shadow: 0 0 16px var(--boost), 3px 3px 0 #2a0f4a; }
 .popup.rescue { color: var(--boost); text-shadow: 0 0 16px var(--boost), 3px 3px 0 #2a0f4a; }
-.popup.trick { color: #ffe600; font-size: 34px; padding: 0 12px; text-shadow: 0 0 14px rgba(255, 230, 0, 0.8), 3px 3px 0 #2a0f4a; }
-.popup.boost { color: var(--boost); font-size: 56px; text-shadow: 0 0 22px var(--boost), 4px 4px 0 #2a0f4a; }
 .popup.near { color: #fff; font-size: 30px; top: 40%; text-shadow: 0 0 12px var(--boost), 2px 2px 0 #2a0f4a; }
 .popup.grind { color: #ffe600; font-size: 30px; top: 40%; text-shadow: 0 0 12px rgba(255, 230, 0, 0.8), 2px 2px 0 #2a0f4a; }
 .popup.sloppy { color: #b9a9d6; font-size: 28px; text-shadow: 2px 2px 0 #2a0f4a; }
@@ -337,7 +335,6 @@ html, body {
 .phase-banner.on b { animation: bannerText 1.9s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
 @keyframes bannerIn { 0% { opacity: 0; transform: scaleY(0.05); } 10% { opacity: 1; transform: scaleY(1); } 82% { opacity: 1; transform: scaleY(1); } 100% { opacity: 0; transform: scaleY(0.6); } }
 @keyframes bannerText { 0% { transform: translateX(-60px) scale(1.5); } 14% { transform: translateX(-4px) scale(1); } 82% { transform: translateX(6px) scale(1.03); } 100% { transform: translateX(50px) scale(1); } }
-.popup.counter { top: 38%; color: #fff; font-size: 30px; text-shadow: 0 0 14px #ff7b00, 0 0 26px #3fe8ff, 3px 3px 0 #2a0f4a; }
 .popup.jump { color: #ffd36a; font-size: 36px; text-shadow: 0 0 16px #ff3b4e, 3px 3px 0 #2a0f4a; }
 .over-phase { text-align: center; }
 .over-phase span { display: block; font-size: 15px; font-weight: 900; letter-spacing: 0.24em; color: #ffc2a0; }
@@ -388,7 +385,6 @@ html, body {
 .closet-top { display: flex; align-items: center; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 16px) 16px 0; }
 .closet-top .atlas-back { position: static; background: rgba(12, 4, 26, 0.6); }
 .closet-top h2 { font-size: 26px; font-weight: 900; font-style: italic; letter-spacing: 0.2em; text-shadow: 0 0 16px rgba(201, 162, 255, 0.9), 3px 3px 0 #2a0f4a; }
-.closet-gems { display: flex; align-items: center; gap: 6px; min-width: 42px; justify-content: flex-end; font-size: 16px; font-weight: 900; text-shadow: 1px 1px 0 #000; }
 .closet-stage { flex: 1; }
 .closet-panel { padding: 12px 14px calc(env(safe-area-inset-bottom) + 14px); border-radius: 24px 24px 0 0; background: rgba(12, 4, 26, 0.86); box-shadow: 0 -2px 0 rgba(201, 162, 255, 0.4), 0 -10px 30px rgba(12, 4, 26, 0.6); }
 .closet-tabs { display: flex; gap: 6px; padding: 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.08); }
@@ -404,19 +400,10 @@ html, body {
 .look-card svg .eye { fill: #ff8a1e; }
 .look-card svg .eye:last-child { fill: #32d8ff; }
 .swatch { width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle at 35% 50%, var(--a) 0 5px, transparent 5.8px), radial-gradient(circle at 65% 50%, var(--b) 0 5px, transparent 5.8px), linear-gradient(90deg, var(--l) 50%, var(--d) 50%); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5); }
-.look-card .price { display: none; align-items: center; gap: 4px; font-size: 12px; font-weight: 900; color: #fff; }
-.look-card.locked .price { display: flex; }
-.look-card.locked svg, .look-card.locked .swatch { width: 36px; height: 36px; opacity: 0.75; }
-.look-card .gem, .closet-buy .gem { width: 7px; height: 11px; }
 .closet-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.closet-top::after { content: ''; width: 42px; }
+.closet-done { font: inherit; font-size: 16px; font-weight: 900; letter-spacing: 0.06em; color: #120620; background: var(--boost); border: 0; border-radius: 14px; padding: 14px 26px; }
 .closet-name { font-size: 20px; font-weight: 900; font-style: italic; }
-.closet-buy { font: inherit; font-size: 15px; font-weight: 900; letter-spacing: 0.04em; color: #120620; background: var(--boost); border: 0; border-radius: 14px; padding: 14px 18px; }
-.closet-buy .gem { margin: 0 4px 0 6px; background: linear-gradient(115deg, #fff 32%, #1f9bb8 33% 62%, #6a2ea0 63%); }
-.closet-buy.owned { color: var(--boost); background: none; padding-right: 4px; letter-spacing: 0.12em; font-size: 13px; }
-.closet-buy.poor { color: rgba(255, 255, 255, 0.75); background: rgba(255, 255, 255, 0.1); }
-.closet-buy.poor .gem { background: linear-gradient(115deg, #fff 32%, #5ff0ff 33% 62%, #b06cff 63%); }
-.closet-buy.nope { animation: nope 0.3s linear; }
-@keyframes nope { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 /* Kleine Texte im Startmenü auch vor hellem Hintergrund lesbar */
 .title-best, .title-shards, .menu-sub, .title-version { text-shadow: 0 1px 3px rgba(12, 4, 26, 0.95), 0 0 8px rgba(12, 4, 26, 0.7); }
 .menu-sub { color: rgba(255, 255, 255, 0.85); }

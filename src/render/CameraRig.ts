@@ -4,6 +4,7 @@ import { TUNING } from '../config/tuning';
 import { bendUniforms, rollAt } from './bend';
 
 const C = TUNING.camera;
+const RIFT = TUNING.rift;
 const RAD = Math.PI / 180;
 
 export class CameraRig {
@@ -12,8 +13,10 @@ export class CameraRig {
   private crashShake = 0;
   private readonly target = new THREE.Vector3();
   noShake = false;
-  /** 0..1 im Tunnel: weiteres Sichtfeld, sanftes Pendeln. */
-  tunnel = 0;
+  /** Riss, je 0..1: Sog, Schweben, Katapult (Sichtfeld, sanftes Pendeln). */
+  pull = 0;
+  calm = 0;
+  launch = 0;
   private tt = 0;
   private fovSmooth = 60;
   /** Kurzer Sichtfeld-Stoß (Dimensionssprung), klingt von selbst ab. */
@@ -68,7 +71,7 @@ export class CameraRig {
     this.x += (playerX * C.followX - this.x) * k;
 
     const sp = Math.min(1, Math.max(0, (speed - TUNING.speed.start) / (TUNING.speed.max - TUNING.speed.start)));
-    const fov = this.baseFov() + (C.fovMax - C.fovMin) * sp + this.tunnel * TUNING.tunnel.fovBoost;
+    const fov = this.baseFov() + (C.fovMax - C.fovMin) * sp + this.pull * RIFT.fov[0] + this.calm * RIFT.fov[1] + this.launch * RIFT.fov[2];
     this.fovSmooth += (fov - this.fovSmooth) * k;
     this.punch -= this.punch * Math.min(1, dt * 7);
     const f = this.fovSmooth + this.punch;
@@ -100,6 +103,6 @@ export class CameraRig {
     const roll = (-bend.x / (B.side * B.maxScale)) * B.camRoll * RAD + this.wall * TUNING.wallride.camRoll * RAD + rollAt(TUNING.roll.camAt) * TUNING.roll.camRoll;
     this.roll += (roll - this.roll) * k;
     this.tt += dt;
-    this.cam.rotateZ(this.roll + Math.sin(this.tt * 1.4) * TUNING.tunnel.roll * this.tunnel);
+    this.cam.rotateZ(this.roll + Math.sin(this.tt * 1.4) * RIFT.roll * this.calm);
   }
 }

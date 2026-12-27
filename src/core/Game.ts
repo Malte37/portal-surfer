@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../config/palette';
 import { TUNING, SECONDS_PER_BEAT } from '../config/tuning';
 import { Renderer } from '../render/Renderer';
-import { Tunnel } from '../render/Tunnel';
+import { Rift, RIFT_LAYER } from '../render/Rift';
 import { ShiftFX } from '../render/ShiftFX';
 import { CameraRig } from '../render/CameraRig';
 import { SpeedLines } from '../render/SpeedLines';
@@ -42,6 +42,7 @@ import type { WorldConfig } from '../world/worlds/WorldConfig';
 import { DimensionSystem, forcingThreat, isPerfectTime } from '../dimension/DimensionSystem';
 import { Gestures, type Gesture } from '../input/Gestures';
 import { Intro } from './Intro';
+import { RiftRide } from './RiftRide';
 import { Loop } from './Loop';
 import { Events } from './Events';
 import { DEBUG, DebugOverlay } from '../debug/Debug';
@@ -50,7 +51,6 @@ import { Hud } from '../ui/Hud';
 import type { Look } from '../config/looks';
 import { Closet } from '../ui/Closet';
 import { Save } from '../save/Save';
-import { Wardrobe } from '../save/Wardrobe';
 import { BossRig } from '../world/BossRig';
 import { Boss, BOSS_PHASES } from '../world/Boss';
 import { Collapse } from '../world/Collapse';
@@ -81,7 +81,6 @@ export class Game {
   private readonly player = new Player();
   private readonly dim = new DimensionSystem();
   private readonly save = new Save();
-  private readonly wardrobe = new Wardrobe(this.save);
   private readonly collapse = new Collapse();
   private readonly wave = new DimensionWave();
   private readonly track: Track;
@@ -122,10 +121,12 @@ export class Game {
   private round = 0;
   /** Farbdrehung des Himmels pro Runde. */
   private hue = 0;
-  private readonly gate: THREE.Group;
-  private gateZ = 999;
-  private readonly tunnel = new Tunnel();
-  private inTunnel = false;
+  /** Riss zwischen den Welten: Fahrplan, Optik und der Weg, den er der Musik gerade voraus ist (m). */
+  private readonly ride = new RiftRide();
+  private readonly rift = new Rift();
+  private rideOffset = 0;
+  private riftStage = 0;
+  private readonly bufSize = new THREE.Vector2();
   /** Zuletzt angekündigte Welt (Popup mit Weltnamen beim ersten Betreten). */
   private worldShown = '';
   /** Pause (App-Wechsel oder Pause-Knopf); Countdown > 0 = gleich geht es weiter. */
@@ -152,7 +153,6 @@ export class Game {
   private readonly viewLook = new THREE.Vector3();
   /** Startanimation: Zeitplan und Ausgangslage von Kamera und Figur. */
   private readonly intro = new Intro();
-  private introStage = 0;
   private readonly introCam = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fov: 60, yaw: 0, y: 0 };
   /** Boss ist frisch erwacht, Gebrüll und Banner kommen erst bei der Landung. */
   private bossFresh = false;
@@ -229,7 +229,7 @@ export class Game {
     this.loop.baseScale = DEBUG.slow;
     this.screens = new Screens(root);
     this.hud = new Hud(root);
-    this.closet = new Closet(root, this.wardrobe, {
+    this.closet = new Closet(root, this.save, {
       view: (v) => {
         this.view = v;
         this.turn = 0;
@@ -237,21 +237,22 @@ export class Game {
         const r = this.model.body.rotation;
         r.y = Math.PI + Math.atan2(Math.sin(r.y - Math.PI), Math.cos(r.y - Math.PI));
       },
-      try: (look) => this.dress(look),
+      dress: (look) => this.dress(look),
       turn: (rad) => (this.turn += rad),
-      sound: (kind) => (kind === 'buy' ? this.audio.sfx?.trickLanded(3) : kind === 'no' ? this.audio.sfx?.sloppy() : this.audio.sfx?.uiClick()),
+      sound: () => this.audio.sfx?.uiClick(),
       close: () => {
         this.view = 'title';
         this.showMenu();
       },
     });
-    this.model.dress(this.wardrobe.look);
+    this.model.dress(this.save.data.look);
     this.debug = DEBUG.debug ? new DebugOverlay(root) : null;
     this.track = new Track(this.world);
     this.obstacles = new ObstacleField(this.world);
     this.spawner = new Spawner(
       (index) => this.libFor(index),
-      (item, beatsAhead, speed) => this.spawnItem(item, beatsAhead, speed),
+      // Im Sog und nach dem Katapult ist die Strecke der Musik kurz voraus oder hinterher
+      (item, beatsAhead, speed) => this.spawnItem(item, beatsAhead - this.rideOffset / (SECONDS_PER_BEAT * speed), speed),
       (index) => this.chunkSpeed(index),
       Math.random,
       DEBUG.chunk,
@@ -261,7 +262,7 @@ export class Game {
     if (DEBUG.boss) this.spawner.bossRound = (round) => (this.plan.at(round) === this.world && this.boss.active && !this.boss.alive ? -2 : this.plan.bossRound(round));
     this.gates = new Gates(this.world, this.obstacles.skinMaterialBoth);
     this.spawner.onChunk = (sc, ahead) => {
-      if (DEBUG.gates && !sc.def.id.endsWith('_portal')) this.gates.spawn(-ahead * SECONDS_PER_BEAT * sc.speed);
+      if (DEBUG.gates && !sc.def.id.endsWith('_portal')) this.gates.spawn(this.rideOffset - ahead * SECONDS_PER_BEAT * sc.speed);
     };
 
     const scene = this.gfx.scene;
@@ -271,21 +272,7 @@ export class Game {
     sun.position.set(3, 6, 4);
     scene.add(sun);
 
-    // Portal-Tor am Rundenende: Ring über der Fahrbahn mit leuchtender Fläche
-    this.gate = new THREE.Group();
-    const gateRing = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.32, 10, 48), new THREE.MeshBasicMaterial({ color: PALETTE.jetA, fog: false }));
-    const gateRing2 = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.12, 8, 48), new THREE.MeshBasicMaterial({ color: PALETTE.jetB, fog: false }));
-    const gateFill = new THREE.Mesh(
-      new THREE.CircleGeometry(5.1, 48),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false }),
-    );
-    this.gate.add(gateRing, gateRing2, gateFill);
-    this.gate.position.set(0, 1.4, 0);
-    this.gate.visible = false;
-    scene.add(this.gate);
-    this.tunnel.setColors(PALETTE.jetA, PALETTE.jetB);
-    scene.add(this.tunnel.root);
-    scene.add(this.shiftFx.root);
+    scene.add(this.rift.root, this.shiftFx.root);
 
     // Blob-Schatten statt Echtzeitschatten
     this.shadow = new THREE.Mesh(
@@ -319,9 +306,11 @@ export class Game {
     for (let i = 1; i < src.length && i < dst.length; i++) this.echoPairs.push([src[i], dst[i]]);
     this.echo.visible = false;
     scene.add(this.aura, this.echo);
+    // Im Riss-Raum sieht die Kamera nur Licht und Figur; die feste Figur wird erst nach dem Riss gezeichnet
+    for (const o of [this.hemi, sun, this.model.root, this.jets.mesh, this.trail.mesh, this.sparks.mesh, this.aura, this.echo, this.shiftFx.root]) o.traverse((x) => x.layers.enable(RIFT_LAYER));
+    this.model.root.traverse((x) => (x.renderOrder = 20));
     // Kurven/Hügel: alle Welt-Materialien biegen (Figur, Partikel, Speedlines nicht – sie sind nah)
     bendTree(this.track.root);
-    bendTree(this.gate);
     bendMaterial(this.shadow.material as THREE.Material);
     this.obstacles.bend();
     this.pickups.bend();
@@ -605,8 +594,8 @@ export class Game {
     this.backdrop.setHit(0);
     this.hud.setBoss(null, 0);
     this.round = this.hue = this.speed = 0;
-    this.gate.visible = this.aura.visible = this.echo.visible = false;
-    this.tunnel.hide();
+    this.aura.visible = this.echo.visible = false;
+    this.stopRide();
     this.shiftFx.hide();
     this.speedLines.update(0, 0);
     this.resetFigure();
@@ -652,11 +641,9 @@ export class Game {
 
   /** Lauf starten: mit Portal-Animation (short = schon im Tunnel) oder – Debug – sofort. */
   private launch(short: boolean): void {
-    this.audio.lobby.set(false, short ? undefined : TUNING.intro.charge + TUNING.intro.dash);
-    if (!DEBUG.intro || !DEBUG.tunnel || DEBUG.round > 0) {
-      this.gateZ = 999;
-      this.gate.visible = false;
-      this.tunnel.hide();
+    this.audio.lobby.set(false, short ? undefined : TUNING.intro.exitAt);
+    this.stopRide();
+    if (!DEBUG.intro || !DEBUG.rift || DEBUG.round > 0) {
       this.trail.reset();
       this.prepareRun();
       this.beginRun();
@@ -664,7 +651,7 @@ export class Game {
     }
     this.state = 'intro';
     this.gfx.quality.settle();
-    this.introStage = 0;
+    this.riftStage = 0;
     this.round = this.hue = 0;
     const I = this.intro;
     I.begin(short, this.chunkSpeed(0));
@@ -684,40 +671,32 @@ export class Game {
       this.screens.hideAll();
       this.resetStage();
       from.yaw = 0;
-      this.rig.kick();
     } else {
       this.screens.leaveTitle();
-      this.model.cast('swarm');
-      this.model.emote('fierce', TUNING.intro.charge + 0.6);
-      this.audio.sfx?.charge();
+      this.model.emote('wide', TUNING.intro.enterAt + 0.5);
     }
-    const target = this.plan.at(0);
-    this.tunnel.setColors(this.world.A.jet, target.A.edge);
-    this.tunnel.spawn(I.mouth, I.tunnelLength);
+    const s = SECONDS_PER_BEAT;
+    this.ride.begin(TUNING.intro.enterAt / s, TUNING.intro.exitAt / s, 1, 1);
+    this.rift.setTint(this.world.A.edge);
     if (short) {
-      this.tunnel.inside = 1;
       this.introSwap();
-      this.hud.flashShift('#ffffff', true);
-      this.audio.sfx?.tunnel();
+      this.hud.flashShift('#ffffff', false);
     }
-    this.gateZ = I.mouth;
-    this.gate.visible = !short;
-    this.openPortal(I.open);
+    this.poseRide();
   }
 
-  /** Portal und Tunnelmündung wachsen gemeinsam aus der Straße (k = 0..1, 1 = normale Größe). */
-  private openPortal(k: number): void {
-    const s = Math.max(0.001, k);
-    this.gate.scale.set(s, s, 1);
-    this.gate.position.set(0, 1.4, this.gateZ);
-    this.tunnel.root.scale.set(s, s, 1);
-    this.tunnel.root.position.y = TUNING.tunnel.centerY * (1 - s);
-    this.tunnel.root.visible = k > 0.02;
+  /** Riss in der Startanimation: gleicher Ablauf wie im Lauf, nur steht der Eingang hinter der Figur. */
+  private poseRide(): void {
+    const I = this.intro;
+    this.ride.update(I.t / SECONDS_PER_BEAT);
+    if (this.ride.mode !== 'ahead') return;
+    this.ride.z = Math.min(-0.05, I.mouth);
+    this.ride.open = I.open * this.ride.gulp(this.ride.z);
   }
 
-  /** Im Tunnel, unsichtbar: Welt tauschen und die Strecke so aufbauen, dass sie bei der Landung genau im Takt liegt. */
+  /** Im Riss, unsichtbar: Welt tauschen und die Strecke so aufbauen, dass sie bei der Landung genau im Takt liegt. */
   private introSwap(): void {
-    this.introStage = 2;
+    this.riftStage = 3;
     this.prepareRun();
     const base = this.baseSpeed();
     this.spawner.update(0, Math.min(TUNING.spawner.maxLookaheadBeats, TUNING.spawner.spawnDistance / (SECONDS_PER_BEAT * base)));
@@ -742,45 +721,38 @@ export class Game {
     const dz = I.step(dt);
     const now = I.phase;
     this.speed = I.speed;
-    // Während des Ausholens die gewählte Welt fertig bauen (ein Teil pro Bild)
-    if (now === 'charge') this.prepWorld(this.plan.at(0).id);
-    if (this.introStage === 0 && I.t >= V.openAt) {
-      this.introStage = 1;
-      this.audio.sfx?.portal();
+    // Vor dem Eintauchen die gewählte Welt fertig bauen (ein Teil pro Bild)
+    if (now === 'crack') this.prepWorld(this.plan.at(0).id);
+    if (this.riftStage === 0 && I.t >= V.crackAt) {
+      this.riftStage = 1;
+      this.audio.sfx?.riftOpen();
+      this.rig.kick();
     }
-    if (before === 'charge' && now !== 'charge') {
-      this.audio.sfx?.boost();
-      this.rig.fovPunch(V.punch);
-    }
+    if (before === 'crack' && now === 'pull') this.audio.sfx?.riftPull(V.enterAt - V.pullAt);
+    if (before === 'pull' && now === 'rift') this.audio.sfx?.riftEnter();
 
     this.track.advance(dz);
     this.ambientZ += dz;
     this.scenery.advance(dz);
-    if (this.introStage === 2) this.advanceField(dz, dt);
-    this.gateZ += dz;
-    if (this.gate.visible) {
-      this.gate.rotation.z += dz * 0.02 + dt * 2;
-      if (this.gateZ > 12) this.gate.visible = false;
+    if (this.riftStage >= 3) this.advanceField(dz, dt);
+    if (this.riftStage === 1 && I.t >= V.enterAt + V.swapAfter) this.introSwap();
+    const launchAt = V.exitAt - TUNING.rift.launch * SECONDS_PER_BEAT;
+    if (this.riftStage === 3 && I.t >= launchAt) {
+      this.riftStage = 4;
+      this.audio.sfx?.riftLaunch(V.exitAt - I.t);
     }
-    if (this.introStage < 2) this.openPortal(I.open);
-    this.tunnel.update(dz, dt);
-    if (this.introStage === 1 && this.gateZ > V.swapAt) {
-      this.introSwap();
+    if (before === 'rift' && now !== 'rift') {
+      // In die neue Welt geschossen
       this.hud.flashShift('#ffffff', false);
-      this.audio.sfx?.tunnel();
-    }
-    if (before === 'dash' && now !== 'dash') {
-      // Aus dem Portal geschossen
-      this.hud.flashShift(hex(this.world.A.jet), true);
-      this.gfx.fx.shock(0.5, 0.45, this.world.A.jet, 1.2);
       this.rig.fovPunch(V.punch);
       this.jets.burst(0, 0.6, 0, 30, this.speed);
       this.audio.sfx?.ramp();
     }
-
-    this.poseIntro(dt, now === 'drop' || now === 'done');
+    this.poseRide();
+    this.poseIntro(dt);
     this.shiftFx.update(dt, dz);
     this.speedLines.update(dt, this.speed);
+    this.steerRig();
     this.rig.update(dt, 0, I.y, this.speed);
     const k = I.camera;
     if (k < 1) {
@@ -795,29 +767,33 @@ export class Game {
   }
 
   /** Haltung und Lage der Figur in der Startanimation. */
-  private poseIntro(dt: number, drop: boolean): void {
+  private poseIntro(dt: number): void {
     const I = this.intro;
     const m = this.model;
-    const c = I.short ? 1 : Math.min(1, I.t / TUNING.intro.charge);
-    const turn = Math.min(1, c * 1.6);
-    const ease = turn * turn * (3 - 2 * turn);
+    const R = this.ride;
+    const phase = I.phase;
+    const settle = I.short ? 1 : Math.min(1, I.t / TUNING.intro.pullAt);
     const hover = 0.35 + Math.sin(this.t * 6) * 0.03;
-    m.root.position.set(0, this.introCam.y + (hover - this.introCam.y) * ease + I.y, I.z);
+    // Vom Sog gepackt: Board voran nach hinten weggezogen, Arme fliegen hoch; im Riss schwebt sie und dreht sich nach vorn
+    const grip = phase === 'pull' ? Math.min(1, (I.t - TUNING.intro.pullAt) * 5) : phase === 'rift' && !I.short ? 1 - I.turn : 0;
+    m.root.position.set(0, this.introCam.y + (hover - this.introCam.y) * settle + I.y + R.calm * TUNING.rift.float + grip * 0.5, I.z);
     const k = I.dropK;
-    // Beim Ausholen Nase hoch, beim Schub flach, im Sprung ein Salto
-    const lean = I.phase === 'charge' ? 0.22 * ease : 0;
-    m.body.rotation.set(lean + k * k * (3 - 2 * k) * Math.PI * 2, this.introCam.yaw * (1 - ease), 0);
-    m.boost = I.thrust;
-    this.airPose += ((drop ? 1 : 0) - this.airPose) * Math.min(1, dt * 10);
+    const salto = k * k * (3 - 2 * k) * Math.PI * 2;
+    // Erst ein Blick über die Schulter, dann die Drehung
+    const glance = phase === 'crack' ? 0.55 * Math.sin(Math.PI * Math.min(1, Math.max(0, (I.t - 0.2) / 0.5))) : 0;
+    m.body.rotation.set(salto + grip * 0.5 + R.calm * 0.12, this.introCam.yaw * (1 - I.turn) + glance, Math.sin(this.t * 1.9) * 0.16 * R.calm);
+    m.boost = R.launch * (1 - k);
+    const air = Math.max(grip, k > 0 ? 1 : 0, R.calm * 0.55);
+    this.airPose += (air - this.airPose) * Math.min(1, dt * 12);
     m.pose(this.airPose, 0, 0);
     m.rhythm(this.beatNow, Math.min(1, this.speed / TUNING.speed.max), 0);
-    m.update(dt, 0.8 + 0.8 * c);
+    m.update(dt, 1.2);
     m.updateNozzles();
     this.jets.update(dt, this.speed, m.nozzleWorld, true);
     this.sparks.update(dt, this.speed, m.nozzleWorld, false);
-    if (I.phase === 'charge') this.trail.reset();
+    if (I.turn < 1) this.trail.reset();
     else this.trail.update(dt, this.speed, m.nozzleWorld, m.boost);
-    this.track.setBoard(0, 0.3 + 0.6 * c, I.y, m.boost);
+    this.track.setBoard(0, 0.5, I.y, m.boost);
     this.shadow.position.set(0, 0.02, 0.2 + I.z);
     const sh = Math.max(0.3, 1 - I.y / 4);
     this.shadow.scale.set(0.8 * sh, 1.6 * sh, 1);
@@ -825,10 +801,7 @@ export class Game {
 
   /** Aufgesetzt: ab hier läuft das Spiel, die Musik setzt mit der Landung ein. */
   private landIntro(): void {
-    this.openPortal(1);
-    this.tunnel.hide();
-    this.gate.visible = false;
-    this.gateZ = 999;
+    this.stopRide();
     this.beginRun();
     this.model.body.rotation.set(0, 0, 0);
     this.model.land();
@@ -1205,14 +1178,12 @@ export class Game {
         return;
       }
       if (fight && this.mode === 'level') return;
-      // Tor erreicht das Board auf seinem Beat, dahinter der Tunnel bis zum Rundenwechsel (Abschnittsende)
-      this.gateZ = -beatsAhead * m;
-      this.gate.visible = true;
-      if (DEBUG.tunnel) {
-        // Tunnel färbt sich von dieser Welt in die nächste
-        this.tunnel.setColors(this.world.A.jet, this.plan.at(this.round + 1).A.edge);
-        this.tunnel.spawn(this.gateZ, (TUNING.chunk.beats - item.beat) * m);
-      }
+      if (!DEBUG.rift) return;
+      // Der Riss erreicht das Board auf seinem Beat und spuckt es genau zum Rundenwechsel (Abschnittsende) wieder aus
+      const enter = this.clock.beat + beatsAhead;
+      this.ride.begin(enter, enter + TUNING.chunk.beats - item.beat, m, SECONDS_PER_BEAT * this.chunkSpeed((this.round + 1) * CHUNKS_PER_ROUND));
+      this.rift.setTint(this.world.A.edge);
+      this.riftStage = 0;
       return;
     }
     if (item.type === 'shard') {
@@ -1357,10 +1328,9 @@ export class Game {
     this.bend.update(dt, this.state === 'title' ? 0 : this.round, this.state === 'title' ? 8 : this.speed);
     this.updateRoll(dt);
     this.backdrop.update(dt, this.tmpCol, this.fog.color, this.night, this.gfx.camera, this.wave.dimT, rollAt(1e4) - rollAt(TUNING.roll.camAt) * TUNING.roll.camRoll);
-    this.gfx.fx.radial = Math.max(this.model.boost, this.tunnel.inside * TUNING.tunnel.blur, this.state === 'run' && this.gfx.quality.lowRate ? TUNING.render.lowRateBlur : 0);
-    this.model.cruise = this.tunnel.inside;
-    this.rig.tunnel = this.tunnel.inside;
-    this.gfx.fx.night = this.night;
+    this.gfx.fx.radial = Math.max(this.model.boost, this.state === 'run' && this.gfx.quality.lowRate ? TUNING.render.lowRateBlur : 0);
+    this.model.cruise = this.ride.calm;
+    this.drawRift(dt);
     this.gfx.fx.update(dt);
     this.ambient.update(this.ambientZ, this.gfx.quality.pixelRatio);
     this.groundFog.update(this.ambientZ, this.fog.color);
@@ -1392,11 +1362,8 @@ export class Game {
     const b = this.model.body;
     const V = TUNING.title;
     const ease = 1 - Math.exp(-V.ease * dt);
-    if (this.view === 'title') b.rotation.y += dt * V.spin;
-    else {
-      // Umkleide: schaut zur Kamera, wiegt sich leicht, lässt sich drehen
-      b.rotation.y += (Math.PI + this.turn + Math.sin(this.t * 0.9) * V.sway - b.rotation.y) * ease;
-    }
+    // Schaut zur Kamera und wiegt sich leicht (Umkleide: lässt sich drehen)
+    b.rotation.y += (Math.PI + (this.view === 'title' ? 0 : this.turn) + Math.sin(this.t * 0.9) * V.sway - b.rotation.y) * ease;
     // Easter Egg: Salto nach Antippen
     this.titleFlip = Math.max(0, this.titleFlip - dt * 1.4);
     const flip = 1 - this.titleFlip;
@@ -1491,6 +1458,7 @@ export class Game {
     this.ambientZ += dz;
     this.scenery.advance(dz);
     this.advanceField(dz, dt);
+    if (this.ride.mode === 'ahead' && (this.ride.z += dz) > -2) this.stopRide();
     this.updateCounters(dt);
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
@@ -1516,7 +1484,14 @@ export class Game {
     this.player.jumpAirScale = this.powers.moon ? TUNING.power.moonAir : 1;
     const grindBonus = this.grinding ? 1 + TUNING.grind.speedBonus : 1;
     this.speed = this.baseSpeed() * p.speedFactor * this.boost.speedFactor * grindBonus;
-    const dz = this.speed * dt;
+    let dz = this.speed * dt;
+    const ahead = this.ride.offset(this.clock.beat);
+    if (ahead !== this.rideOffset) {
+      // Sog, Schweben, Katapult: das Tempo weicht ab, der Weg bis zur nächsten Runde bleibt gleich
+      dz = Math.max(0, dz + ahead - this.rideOffset);
+      if (dt > 0) this.speed = dz / dt;
+      this.rideOffset = ahead;
+    }
     this.distance += dz;
     const scoreBefore = this.score - dz;
 
@@ -1539,16 +1514,8 @@ export class Game {
     this.collectShards(this.shards.advance(dz, dt, p.x, p.y, p.wall === 0));
     this.updateStrikes(dz, dt);
     if (DEBUG.eggs) this.updateDucks(dz, dt);
-    this.updateGate(dz);
-    this.tunnel.update(dz, dt);
     this.shiftFx.update(dt, dz);
-    if (this.tunnel.inside > 0.5 && !this.inTunnel) {
-      this.inTunnel = true;
-      // Im Tunnel unsichtbar: Welt der nächsten Runde einsetzen
-      this.setWorld(this.plan.at(this.round + 1));
-      this.audio.sfx?.tunnel();
-      this.hud.flashShift('#ffffff', false);
-    } else if (this.tunnel.inside < 0.5) this.inTunnel = false;
+    this.updateRide();
     const r = roundAtBeat(this.clock.beat);
     if (r > this.round) this.startRound(r);
     const base = this.baseSpeed();
@@ -1598,6 +1565,7 @@ export class Game {
     this.updateCue();
     this.updatePlayerVisuals(dt);
     this.speedLines.update(dt, this.speed);
+    this.steerRig();
     this.rig.wall = this.wallSide * p.wallT * p.wallT * (3 - 2 * p.wallT);
     this.rig.update(dt, p.x, p.y, this.speed, p.groundY + (p.wall !== 0 ? TUNING.wallride.rideY : 0));
     this.hud.setStats(this.score, this.distance, this.collapse.value, this.mode === 'level' && DEBUG.boss && this.world.boss ? this.boss.time : -1);
@@ -1622,12 +1590,60 @@ export class Game {
 
   // ---------- Runden ----------
 
-  private updateGate(dz: number): void {
-    if (!this.gate.visible) return;
-    this.gateZ += dz;
-    this.gate.position.z = this.gateZ;
-    this.gate.rotation.z += dz * 0.02;
-    if (this.gateZ > 12) this.gate.visible = false;
+  /** Riss im Lauf: Ablauf ausrechnen, Töne setzen, die Welt darin tauschen. */
+  private updateRide(): void {
+    const R = this.ride;
+    const beat = this.clock.beat;
+    R.update(beat);
+    if (R.mode === 'off') return;
+    const sfx = this.audio.sfx;
+    if (this.riftStage === 0 && beat >= R.enter - TUNING.rift.pullBeats) {
+      this.riftStage = 1;
+      sfx?.riftPull((R.enter - beat) * SECONDS_PER_BEAT);
+    }
+    if (this.riftStage === 1 && beat >= R.enter) {
+      this.riftStage = 2;
+      sfx?.riftEnter();
+      this.audio.music?.dip((R.exit - beat) * SECONDS_PER_BEAT);
+    }
+    if (this.riftStage === 2 && beat >= R.enter + 0.25) {
+      // Rundum nur Riss-Raum: Welt der nächsten Runde einsetzen
+      this.riftStage = 3;
+      this.setWorld(this.plan.at(this.round + 1));
+    }
+    if (this.riftStage === 3 && beat >= R.exit - TUNING.rift.launch) {
+      this.riftStage = 4;
+      sfx?.riftLaunch((R.exit - beat) * SECONDS_PER_BEAT);
+    }
+  }
+
+  /** Kamera bekommt Sog, Schweben und Katapult mit. */
+  private steerRig(): void {
+    this.rig.pull = this.ride.pull;
+    this.rig.calm = this.ride.calm;
+    this.rig.launch = this.ride.launch;
+  }
+
+  private stopRide(): void {
+    this.ride.stop();
+    this.rift.hide();
+    this.rideOffset = 0;
+    this.steerRig();
+  }
+
+  /** Riss zeichnen. Innen wird die Welt gar nicht erst gerechnet, nur Figur und Licht. */
+  private drawRift(dt: number): void {
+    const R = this.ride;
+    const cam = this.gfx.camera;
+    this.gfx.renderer.getDrawingBufferSize(this.bufSize).multiplyScalar(this.gfx.quality.scale);
+    this.rift.update(R, dt, cam, this.bufSize.x, this.bufSize.y, this.model.root.position.z - 1.5);
+    const inside = R.mode === 'inside';
+    cam.layers.set(inside ? RIFT_LAYER : 0);
+    // Durchscheinendes vor der Figur würde über dem Riss-Raum liegen
+    this.shadow.visible = this.ambient.points.visible = this.groundFog.mesh.visible = R.mode !== 'exit';
+    // Der Riss-Raum ist Nacht; mit dem Ausgang kommt das Licht der neuen Welt
+    const dark = inside ? 1 : R.mode === 'exit' ? Math.max(0, 1 - R.open) : 0;
+    this.gfx.fx.night = this.night + (1 - this.night) * dark;
   }
 
   /** Durchs Portal: neue Runde – schneller, andere Song-Variation, neue Himmelsfarbe. */
@@ -1648,7 +1664,7 @@ export class Game {
       if (this.boss.alive) this.nextPhase();
       return;
     }
-    this.hud.flashShift('#ffffff', true);
+    this.hud.flashShift('#ffffff', false);
     this.hud.popup(fresh ? this.world.name.toUpperCase() : `RUNDE ${r + 1}`, 'round');
     this.audio.sfx?.portal();
     this.enterBoss();
@@ -1699,7 +1715,6 @@ export class Game {
     this.ducks.joined = 0;
     this.audio.sfx?.quack(n);
     this.model.emote('happy', 1.6);
-    this.hud.popup(n === 1 ? 'QUAK!' : n < TUNING.eggs.duck.max ? 'QUAK QUAK!' : 'ENTENGANG!', 'trick');
   }
 
   /** Zu viele Dimensionswechsel in kurzer Zeit: der Figur wird schwindlig (nur Mimik). */
@@ -1762,7 +1777,6 @@ export class Game {
         this.style += TUNING.boss.spearStyle;
         if (this.mode === 'free') this.hud.gain(TUNING.boss.spearStyle);
         this.audio.sfx?.counter(this.boss.streak);
-        if (this.boss.streak % 5 === 0) this.hud.popup(`KONTER ×${this.boss.streak}`, 'counter');
       }
     }
     this.updateCounters(dt);
@@ -1867,7 +1881,6 @@ export class Game {
     if (spear) this.bossRig.hit(true);
     if (r !== 'dead') {
       if (this.boss.broken > this.brokenShown) this.breakArmor();
-      else if (r === 'brink' && !this.boss.finale) this.hud.popup('ER WANKT!', 'round');
       return;
     }
     // Todestreffer: Zeitlupe, alle Hindernisse zerbrechen – Zeit zum Zuschauen
@@ -1926,7 +1939,6 @@ export class Game {
     this.boostHints++;
     this.collapse.boost();
     this.rig.kick();
-    this.hud.popup('BOOST!', 'boost');
     this.hud.flashShift(hex(PALETTE.boost), true);
     this.audio.sfx?.boost();
     this.audio.music?.setBoost(true);
@@ -1960,10 +1972,7 @@ export class Game {
     this.style += TUNING.nearMiss.style * this.combo;
     this.hud.gain(TUNING.nearMiss.style * this.combo);
     this.audio.sfx?.nearMiss(lane < from ? -1 : 1);
-    if (DEBUG.eggs && o.type === 'dancer') {
-      this.model.emote('happy', 1.4);
-      this.hud.popup('HIGH FIVE!', 'trick');
-    }
+    if (DEBUG.eggs && o.type === 'dancer') this.model.emote('happy', 1.4);
   }
 
   /** Splitter: kleine Punkte, etwas Boost, ein Ton aus dem Akkord der Musik. */
@@ -1980,7 +1989,6 @@ export class Game {
 
   private grantPower(k: PowerKind): void {
     this.powers.grant(k);
-    this.hud.popup(POWER_NAMES[k], 'boost');
     this.hud.flashShift(hex(TUNING.power.colors[k]), true);
     this.jets.burst(this.player.x, this.player.y + 1, 0, 24, this.speed);
     this.audio.sfx?.power(k);
@@ -2115,7 +2123,6 @@ export class Game {
       this.style += pts;
       this.hud.gain(pts);
     }
-    if (full) this.hud.popup('WALLRIDE!', 'boost');
     this.wallTime = 0;
   }
 
@@ -2204,12 +2211,12 @@ export class Game {
     // Seitenwand: Board quer an der Wand, Figur zeigt zur Straße
     const wt = p.wallT * p.wallT * (3 - 2 * p.wallT);
     const hov = hover * (1 - this.slide * 0.75) * (1 - wt);
-    this.model.root.position.set(p.x - this.wallSide * hover * 0.6 * wt, p.y + hov, 0);
+    this.model.root.position.set(p.x - this.wallSide * hover * 0.6 * wt, p.y + hov + this.ride.calm * TUNING.rift.float, 0);
     this.model.root.rotation.z = this.wallSide * TUNING.wallride.roll * RAD * wt;
     // Kickflip: nur das Brett dreht sich um die Längsachse
     const kf = p.flipT;
     this.model.deck.rotation.z = kf < 1 ? (kf * kf * (3 - 2 * kf)) * Math.PI * 2 : 0;
-    this.model.boost += ((this.boost.active ? 1 : 0) - this.model.boost) * Math.min(1, dt * 8);
+    this.model.boost += ((this.boost.active || this.ride.launch > 0.3 ? 1 : 0) - this.model.boost) * Math.min(1, dt * 8);
     const b = this.model.body;
     if (p.airborne) {
       // Salto: endet genau zur Landung, bei schneller Landung beschleunigt
@@ -2236,7 +2243,7 @@ export class Game {
       // Boardslide: Brett quer, leicht wackelnd, Figur geht in die Hocke
       const sl = this.slide;
       const wobble = sl * Math.sin(this.t * 22) * 0.06;
-      b.rotation.set(flipEase * Math.PI * 2, (s < 1 ? -p.spinDir * spinEase * Math.PI * 2 : 0) + sl * Math.PI * 0.5, -p.tilt * RAD + wobble);
+      b.rotation.set(flipEase * Math.PI * 2, (s < 1 ? -p.spinDir * spinEase * Math.PI * 2 : 0) + sl * Math.PI * 0.5, -p.tilt * RAD + wobble + Math.sin(this.t * 1.9) * 0.2 * this.ride.calm);
       b.scale.set(1, 1 - sl * 0.12, 1);
     }
     this.model.root.visible = p.invulnerable <= 0 || p.tumble > 0 || this.echoFade > 0 || Math.floor(this.t * 16) % 2 === 0;
@@ -2259,7 +2266,7 @@ export class Game {
 
     // Haltung: in der Luft Arme hoch, beim großen Sprung ohne Trick greift die Hand ans Brett (Grab)
     const k = Math.min(1, dt * 10);
-    this.airPose += ((p.airborne ? 1 : 0) - this.airPose) * k;
+    this.airPose += ((p.airborne ? 1 : this.ride.calm * 0.55) - this.airPose) * k;
     const grab = p.airborne && p.bigAir && p.spinT >= 1 && p.flipT >= 1 && p.y > 1.2 ? 1 : 0;
     this.grabPose += (grab - this.grabPose) * k;
     this.model.pose(this.airPose, this.grabPose, -p.tilt / 25);

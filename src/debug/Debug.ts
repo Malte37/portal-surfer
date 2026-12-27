@@ -18,8 +18,8 @@ export interface DebugFlags {
   fx: boolean;
   /** Kurven/Hügel an. */
   bend: boolean;
-  /** Tunnel-Sequenz hinter dem Portal (tunnel=0 aus). */
-  tunnel: boolean;
+  /** Riss zwischen den Welten (rift=0 aus: Welt wechselt einfach). */
+  rift: boolean;
   /** Startanimation durchs Portal (intro=0: sofort mittendrin). */
   intro: boolean;
   /** Großer Dimensionssprung-Effekt (shiftfx=0 aus). */
@@ -88,7 +88,7 @@ export function parseDebugFlags(search: string): DebugFlags {
     round: Math.max(0, Math.min(20, Math.floor(num('round') ?? 0))),
     fx: p.get('fx') !== '0',
     bend: p.get('bend') !== '0',
-    tunnel: p.get('tunnel') !== '0',
+    rift: p.get('rift') !== '0',
     intro: p.get('intro') !== '0',
     shiftFx: p.get('shiftfx') !== '0',
     autoPause: p.get('autopause') !== '0',

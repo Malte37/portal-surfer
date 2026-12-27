@@ -1,105 +1,91 @@
-// Zeitplan der Startanimation: Ausholen (Portal reißt auf) → Schub durch den Tunnel → Sprung → Landung = Spielbeginn.
-// Reine Rechnung ohne Optik; alle Wege sind exakt, damit die Strecke bei der Landung auf den Zentimeter stimmt.
+// Zeitplan der Startanimation: Hinter der Figur reißt die Welt auf → Sog nach hinten → derselbe Flug durch den
+// Riss wie zwischen den Welten → Sprung → Landung = Spielbeginn. Reine Rechnung; alle Wege sind exakt.
 import { TUNING } from '../config/tuning';
+import { area, smooth } from './RiftRide';
 
 const I = TUNING.intro;
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
-const smooth = (x: number): number => {
-  const k = clamp01(x);
-  return k * k * (3 - 2 * k);
-};
 
-export type IntroPhase = 'charge' | 'dash' | 'drop' | 'done';
+export type IntroPhase = 'crack' | 'pull' | 'rift' | 'drop' | 'done';
+
+const END = I.exitAt + I.drop;
 
 export class Intro {
   t = 0;
-  /** Kurzfassung für „Nochmal“: beginnt schon im Tunnel. */
+  /** Kurzfassung für „Nochmal“: beginnt schon im Riss, kurz vor dem Katapult. */
   short = false;
-  private base = 0;
+  private knots: [number, number][] = [[0, 0]];
 
   begin(short: boolean, base: number): void {
-    this.t = 0;
     this.short = short;
-    this.base = base;
+    this.t = short ? I.exitAt - I.retry : 0;
+    const pull = (2 * I.gateAt) / (I.enterAt - I.pullAt);
+    this.knots = [[0, 0], [I.pullAt, 0], [I.enterAt, pull], [I.enterAt + I.brake, I.slow], [I.exitAt - I.push, I.slow], [I.exitAt, I.speed], [END, base]];
   }
 
-  get dashAt(): number {
-    return this.short ? 0 : I.charge;
-  }
-  get dropAt(): number {
-    return this.short ? I.retryTunnel : I.charge + I.dash;
-  }
   get end(): number {
-    return this.dropAt + I.drop;
+    return END;
   }
   get left(): number {
-    return this.end - this.t;
+    return END - this.t;
   }
 
   get phase(): IntroPhase {
-    if (this.t >= this.end) return 'done';
-    return this.t >= this.dropAt ? 'drop' : this.t >= this.dashAt ? 'dash' : 'charge';
+    const t = this.t;
+    return t >= END ? 'done' : t >= I.exitAt ? 'drop' : t >= I.enterAt ? 'rift' : t >= I.pullAt ? 'pull' : 'crack';
   }
 
-  /** Zurückgelegter Weg (m) bis zur Zeit t. */
+  /** Zurückgelegter Weg (m) seit Beginn der langen Fassung. */
   travel(t: number): number {
-    const u = Math.min(t, this.dropAt) - this.dashAt;
-    if (u <= 0) return 0;
-    const r = this.short ? 0 : I.ramp;
-    const dash = u < r ? (I.speed * u * u) / (2 * r) : I.speed * (u - r / 2);
-    const k = clamp01((t - this.dropAt) / I.drop);
-    return dash + this.base * I.drop * k + ((I.speed - this.base) * I.drop * (1 - (1 - k) ** 3)) / 3;
+    return area(this.knots, t);
   }
 
   /** Einen Schritt weiter; Rückgabe = Weg in diesem Schritt (m). */
   step(dt: number): number {
     const from = this.travel(this.t);
-    this.t = Math.min(this.end, this.t + dt);
+    this.t = Math.min(END, this.t + dt);
     return this.travel(this.t) - from;
   }
 
   /** Weg bis zur Landung (m). */
   get distanceLeft(): number {
-    return this.travel(this.end) - this.travel(this.t);
+    return this.travel(END) - this.travel(this.t);
   }
 
   /** Tempo der Welt (m/s). */
   get speed(): number {
-    const u = this.t - this.dashAt;
-    if (u < 0) return 0;
-    if (this.t < this.dropAt) return this.short ? I.speed : I.speed * Math.min(1, u / I.ramp);
-    return this.base + (I.speed - this.base) * (1 - this.dropK) ** 2;
+    for (let i = 1; i < this.knots.length; i++) {
+      const [x0, y0] = this.knots[i - 1];
+      const [x1, y1] = this.knots[i];
+      if (this.t <= x1) return y0 + ((y1 - y0) * (this.t - x0)) / (x1 - x0);
+    }
+    return this.knots[this.knots.length - 1][1];
   }
 
-  /** Mündung des Tunnels beim Start (z, m) und seine Länge: er endet genau, wenn der Sprung beginnt. */
+  /** Eingang des Risses hinter der Figur (z, m). */
   get mouth(): number {
-    return this.short ? I.retryMouth : -I.gateAt;
-  }
-  get tunnelLength(): number {
-    return this.travel(this.dropAt) + this.mouth;
+    return this.travel(this.t) - I.gateAt;
   }
 
-  /** 0..1: wie weit das Portal offen ist (springt leicht über). */
+  /** 0..1: wie weit er aufgerissen ist (springt leicht über). */
   get open(): number {
-    if (this.short) return 1;
-    const k = clamp01((this.t - I.openAt) / I.openTime);
-    return k <= 0 ? 0 : 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2;
+    const k = clamp01((this.t - I.crackAt) / I.crackTime);
+    return k <= 0 ? 0 : I.open * (1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2);
   }
 
-  /** 0..1: Kamera gleitet vom Titelbild hinter die Figur. */
+  /** 0..1: Kamera gleitet vom Titelbild an ihren Platz hinter der Figur. */
   get camera(): number {
-    return this.short ? 1 : smooth(this.t / (I.charge + I.camLate));
+    return this.short ? 1 : smooth((this.t - I.pullAt) / (I.enterAt + I.camLate - I.pullAt));
   }
 
-  /** 0..1: Schub (Düsen, Haltung). */
-  get thrust(): number {
-    if (this.t < this.dashAt) return 0;
-    return this.t < this.dropAt ? smooth((this.t - this.dashAt) / I.ramp) : 1 - smooth(this.dropK * 2);
+  /** 0..1: Figur dreht sich im Riss nach vorn. */
+  get turn(): number {
+    return this.short ? 1 : smooth((this.t - I.enterAt) / I.turnTime);
   }
 
   /** 0..1 im Sprung. */
   get dropK(): number {
-    return clamp01((this.t - this.dropAt) / I.drop);
+    return clamp01((this.t - I.exitAt) / I.drop);
   }
 
   /** Sprunghöhe (m). */
@@ -108,10 +94,10 @@ export class Intro {
     return 4 * I.height * k * (1 - k);
   }
 
-  /** Versatz der Figur nach vorn (−) oder hinten (+): weicht zurück, schießt davon, Kamera holt auf. */
+  /** Vorsprung der Figur vor der Kamera (−): wird erst ruckartig weggezogen, die Kamera holt im Riss auf. */
   get z(): number {
-    if (this.t < this.dashAt) return I.pull * smooth(this.t / I.charge);
-    const go = this.short ? 1 : smooth((this.t - this.dashAt) / I.ramp);
-    return (I.pull + (-I.lunge - I.pull) * go) * (1 - smooth(this.dropK));
+    if (this.short || this.t < I.pullAt) return 0;
+    const go = clamp01((this.t - I.pullAt) / (I.enterAt - I.pullAt));
+    return -I.lead * go * go * (1 - smooth((this.t - I.enterAt) / I.turnTime));
   }
 }

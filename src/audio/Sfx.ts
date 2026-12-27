@@ -810,16 +810,43 @@ export class Sfx {
     });
   }
 
-  /** Eintauchen in den Tunnel: Sog nach innen (Filter fährt hoch), tiefer Unterdruck. */
-  tunnel(): void {
+  /** Rauschen mit wanderndem Filter (Start- und Zielfrequenz, Dauer, Stärke). */
+  private sweep(from: number, to: number, time: number, vel: number): void {
+    const now = this.Tone.immediate();
+    const f = this.boostFilter.frequency;
+    f.cancelScheduledValues(now);
+    f.setValueAtTime(from, now);
+    f.exponentialRampToValueAtTime(to, now + time);
+    this.boostNoise.triggerAttackRelease(time, this.at(this.boostNoise, now), vel);
+  }
+
+  /** Die Welt reißt auf: trockener Knacks, dann zischt es heraus. */
+  riftOpen(): void {
     this.safe(() => {
       const now = this.Tone.immediate();
-      const f = this.boostFilter.frequency;
-      f.cancelScheduledValues(now);
-      f.setValueAtTime(300, now);
-      f.exponentialRampToValueAtTime(6000, now + 1.3);
-      this.boostNoise.triggerAttackRelease(1.4, this.at(this.boostNoise, now), 0.55);
-      this.bell.triggerAttackRelease('A6', '16n', this.at(this.bell, now), 0.35);
+      this.crunch.triggerAttackRelease(0.35, this.at(this.crunch, now), 0.6);
+      this.sweep(9000, 1500, 0.7, 0.5);
+      this.bell.triggerAttackRelease('D6', '8n', this.at(this.bell, now + 0.04), 0.4);
     });
+  }
+
+  /** Sog: das Rauschen steigt, bis man durch ist. */
+  riftPull(time: number): void {
+    this.safe(() => this.sweep(250, 7000, time, 0.7));
+  }
+
+  /** Eingetaucht: alles wird dumpf, ein Akkord schwebt. */
+  riftEnter(): void {
+    this.safe(() => {
+      const now = this.Tone.immediate();
+      this.sweep(5000, 220, 0.8, 0.6);
+      this.boostChord.triggerAttackRelease(['D4', 'A4', 'E5', 'F5'], 1.1, this.at(this.boostChord, now + 0.12), 0.35);
+      this.bell.triggerAttackRelease('A6', '16n', this.at(this.bell, now + 0.35), 0.3);
+    });
+  }
+
+  /** Katapult: Anlauf bis zum Austritt. */
+  riftLaunch(time: number): void {
+    this.safe(() => this.sweep(300, 11000, time, 0.95));
   }
 }

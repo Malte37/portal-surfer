@@ -22,10 +22,11 @@ src/
   config/
     tuning.ts             ALLE Spielwerte (Tempo, Fenster, Kollaps …)
     palette.ts            feste Farben (Gefahr, Boost, Rail)
-    looks.ts              Umkleide: Anzüge, Köpfe, Boards mit Preisen
+    looks.ts              Umkleide: Anzüge, Köpfe, Boards
   core/
     Game.ts               Zustandsmaschine: boot → title → intro → run → dying → gameover/victory
     Intro.ts              Zeitplan der Startanimation (reine Rechnung)
+    RiftRide.ts           Fahrplan durch den Riss (reine Rechnung)
     Loop.ts               requestAnimationFrame, Delta-Time, Zeitlupe (timeScale)
     Events.ts             kleiner Event-Bus (crash, shift, perfect, worldChange …)
     Pool.ts               Object-Pools
@@ -58,6 +59,7 @@ src/
     Renderer.ts           WebGLRenderer, Kamera, Auto-Qualität
     materials.ts          Toon-Material + Dimensions-Shader-Patch, Ghost-Material
     PostFX.ts             MSAA-Szene, Bloom (halbe Auflösung), Radial-Blur, Farbsaum, Nachschärfen
+    Rift.ts               Riss zwischen den Welten
     Backdrop.ts           gemalte Parallax-Ebenen
     Particles.ts          Düsen, Funken, Glitch
   audio/
@@ -70,7 +72,6 @@ src/
     ui.css  Hud.ts  Screens.ts  Closet.ts   HTML-Overlay über dem Canvas
   save/
     Save.ts               localStorage: Rekorde, Splitter, Aussehen, Einstellungen
-    Wardrobe.ts           Umkleide-Logik: besitzen, anziehen, kaufen
   debug/
     Debug.ts              URL-Parameter, FPS-Anzeige
   content/
@@ -147,11 +148,17 @@ Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 - Rechenzeit: Instrumente hängen in `Rack`s (Song-Stil × Dimension), nur das hörbare ist eingesteckt; Noten des stummen werden gemerkt und beim Wechsel fortgesetzt. Seltene Klänge und Effekte hängen an einem `Gate`. Neue Instrumente immer über `rack(...)`/`Gate` anschließen, nie direkt an die Busse.
 - iOS: Audio startet erst nach dem ersten Tippen, und als erlaubt gilt dort erst das **Loslassen** (`pointerup`/`touchend`), nicht `pointerdown`. Deshalb hört `AudioEngine.listen()` auf alle `UNLOCK_EVENTS`; `watch()` wirft einen eingeschlafenen Kontext wieder an, außer in der Pause (`held`). Wenn vorhanden, `navigator.audioSession.type = 'playback'`, damit der Lautlos-Schalter die Musik nicht stumm macht.
 
+## Riss zwischen den Welten
+
+- `core/RiftRide.ts`: Fahrplan in Beats (Sog, Schweben, Katapult). Das Tempo der Welt weicht stark ab, `offset(beat)` ist am Ende aber genau 0: Hindernisse der nächsten Runde bleiben im Takt. Während der Fahrt gesetzte Items werden um `rideOffset` verschoben.
+- `render/Rift.ts`: Eingang, Innenraum und Ausgang nutzen denselben Shader (Blickstrahl → Riss-Raum), deshalb keine Naht. Lichtstreifen sind Linien mit Mindestdicke in Bildpunkten (kein Flimmern). Kein Radial-Blur.
+- Reihenfolge: feste Welt (≤ 10) → Riss (15, 16) → Figur (20). Innen zeichnet die Kamera nur `RIFT_LAYER` (Figur, Düsen, Licht, Riss), die Welt kostet dann nichts; dort wird sie auch getauscht.
+
 ## Startanimation
 
-- Zustand `intro`: `Intro.ts` liefert Weg, Tempo, Höhe und Kamera-Anteil als exakte Funktionen der Zeit.
-- Im Tunnel (unsichtbar) wird die Welt getauscht und die Strecke schon aufgebaut, um den Restweg nach hinten verschoben. Bei der Landung liegt alles genau wie beim Beat 0 eines direkten Starts.
-- Schweres Vorbauen (Geometrie, Fairness-Prüfung der Abschnitte) läuft in Häppchen über `prepQueue`; beim Ausholen kommt die gewählte Welt zuerst dran.
+- Zustand `intro`: `Intro.ts` liefert Weg, Tempo, Höhe und Kamera-Anteil als exakte Funktionen der Zeit; die Optik kommt aus demselben `RiftRide`.
+- Im Riss wird die Welt getauscht und die Strecke schon aufgebaut, um den Restweg nach hinten verschoben. Bei der Landung liegt alles genau wie beim Beat 0 eines direkten Starts.
+- Schweres Vorbauen (Geometrie, Fairness-Prüfung der Abschnitte) läuft in Häppchen über `prepQueue`; während der Riss aufgeht, kommt die gewählte Welt zuerst dran.
 
 ## Figur umziehen
 
@@ -182,7 +189,7 @@ Ein Chunk, der durchfällt, wird nicht ins Spiel geladen (Build schlägt fehl).
 ## Speicher (localStorage, Schlüssel `portalSurfer.v1`)
 
 ```ts
-{ bestScore, bestDistance, furthestWorld, shards, owned: string[] /* „slot:id“ */,
+{ bestScore, bestDistance, furthestWorld, shards,
   look: { suit, hood, board }, tutorialDone, settings: { music, sfx, reduceFlashes, noShake, quality } }
 ```
 
@@ -222,7 +229,7 @@ URL-Parameter (z. B. `…/portal-surfer/?debug=1&world=pixel`):
 | `fx=0` | ohne Nachbearbeitung (Bloom, Radial-Blur, Farbsaum) |
 | `bend=0` | ohne Kurven/Hügel |
 | `power=echo\|moon\|phase` | Start mit diesem Power-up, alle Kapseln sind dieses |
-| `tunnel=0` | Tunnel-Sequenz hinter dem Portal aus |
+| `rift=0` | Riss zwischen den Welten aus (Welt wechselt einfach, keine Startanimation) |
 | `autopause=0` | Keine Pause bei App-Wechsel |
 | `shiftfx=0` | Spektakulärer Dimensionssprung-Effekt (Riss-Kugel, Splitter, Schockwelle) aus |
 | `wallride=0` | Seitenwände (und Wand-Ringe) werden nicht gesetzt |

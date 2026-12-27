@@ -1103,12 +1103,12 @@ export class Music {
   }
 
   /** Crash: Musik kurz dumpf, dann wieder auf. */
-  dip(): void {
+  dip(seconds = 1.4): void {
     const now = this.Tone.immediate();
     const f = this.filter.frequency;
     f.cancelScheduledValues(now);
     f.setValueAtTime(500, now);
-    f.exponentialRampToValueAtTime(this.openFreq, now + 1.4);
+    f.exponentialRampToValueAtTime(this.openFreq, now + seconds);
   }
 
   /** Song-Teil in Tonart vorbereiten (einmal pro Kombination, danach aus dem Speicher). verse: Strophe statt Refrain. */

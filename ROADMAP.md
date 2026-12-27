@@ -128,12 +128,13 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 
 ## M7 – Drumherum
 
-- [x] Startanimation: Split reißt ein Portal auf und springt in die Welt
+- [x] Startanimation: hinter Split reißt die Welt auf, er wird hineingezogen und in die Welt katapultiert
+- [x] Weltwechsel als Riss mit Riss-Raum (Sog, Schweben, Katapult)
 - [x] Lobby-Musik
 - [ ] Startbildschirm: entdeckte Welten
 - [ ] Tutorial im ersten Run (Vorstufe da: „TIPPEN!“-Hinweis bei den ersten 3 erzwungenen Wechseln)
 - [x] Splitter: Spur auf dem sicheren Weg, Ton im Akkord der Musik, Zähler, gespeichert
-- [x] Umkleide „Surfer“: 8 Anzüge, 6 Köpfe, 6 Boards (Splitter ausgeben)
+- [x] Umkleide „Surfer“: 8 Anzüge, 6 Köpfe, 6 Boards – alles frei
 - [ ] Einstellungen (Lautstärke, Lichtblitze, Kamerazittern, Qualität)
 - [x] Pause bei App-Wechsel (Pause-Bildschirm, Tippen → Countdown 3-2-1, Pause-Knopf oben links)
 - [x] Pause: Neustart und Hauptmenü
@@ -303,10 +304,14 @@ Reihenfolge: erst das Gefühl, dann die Grafik. Jeder Meilenstein endet mit eine
 - 27.12.2026: Lobby-Musik wird auf dem Gerät einmal vorgerechnet (kein Download) und läuft dann als fertige Schleife – kostet im Menü kaum Akku. Sie kann erst nach der ersten Berührung starten (Browser-Regel).
 - 27.12.2026: Startanimation voll aus dem Menü, Kurzfassung bei „Nochmal“/„Neustart“, damit Wiederholen schnell bleibt.
 - 27.12.2026: Aufhören aus der Pause zählt wie ein beendeter Lauf (Rekord, Splitter); im Boss-Level zählt nur der Sieg.
+- 27.12.2026: Umkleide komplett gratis (Wunsch des Nutzers), Preise und Kauf wieder entfernt. Ersetzt die Entscheidung mit den Preisen.
+- 27.12.2026: Licht-Tunnel ersetzt (Nutzer: „unscharf, billig“): Riss in der Welt, innen bunte Lichtgeschwindigkeit, Tempo schnell → fast Stillstand → Katapult. Portal kommt dafür schon bei Beat 10 statt 12, zwei Boost-Ringe weniger.
+- 27.12.2026: Titelbild: die Figur dreht sich nicht mehr im Kreis, sie schaut den Spieler an.
+- 27.12.2026: Texte entfernt (Nutzer): BOOST!, großer Power-up-Name (kleiner oben rechts bleibt), WALLRIDE!, KONTER ×N, ER WANKT!, HIGH FIVE!, QUAK!. PERFECT ab ×4 bleibt.
 
 ## Offene Fragen
 
-- [ ] Welche Text-Einblendungen im Lauf sollen weg? (Liste am 27.12.2026 an den Nutzer geschickt)
+- [ ] Wofür sind die Splitter da, jetzt wo die Umkleide frei ist? (geben zurzeit nur Punkte und Boost)
 - [ ] Endgültiger Name der Figur (Arbeitsname „Split“)
 - [ ] Endgültiger Spielname (Arbeitstitel „Portal Surfer“)
 - [ ] Backdrop-Bilder: erstellt der Nutzer mit ChatGPT/Gemini (2–3 Ebenen pro Dimension, freigestellt, Hochformat)

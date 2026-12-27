@@ -1,5 +1,5 @@
 // localStorage: Rekorde, Splitter, Aussehen, Einstellungen. Versioniert.
-import { DEFAULT_LOOK, type Look } from '../config/looks';
+import { cleanLook, DEFAULT_LOOK, type Look, type Slot } from '../config/looks';
 
 export interface SaveData {
   version: 1;
@@ -9,8 +9,7 @@ export interface SaveData {
   bestDistance: number;
   furthestWorld: number;
   shards: number;
-  /** Umkleide: freigeschaltete Teile („slot:id“) und getragenes Aussehen. */
-  owned: string[];
+  /** Umkleide: getragenes Aussehen. */
   look: Look;
   tutorialDone: boolean;
   /** Erfolgreiche erzwungene Dimensionswechsel (für den „TIPPEN!“-Hinweis). */
@@ -33,7 +32,6 @@ export function defaultSave(): SaveData {
     bestDistance: 0,
     furthestWorld: 0,
     shards: 0,
-    owned: [],
     look: { ...DEFAULT_LOOK },
     tutorialDone: false,
     hintShifts: 0,
@@ -54,7 +52,7 @@ export function parseSave(raw: string | null): SaveData {
     const bestByWorld = { ...(o.bestByWorld ?? {}) };
     // Der Nexus ist ein Boss-Level: dort zählt die Kampfzeit, alte Punkte-Rekorde sind hinfällig
     delete bestByWorld.nexus;
-    return { ...d, ...o, bestByWorld, owned: Array.isArray(o.owned) ? o.owned : [], look: { ...d.look, ...(o.look ?? {}) }, settings: { ...d.settings, ...(o.settings ?? {}) } };
+    return { ...d, ...o, bestByWorld, look: cleanLook(o.look), settings: { ...d.settings, ...(o.settings ?? {}) } };
   } catch {
     return d;
   }
@@ -81,6 +79,12 @@ export class Save {
     } catch {
       // Privater Modus o. Ä.: ohne Speichern weiterspielen
     }
+  }
+
+  /** Teil anziehen und merken. */
+  wear<K extends Slot>(slot: K, id: Look[K]): void {
+    this.data.look = cleanLook({ ...this.data.look, [slot]: id });
+    this.write();
   }
 
   /** Rekord des Modus: freies Spiel oder Level einer Welt. */
